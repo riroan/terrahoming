@@ -14,7 +14,7 @@ export async function GET(req: Request) {
     const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
     const from = new Date(Date.now() + 9 * 3600_000 - 90 * 86_400_000).toISOString().slice(0, 10);
     const rows = await query<RowDataPacket>(
-      `SELECT id, kind, name, address, region, units, notice_date, receipt_begin, receipt_end, winner_date, contract_begin, contract_end, move_in, url, rules, models_json, min_price, max_price, lat, lng
+      `SELECT id, kind, name, address, region, units, notice_date, receipt_begin, receipt_end, winner_date, contract_begin, contract_end, move_in, url, rules, models_json, results_json, min_price, max_price, lat, lng
        FROM presales WHERE lat IS NOT NULL AND (notice_date >= ? OR contract_end >= ? OR receipt_end >= ?) ORDER BY notice_date DESC LIMIT 1000`,
       [from, today, today],
     );
@@ -36,6 +36,7 @@ export async function GET(req: Request) {
       url: r.url as string | null,
       rules: r.rules ? (r.rules as string).split(',') : [],
       models: r.models_json ? (JSON.parse(r.models_json as string) as unknown[]) : [],
+      results: r.results_json ? (JSON.parse(r.results_json as string) as unknown[]) : [],
       minPrice: r.min_price as number | null,
       maxPrice: r.max_price as number | null,
       lat: r.lat as number,

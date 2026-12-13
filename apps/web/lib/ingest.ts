@@ -141,9 +141,10 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
       res.stoppedByBudget ? '호출 예산 소진' : '',
       errors.length ? `실패 예: ${errors.join('; ')}` : '',
       ps?.refused.length ? `청약홈 거절(활용신청 확인): ${ps.refused.join(',')}` : '',
+      ps?.resultsRefused ? '청약 경쟁률 API 거절(활용신청 확인)' : '',
     ].filter(Boolean).join(' / ').slice(0, 500) || null; // note VARCHAR(500)
     await exec('UPDATE ingest_runs SET finished_at = UTC_TIMESTAMP(), api_calls = ?, geocode_calls = ?, failed = ?, note = ? WHERE id = ?', [res.apiCalls, res.geocodeCalls, res.failed, note, id]);
-    console.log(`[ingest] 국토부 ${res.apiCalls}번 (받음 ${res.fetched}, 건너뜀 ${res.skipped}, 실패 ${res.failed}), 카카오 ${res.geocodeCalls}번${ps ? `, 청약홈 ${ps.calls}번 (공고 ${ps.notices}, 분양가 ${ps.models}, 좌표 ${ps.geocoded})` : ''}${note ? ` / ${note}` : ''}`);
+    console.log(`[ingest] 국토부 ${res.apiCalls}번 (받음 ${res.fetched}, 건너뜀 ${res.skipped}, 실패 ${res.failed}), 카카오 ${res.geocodeCalls}번${ps ? `, 청약홈 ${ps.calls}번 (공고 ${ps.notices}, 분양가 ${ps.models}, 좌표 ${ps.geocoded}, 당첨 결과 ${ps.results})` : ''}${note ? ` / ${note}` : ''}`);
     return res;
   });
 }

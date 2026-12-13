@@ -524,3 +524,35 @@ test('분양 카드: 계약금(10%)을 계산기에 넣어 둔 현금과 견준�
   await pins(page).getByRole('button', { name: /^새단지 / }).click();
   await expect(page.getByRole('dialog', { name: '새단지 분양 공고' })).toContainText('계약금(10% 기준) 7,200만부터 · 지금 현금보다 2,200만 많아요');
 });
+
+test('분양 지도: 발표가 끝난 공고 카드에 경쟁률과 당첨 가점, 청약 가점 탭의 내 점수와 비교', async ({ page }) => {
+  await mockMap(page);
+  // 만 40세·미혼·부양가족 2명·통장 10년 → 22 + 15 + 12 = 49점
+  await page.addInitScript(() =>
+    localStorage.setItem('homeready.subscription.v1', JSON.stringify({ age: 40, married: false, marriedYears: null, dependents: 2, account: 10, spouseAccount: null, soldBefore: false, homelessYears: null })));
+  const kst = (d: number) => new Date(Date.now() + 9 * 3600_000 + d * 86_400_000).toISOString().slice(0, 10);
+  await page.route('**/api/market/presales', (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          { id: 'p9', kind: 'apt', region: '서울', units: 300, url: null, moveIn: '202812', lat: 37.5, lng: 127.04, name: '결과단지', address: '서울특별시 강남구 역삼동 9',
+            noticeDate: kst(-40), receiptBegin: kst(-30), receiptEnd: kst(-28), winnerDate: kst(-20), contractBegin: kst(-10), contractEnd: kst(-8),
+            models: [{ type: '084.9800A', areaM2: 84.98, units: 100, price: 98000 }, { type: '059.9900A', areaM2: 59.99, units: 50, price: 72000 }], minPrice: 72000, maxPrice: 98000,
+            results: [
+              { type: '084.9800A', rate: '12.35', applicants: 1235, minScore: 45, maxScore: 69, avgScore: 52.5 },
+              { type: '059.9900A', rate: '미달', applicants: 30, minScore: 60, maxScore: 60, avgScore: 60 },
+            ] },
+        ],
+      },
+    }));
+  await page.goto('/map');
+  await page.getByRole('group', { name: '주택 종류' }).getByRole('button', { name: '분양' }).click();
+  await page.getByLabel('마감한 공고도').check();
+  await pins(page).getByRole('button', { name: /^결과단지 .*마감/ }).click();
+  const box = page.getByRole('dialog', { name: '결과단지 분양 공고' }).getByRole('region', { name: '당첨 결과' });
+  await expect(box).toContainText('12.35 : 1');
+  await expect(box).toContainText('가점 45~69점 · 내 점수면 당첨권');
+  await expect(box).toContainText('미달');
+  await expect(box).toContainText('가점 60점 · 11점 부족');
+  await expect(box).toContainText('내 청약 가점 49점');
+});

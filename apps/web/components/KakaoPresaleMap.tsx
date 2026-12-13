@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AREA_BANDS, bandOf, DEAL_RULES, formatManwon as won, median, PYEONG_M2, type AreaBand, type Trade } from '@terrahoming/engine';
+import { AREA_BANDS, bandOf, DEAL_RULES, formatManwon as won, median, PYEONG_M2, SUBSCRIPTION_SCORE, subscriptionScore, type AreaBand, type Trade } from '@terrahoming/engine';
 import { getItems, loadSdk, savedView, short, useStored, VIEW_KEY, type KMap, type KOverlay } from './KakaoMarketMap';
 import { downloadIcs, type DayEvent } from './ics';
 import { presaleStage } from './presaleStage';
@@ -14,6 +14,31 @@ import { Select } from './ui';
  */
 
 export interface PresaleModel { type: string; areaM2: number; units: number; price: number | null }
+/** 당첨 결과 (발표 뒤): 1순위 해당지역 경쟁률과 당첨 가점 */
+export interface PresaleResult { type: string; rate: string | null; applicants: number | null; minScore: number | null; maxScore: number | null; avgScore: number | null }
+
+/** 계산기 '청약 가점' 탭에 넣어 둔 내 가점 (칸이 비어 있으면 null) */
+export function savedSubscriptionScore(): number | null {
+  try {
+    const v = JSON.parse(localStorage.getItem('homeready.subscription.v1') ?? 'null') as {
+      age?: number | null; married?: boolean; marriedYears?: number | null; dependents?: number | null; account?: number | null; spouseAccount?: number | null; soldBefore?: boolean; homelessYears?: number | null;
+    } | null;
+    if (!v || v.age == null || v.age < SUBSCRIPTION_SCORE.minAge || v.dependents == null || v.account == null) return null;
+    if (v.married && v.marriedYears == null) return null;
+    if (v.soldBefore && v.homelessYears == null) return null;
+    return subscriptionScore({
+      age: v.age,
+      married: Boolean(v.married),
+      marriedYears: v.marriedYears ?? 0,
+      dependents: v.dependents,
+      accountYears: v.account,
+      spouseAccountYears: v.spouseAccount ?? 0,
+      homelessYears: v.soldBefore ? (v.homelessYears ?? 0) : undefined,
+    }).total;
+  } catch {
+    return null;
+  }
+}
 export interface PresaleItem {
   id: string;
   kind: string;
@@ -32,6 +57,8 @@ export interface PresaleItem {
   /** 규제 ('상한제'·'투기과열'·'조정'). 예전 응답에는 없다 */
   rules?: string[];
   models: PresaleModel[];
+  /** 당첨 결과. 발표 전이거나 예전 응답에는 없다 */
+  results?: PresaleResult[];
   minPrice: number | null;
   maxPrice: number | null;
   lat: number;
@@ -136,6 +163,8 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
   const latest = useRef({ items, maxPrice, showDone, filter });
   latest.current = { items, maxPrice, showDone, filter };
   const today = useMemo(todayKst, []);
+  const [myScore, setMyScore] = useState<number | null>(null);
+  useEffect(() => setMyScore(savedSubscriptionScore()), []);
 
   useEffect(() => {
     let alive = true;
@@ -351,6 +380,30 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
                   );
                 })()}
               </>
+            )}
+            {picked.results && picked.results.some((r) => r.rate || r.minScore != null) && (
+              <section className="mt-2 rounded-lg bg-stone/70 px-2.5 py-2 text-sm" aria-label="당첨 결과">
+                <p className="font-bold">당첨 결과 <span className="text-[12px] font-normal text-mute">1순위 해당지역</span></p>
+                <ul className="num mt-1 grid gap-0.5">
+                  {picked.results.filter((r) => r.rate || r.minScore != null).map((r) => (
+                    <li key={r.type} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <span className="text-mute">
+                        {typeLabel(r.type)} · {r.rate === '미달' ? '미달' : r.rate ? `${r.rate} : 1` : '경쟁률 —'}
+                      </span>
+                      {r.minScore != null && (
+                        <span>
+                          가점 <b>{r.minScore}</b>{r.maxScore != null && r.maxScore !== r.minScore ? `~${r.maxScore}` : ''}점
+                          {myScore != null && (myScore >= r.minScore ? <b className="text-ok"> · 내 점수면 당첨권</b> : <b className="text-brick"> · {Math.ceil(r.minScore - myScore)}점 부족</b>)}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-[12px] text-mute">
+                  {myScore != null ? `내 청약 가점 ${myScore}점 (계산기 '청약 가점' 탭). ` : "계산기 '청약 가점' 탭을 채우면 내 점수와 견줘 봐요. "}
+                  가점은 당첨자 중 최저~최고예요. 비슷한 동네 다음 공고를 가늠하는 데 쓰세요.
+                </p>
+              </section>
             )}
             <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
               <button

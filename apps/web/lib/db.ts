@@ -105,7 +105,7 @@ const SCHEMA = [
   ) DEFAULT CHARSET=utf8mb4`,
 ];
 // 이미 있는 표에 나중에 더한 칸 (이미 있으면 1060 오류라 넘긴다)
-const ALTERS = ['ALTER TABLE complexes ADD COLUMN build_year SMALLINT NULL', 'ALTER TABLE presales ADD COLUMN rules VARCHAR(40) NULL'];
+const ALTERS = ['ALTER TABLE complexes ADD COLUMN build_year SMALLINT NULL', 'ALTER TABLE presales ADD COLUMN rules VARCHAR(40) NULL', 'ALTER TABLE presales ADD COLUMN results_json TEXT NULL'];
 
 export function ensureSchema(): Promise<void> {
   schemaReady ??= (async () => {

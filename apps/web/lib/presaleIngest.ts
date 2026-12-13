@@ -1,6 +1,6 @@
 import type { RowDataPacket } from 'mysql2';
 import { exec, query } from './db';
-import { addressForGeocode, ApplyhomeError, areaForGeocode, applyhomeCalls, fetchModels, fetchPresales, type PresaleKind } from './applyhome';
+import { addressForGeocode, ApplyhomeError, areaForGeocode, applyhomeCalls, fetchModels, fetchPresales, fetchResults, type PresaleKind } from './applyhome';
 
 /**
  * 새벽 배치의 분양 단계: 청약홈 공고를 presales에 쌓고, 주택형별 분양가와 좌표를 한 번씩 채운다.
@@ -10,8 +10,9 @@ import { addressForGeocode, ApplyhomeError, areaForGeocode, applyhomeCalls, fetc
  * - 주택형(분양가)은 공고마다 한 번만, 한 번 돌 때 maxModelCalls번까지.
  * - 좌표는 찾을 때까지 공고마다 배치 한 번에 한 번씩(최대 세 번 검색), 한 번 돌 때 maxGeocode개까지.
  * - 활용신청이 안 돼 거절되면(401·403) 그 종류는 이번 배치에서 다시 부르지 않는다.
+ * - 당첨 결과(경쟁률·당첨 가점)는 발표 뒤 60일 안의 APT 공고만, 받으면 다시 부르지 않는다 (발표 직후 비어 있으면 14일까지 다시). 한 번 돌 때 maxResults개(공고당 2번).
  */
-export const PRESALE_DEFAULTS = { lookbackDays: 120, keepDays: 400, maxModelCalls: 300, maxGeocode: 200, pauseMs: 200 } as const;
+export const PRESALE_DEFAULTS = { lookbackDays: 120, keepDays: 400, maxModelCalls: 300, maxGeocode: 200, maxResults: 100, pauseMs: 200 } as const;
 
 export interface PresaleIngestResult {
   calls: number;
@@ -19,6 +20,10 @@ export interface PresaleIngestResult {
   models: number;
   geocoded: number;
   refused: PresaleKind[];
+  /** 당첨 결과 */
+  results: number;
+  /** 경쟁률 API 활용신청 전이면 true */
+  resultsRefused: boolean;
   failed: number;
 }
 
@@ -29,7 +34,7 @@ export async function ingestPresales(opts: Partial<typeof PRESALE_DEFAULTS> & { 
   const o = { ...PRESALE_DEFAULTS, ...opts };
   const now = o.now ?? new Date();
   const start = applyhomeCalls.count;
-  const res: PresaleIngestResult = { calls: 0, notices: 0, models: 0, geocoded: 0, refused: [], failed: 0 };
+  const res: PresaleIngestResult = { calls: 0, notices: 0, models: 0, geocoded: 0, refused: [], results: 0, resultsRefused: false, failed: 0 };
   const since = ymd(new Date(now.getTime() - o.lookbackDays * 86_400_000));
 
   for (const kind of ['apt', 'remndr'] as const) {
@@ -70,6 +75,28 @@ export async function ingestPresales(opts: Partial<typeof PRESALE_DEFAULTS> & { 
     } catch (e) {
       res.failed++;
       if (e instanceof ApplyhomeError && (e.status === 401 || e.status === 403 || e.status === 429)) break;
+    }
+    await sleep(o.pauseMs);
+  }
+
+  // 당첨 결과: 발표가 끝난 APT 공고
+  const today = ymd(now);
+  const needResults = await query<RowDataPacket>(
+    `SELECT id, pblanc_no FROM presales WHERE kind = 'apt' AND winner_date IS NOT NULL AND winner_date < ? AND winner_date >= ?
+       AND (results_json IS NULL OR (results_json = '[]' AND winner_date >= ?)) ORDER BY winner_date DESC LIMIT ?`,
+    [today, ymd(new Date(now.getTime() - 60 * 86_400_000)), ymd(new Date(now.getTime() - 14 * 86_400_000)), o.maxResults],
+  );
+  for (const r of needResults) {
+    try {
+      const results = await fetchResults(r.id as string, r.pblanc_no as string);
+      await exec('UPDATE presales SET results_json = ? WHERE id = ?', [JSON.stringify(results), r.id]);
+      if (results.length) res.results++;
+    } catch (e) {
+      res.failed++;
+      if (e instanceof ApplyhomeError && (e.status === 401 || e.status === 403 || e.status === 429)) {
+        res.resultsRefused = e.status !== 429;
+        break;
+      }
     }
     await sleep(o.pauseMs);
   }

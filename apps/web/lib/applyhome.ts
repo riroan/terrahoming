@@ -126,10 +126,10 @@ function keyParam(): string {
 /** 호출 횟수 (배치 기록용) */
 export const applyhomeCalls = { count: 0 };
 
-async function get(path: string, params: Record<string, string>): Promise<{ data: Raw[]; totalCount: number }> {
+async function get(path: string, params: Record<string, string>, base = BASE): Promise<{ data: Raw[]; totalCount: number }> {
   const qs = Object.entries(params).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
   applyhomeCalls.count++;
-  const r = await fetch(`${BASE}/${path}?serviceKey=${keyParam()}&${qs}`, { signal: AbortSignal.timeout(15_000) });
+  const r = await fetch(`${base}/${path}?serviceKey=${keyParam()}&${qs}`, { signal: AbortSignal.timeout(15_000) });
   if (!r.ok) throw new ApplyhomeError(r.status, `청약홈 API ${r.status}`);
   const j = (await r.json()) as { data?: Raw[]; totalCount?: number; matchCount?: number };
   return { data: Array.isArray(j.data) ? j.data : [], totalCount: Number(j.matchCount ?? j.totalCount ?? 0) };
@@ -157,4 +157,67 @@ export async function fetchModels(kind: PresaleKind, id: string, pblancNo: strin
   if (pblancNo) params['cond[PBLANC_NO::EQ]'] = pblancNo;
   const { data } = await get(ep.model, params);
   return data.map(parseModel).filter((m): m is PresaleModel => m !== null);
+}
+
+/**
+ * 당첨 결과 (한국부동산원_청약홈 청약접수 경쟁률 및 특별공급 신청현황 조회 서비스).
+ * 당첨자 발표 뒤에만 자료가 있다. 주택형별 1순위 해당지역 경쟁률과 당첨 가점(최저·최고·평균).
+ */
+const CMPET_BASE = 'https://api.odcloud.kr/api/ApplyhomeInfoCmpetRtSvc/v1';
+
+export interface PresaleResult {
+  type: string;
+  /** 1순위 해당지역 경쟁률 (예: '12.35', 미달이면 '미달') */
+  rate: string | null;
+  applicants: number | null;
+  /** 당첨 가점 (해당지역) */
+  minScore: number | null;
+  maxScore: number | null;
+  avgScore: number | null;
+}
+
+const isLocal = (r: Raw) => {
+  const v = str(pick(r, 'RESIDE_SENM', 'RESIDE_SECD'));
+  return v === '' || v === '01' || v.includes('해당');
+};
+const score = (v: unknown) => {
+  const n = Number.parseFloat(str(v));
+  return Number.isFinite(n) && n > 0 && n <= 84 ? n : null;
+};
+
+/** 경쟁률·당첨 가점 응답 두 개를 주택형별로 합친다 (해당지역 1순위 기준) */
+export function mergeResults(cmpet: Raw[], scores: Raw[]): PresaleResult[] {
+  const by = new Map<string, PresaleResult>();
+  const row = (type: string) => {
+    let x = by.get(type);
+    if (!x) by.set(type, (x = { type, rate: null, applicants: null, minScore: null, maxScore: null, avgScore: null }));
+    return x;
+  };
+  for (const r of cmpet) {
+    const type = str(r.HOUSE_TY);
+    const rank = str(r.SUBSCRPT_RANK_CODE);
+    if (!type || (rank && rank !== '1') || !isLocal(r)) continue;
+    const x = row(type.slice(0, 30));
+    const raw = str(r.CMPET_RATE);
+    x.rate = !raw ? null : /^[\d.]+$/.test(raw.replace(/,/g, '')) ? raw.replace(/,/g, '') : '미달';
+    x.applicants = num(r.REQ_CNT) || null;
+  }
+  for (const r of scores) {
+    const type = str(r.HOUSE_TY);
+    if (!type || !isLocal(r)) continue;
+    const x = row(type.slice(0, 30));
+    x.minScore = score(r.LWET_SCORE);
+    x.maxScore = score(r.TOP_SCORE);
+    x.avgScore = score(r.AVRG_SCORE);
+  }
+  return [...by.values()];
+}
+
+/** 한 공고의 경쟁률과 당첨 가점 (API 2번) */
+export async function fetchResults(id: string, pblancNo: string): Promise<PresaleResult[]> {
+  const params: Record<string, string> = { page: '1', perPage: '100', 'cond[HOUSE_MANAGE_NO::EQ]': id };
+  if (pblancNo) params['cond[PBLANC_NO::EQ]'] = pblancNo;
+  const c = await get('getAPTLttotPblancCmpet', params, CMPET_BASE);
+  const s = await get('getAptLttotPblancScore', params, CMPET_BASE);
+  return mergeResults(c.data, s.data);
 }
