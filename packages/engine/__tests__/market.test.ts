@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { LAWD_CODES, PYEONG_M2, REGULATED_AREAS, affordableUnits, vsComplexMedian, isPeriodHigh, withLotInName, priceHistogram, pairedChange, highJeonseUnits, searchComplexes, complexAreas, basePrice, jeonseKey, parseRentsXml, summarizeJeonse, districtOverview, groupByComplex, matchComplex, parseTradesXml, quantiles, recentDealMonths, shareAtOrBelow, summarizeTrades } from '../src';
+import { complexAreaStats, LAWD_CODES, PYEONG_M2, REGULATED_AREAS, affordableUnits, vsComplexMedian, isPeriodHigh, withLotInName, priceHistogram, pairedChange, highJeonseUnits, searchComplexes, complexAreas, basePrice, jeonseKey, parseRentsXml, summarizeJeonse, districtOverview, groupByComplex, matchComplex, parseTradesXml, quantiles, recentDealMonths, shareAtOrBelow, summarizeTrades } from '../src';
 
 const xml = readFileSync(join(__dirname, 'fixtures/apt-trade.xml'), 'utf8');
 
@@ -310,4 +310,21 @@ describe('시세 정확도 (직거래·갱신 계약·기준가 기간)', () => 
     // 12개월 안에 거래가 없으면 받은 거래 전부로
     expect(basePrice([t('2024-01-01', 60_000)], today)).toMatchObject({ median: 60_000, samples: 1, thin: true });
   });
+});
+
+describe('complexAreaStats: 단지 카드의 면적별 매매·전세 중앙값', () => {
+  const t = (areaM2: number, price: number) => ({ aptName: 'A', dong: '역삼동', jibun: '1', areaM2, floor: 5, price, date: '2026-10-01', buildYear: 2010 });
+  const r = (areaM2: number, deposit: number, extra: { monthlyRent?: number; renewal?: boolean } = {}) => ({ aptName: 'A', dong: '역삼동', areaM2, floor: 5, deposit, monthlyRent: 0, date: '2026-10-01', buildYear: 2010, ...extra });
+  it('면적은 소수점을 버려 묶고, 전세는 신규 전세만 센다 (갱신·월세 제외)', () => {
+    const s = complexAreaStats(
+      [t(84.97, 120_000), t(84.5, 110_000), t(84.2, 130_000), t(59.9, 80_000)],
+      [r(84.97, 60_000), r(84.1, 64_000), r(84.9, 40_000, { renewal: true }), r(84.9, 10_000, { monthlyRent: 200 }), r(114.8, 90_000)],
+    );
+    expect(s).toEqual([
+      { areaM2: 59, sale: 80_000, saleCount: 1, jeonse: null, jeonseCount: 0 },
+      { areaM2: 84, sale: 120_000, saleCount: 3, jeonse: 62_000, jeonseCount: 2 },
+      { areaM2: 114, sale: null, saleCount: 0, jeonse: 90_000, jeonseCount: 1 },
+    ]);
+  });
+  it('거래가 없으면 빈 목록', () => expect(complexAreaStats([], [])).toEqual([]));
 });

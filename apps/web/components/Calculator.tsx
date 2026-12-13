@@ -299,7 +299,7 @@ export default function Calculator() {
     document.documentElement.classList.toggle('hr-returning', !first);
     let next = merge(saved);
     // 시세 지도에서 '이 값으로 살 수 있나 보기'로 온 경우: 저장된 조건에 그 매매가만 넣는다
-    const fromMap = window.location.hash.match(/^#price=(\d+)(?:&area=([\d.]+))?(?:&name=([^&]*))?(&presale=1)?(?:&place=([^&]*))?/);
+    const fromMap = window.location.hash.match(/^#price=(\d+)(?:&area=([\d.]+))?(?:&name=([^&]*))?(&presale=1)?(?:&place=([^&]*))?(?:&jeonse=(\d+))?/);
     if (fromMap) {
       const price = Number(fromMap[1]);
       const area = Number(fromMap[2] ?? 0);
@@ -324,7 +324,11 @@ export default function Calculator() {
         const pl = place ? placeOf(place) : null;
         if (pl) next = { ...next, province: pl.province, district: pl.district ?? '', input: { ...next.input, region: regionOf(pl.province, pl.district ?? '') } };
         setBlank(({ price: _drop, ...rest }) => rest);
-        setToast(`${name ? `${name} ` : ''}${won(price)}짜리 집을 살 수 있는지 ${pl ? `${placeName(next.province, next.district)} 기준으로 ` : ''}계산했어요.`, first ? undefined : before);
+        // 그 단지 같은 면적 전세 중앙값이 오면 전월세 vs 매수 탭을 그 값으로 채운다
+        const jeonse = Number(fromMap[6] ?? 0);
+        const withJeonse = jeonse > 0 && jeonse < price;
+        if (withJeonse) setRentPrefill({ deposit: jeonse, monthlyRent: 0, label: `${name ? `${name} ` : ''}${area > 0 ? `전용 ${Math.floor(area)}㎡ ` : ''}최근 12개월 전세 중앙값`, type: 'apt', n: 1 });
+        setToast(`${name ? `${name} ` : ''}${won(price)}짜리 집을 살 수 있는지 ${pl ? `${placeName(next.province, next.district)} 기준으로 ` : ''}계산했어요.${withJeonse ? ` '전월세 vs 매수' 탭에 이 단지 전세 ${won(jeonse)}을 넣어 뒀어요.` : ''}`, first ? undefined : before);
       }
     }
     setState(next);

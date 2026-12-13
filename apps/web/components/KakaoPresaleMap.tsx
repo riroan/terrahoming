@@ -270,11 +270,11 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
     box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
   const row = ({ p, s }: { p: PresaleItem; s: { label: string } }) => (
-    <li key={p.id}>
+    <li key={p.id} className="lg:border-b lg:border-line">
       <button type="button" onClick={() => show(p)} className="flex min-h-14 w-full items-center justify-between gap-3 py-2 text-left hover:bg-stone/60">
         <span className="min-w-0">
           <b className="block truncate">{p.name}</b>
-          <span className="block truncate text-[13px] text-mute">{p.region} {p.address.split(' ')[1] ?? ''} · {p.units.toLocaleString('ko-KR')}세대{p.kind === 'remndr' ? ' · 무순위' : ''}</span>
+          <span className="block truncate text-[13px] text-mute">{p.region} {p.address.split(' ')[1] ?? ''} · {p.units.toLocaleString('ko-KR')}세대{p.kind === 'remndr' ? ' · 무순위' : ''}{p.rules?.length ? ` · ${p.rules.join('·')}` : ''}</span>
         </span>
         <span className="num flex-none text-right text-sm">
           <b className={`block ${maxPrice > 0 && p.minPrice != null ? (p.minPrice <= maxPrice ? 'text-ok' : '') : ''}`}>{p.minPrice != null ? `${short(p.minPrice)}~` : '—'}</b>
@@ -449,13 +449,13 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
       {state === 'ok' && watched.length > 0 && (
         <section className="mt-3" aria-label="관심 공고">
           <h2 className="text-base font-bold">관심 공고 <span className="text-sm font-normal text-mute">{watched.length}곳</span></h2>
-          <ul className="mt-1 divide-y divide-line">{watched.map(row)}</ul>
+          <ul className="mt-1 divide-y divide-line lg:grid lg:grid-cols-2 lg:gap-x-10 lg:divide-y-0">{watched.map(row)}</ul>
         </section>
       )}
       {state === 'ok' && listed.length > 0 && (
         <section className="mt-3" aria-labelledby="presale-list-h">
           <h2 id="presale-list-h" className="text-base font-bold">공고 목록 <span className="text-sm font-normal text-mute">{listed.length}곳{updated ? ` · 청약홈 ${updated} 기준` : ''}</span></h2>
-          <ul className="mt-1 divide-y divide-line">
+          <ul className="mt-1 divide-y divide-line lg:grid lg:grid-cols-2 lg:gap-x-10 lg:divide-y-0">
             {listed.slice(0, more).map(row)}
           </ul>
           {listed.length > more && (

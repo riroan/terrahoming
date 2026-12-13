@@ -539,6 +539,38 @@ export function summarizeJeonse(allRents: Rent[], trades: Trade[], recentLimit =
 
 export const jeonseKey = complexKey;
 
+export interface ComplexAreaStat {
+  /** 전용면적 (㎡, 소수점 버림) */
+  areaM2: number;
+  /** 매매 중앙값 (만원, 거래 없으면 null) */
+  sale: number | null;
+  saleCount: number;
+  /** 전세 중앙값 (신규 계약만, 만원, 없으면 null) */
+  jeonse: number | null;
+  jeonseCount: number;
+}
+
+/** 한 단지의 전용면적별 매매·전세 중앙값 (단지 카드용). 갱신 계약과 월세는 뺀다. 면적 작은 순 */
+export function complexAreaStats(trades: Trade[], rents: Rent[]): ComplexAreaStat[] {
+  const by = new Map<number, { sale: number[]; jeonse: number[] }>();
+  const at = (areaM2: number) => {
+    const k = Math.floor(areaM2);
+    if (!by.has(k)) by.set(k, { sale: [], jeonse: [] });
+    return by.get(k)!;
+  };
+  for (const t of trades) at(t.areaM2).sale.push(t.price);
+  for (const r of rents) if (!r.renewal && r.monthlyRent === 0) at(r.areaM2).jeonse.push(r.deposit);
+  return [...by]
+    .sort(([a], [b]) => a - b)
+    .map(([areaM2, { sale, jeonse }]) => ({
+      areaM2,
+      sale: sale.length ? median(sale) : null,
+      saleCount: sale.length,
+      jeonse: jeonse.length ? median(jeonse) : null,
+      jeonseCount: jeonse.length,
+    }));
+}
+
 export interface AffordableUnit {
   complex: Complex;
   areaM2: number;

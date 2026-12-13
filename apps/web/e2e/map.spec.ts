@@ -42,7 +42,12 @@ async function mockMap(page: Page, { villa = false } = {}) {
     return r.fulfill({ json: { level, items, ...(level === 'gu' ? { updatedAt: '2026-12-09T19:30:00Z' } : {}) } });
   });
   await page.route('**/api/market/complex-trades?**', (r) =>
-    r.fulfill({ json: { trades: [{ date: '2026-11-07', price: 95000, areaM2: 84.9, floor: 12 }, { date: '2026-09-20', price: 91000, areaM2: 59.9, floor: 3 }] } }));
+    r.fulfill({ json: { trades: [{ date: '2026-11-07', price: 95000, areaM2: 84.9, floor: 12 }, { date: '2026-09-20', price: 91000, areaM2: 59.9, floor: 3 }],
+      areas: [
+        { areaM2: 59, sale: 91000, saleCount: 1, jeonse: 52000, jeonseCount: 3 },
+        { areaM2: 84, sale: 95000, saleCount: 4, jeonse: 61000, jeonseCount: 5 },
+        { areaM2: 114, sale: null, saleCount: 0, jeonse: 80000, jeonseCount: 1 },
+      ] } }));
   await page.route('**/api/market/complexes?**', (r) => {
     const q = new URL(r.request().url()).searchParams.get('q') ?? '';
     const all = [{ id: 'c1', lawd: '11680', jibun: '1', name: '가단지', gu: '강남구', place: '서울특별시 강남구', dong: '역삼동', lat: 37.5, lng: 127.04, deals: 12, lastPrice: 95000, lastArea: 84.9, lastDate: '2026-11-07', perPyeong: 3700 }];
@@ -66,6 +71,15 @@ test('시세 지도: 단지를 누르면 카드가 지도 위에 보이고, 자�
   const card = page.getByRole('dialog', { name: '가단지 최근 거래' });
   await expect(card).toBeInViewport();
   await expect(card.getByRole('button', { name: '이 값으로 살 수 있나 보기' })).toBeInViewport({ ratio: 1 });
+  // 면적별 매매·전세 중앙값과 전세가율 (전세만 있는 면적은 매매·전세가율이 비어 있다)
+  const areas = card.getByRole('table', { name: /면적별 최근 12개월 중앙값/ });
+  await expect(areas.getByRole('row', { name: /^84㎡/ })).toHaveText(/84㎡\s*9억 5,000만 \(4\)\s*6억 1,000만 \(5\)\s*64%/);
+  await expect(areas.getByRole('row', { name: /^114㎡/ })).toHaveText(/114㎡\s*–\s*8억 \(1\)\s*–/);
+  // 좁은 휴대폰에서도 표가 카드 밖으로 넘치지 않는다
+  await page.setViewportSize({ width: 320, height: 667 });
+  expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await areas.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 375, height: 667 });
   await card.getByRole('button', { name: '닫기' }).click();
   await expect(card).toBeHidden();
 
@@ -118,6 +132,12 @@ test('시세 지도: 계산기에 다녀와도 보던 확대 단계로 돌아온
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
   // 단지가 있는 구로 지역을 맞춘다
   await expect(page.locator('#district')).toContainText('강남구');
+  // 같은 면적(84㎡) 전세 중앙값을 전월세 vs 매수 탭에 넣어 둔다
+  await expect(page.getByRole('status').filter({ hasText: "'전월세 vs 매수' 탭에 이 단지 전세 6억 1,000만을 넣어 뒀어요." })).toBeVisible();
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
+  await page.getByRole('tab', { name: '전월세 vs 매수' }).click();
+  await expect(page.locator('#rvb-deposit')).toHaveValue('61000');
+  await expect(page.getByText('실거래로 채웠어요: 가단지 전용 84㎡ 최근 12개월 전세 중앙값')).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('button', { name: /^가단지 .*최근 거래/ })).toBeVisible();
 });
@@ -171,6 +191,11 @@ test('분양 지도: 진행 중인 공고만 핀으로, 누르면 일정과 주�
   await expect(pins(page).getByRole('button', { name: /^끝난단지/ })).toHaveCount(0);
   await page.getByLabel('마감한 공고도').check();
   await expect(pins(page).getByRole('button', { name: /^끝난단지 .*마감/ })).toBeVisible();
+  // 넓은 화면에서는 목록이 두 칸, 휴대폰은 한 칸
+  const rows = page.getByRole('region', { name: /공고 목록/ }).getByRole('listitem');
+  await expect(rows).toHaveCount(2);
+  const [y0, y1] = [(await rows.nth(0).boundingBox())!.y, (await rows.nth(1).boundingBox())!.y];
+  expect(Math.abs(y0 - y1) < 1).toBe(test.info().project.name === 'desktop');
   // 가짜 지도는 핀을 한 자리에 겹쳐 놓는다
   await page.getByLabel('마감한 공고도').uncheck();
   await pin.click();
@@ -178,6 +203,7 @@ test('분양 지도: 진행 중인 공고만 핀으로, 누르면 일정과 주�
   await expect(card).toContainText('청약 접수');
   await expect(card).toContainText('2029년 6월');
   await expect(card).toContainText('분양가상한제 · 투기과열지구');
+  await expect(page.getByRole('region', { name: /공고 목록/ }).getByRole('button', { name: /새단지/ })).toContainText('상한제·투기과열');
   await expect(card).toContainText('실거주 의무·전매 제한');
   // 최저 분양가 7.2억의 계약금 10%
   await expect(card).toContainText('계약금(10% 기준) 7,200만부터');
@@ -555,4 +581,33 @@ test('분양 지도: 발표가 끝난 공고 카드에 경쟁률과 당첨 가�
   await expect(box).toContainText('미달');
   await expect(box).toContainText('가점 60점 · 11점 부족');
   await expect(box).toContainText('내 청약 가점 49점');
+});
+
+test('시세 지도: 관심 단지에 담으면 지도 아래 목록에 남고, 본 뒤 새 거래가 생기면 표시한다', async ({ page }) => {
+  await mockMap(page);
+  await page.goto('/map');
+  await page.getByRole('button', { name: /^강남 / }).click();
+  await page.getByRole('button', { name: /^역삼동/ }).click();
+  await page.getByRole('button', { name: /^가단지 .*최근 거래/ }).click();
+  const card = page.getByRole('dialog', { name: '가단지 최근 거래' });
+  await card.getByRole('button', { name: '☆ 관심 단지에 담기' }).click();
+  await expect(card.getByRole('button', { name: '★ 관심 단지' })).toHaveAttribute('aria-pressed', 'true');
+  const list = page.getByRole('region', { name: '관심 단지 1곳' });
+  await expect(list.getByRole('button', { name: /가단지/ })).toContainText('9억 5,000만');
+  await expect(list).not.toContainText('새 거래');
+  // 마지막으로 본 날짜보다 새 거래가 있으면 (본 날짜를 예전으로 돌려 흉내 낸다)
+  await page.evaluate(() => {
+    const w = JSON.parse(localStorage.getItem('homeready.apt.watch.v1')!);
+    w[0].seen = '2026-10-01';
+    localStorage.setItem('homeready.apt.watch.v1', JSON.stringify(w));
+  });
+  await page.reload();
+  await expect(list).toContainText('새 거래');
+  // 눌러서 카드를 열면 본 것으로
+  await list.getByRole('button', { name: /가단지/ }).click();
+  await expect(card).toBeVisible();
+  await expect(list).not.toContainText('새 거래');
+  // 빼면 목록도 사라진다
+  await card.getByRole('button', { name: '★ 관심 단지' }).click();
+  await expect(page.getByRole('region', { name: /^관심 단지/ })).toHaveCount(0);
 });

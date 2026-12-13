@@ -20,6 +20,7 @@ export const STORAGE_KEYS = [
   'homeready.offers.v1',
   'homeready.fundingPlan.v1',
   'homeready.presale.watch.v1',
+  'homeready.apt.watch.v1',
   // 지도 필터 (모두 지우기에 같이 지운다)
   'homeready.presale.filter.v1',
   'homeready.presale.showDone.v1',

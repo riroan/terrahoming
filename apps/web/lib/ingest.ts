@@ -102,8 +102,9 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
           inFlight++;
           try {
             const have = await monthFetchedAt(kind, lawd, ymd);
-            // 지난 달 자료는 이미 있으면 다시 받지 않는다. 최근 달도 20시간 안에 받았으면 건너뛴다
-            if (have !== null && (!fresh.has(ymd) || Date.now() - have < 20 * 3600_000)) {
+            // 지난 달 자료는 이미 있으면 다시 받지 않는다. 최근 달은 6시간 안에 받았을 때만 건너뛴다
+            // (실패 뒤 바로 다시 돌릴 때용. 20시간으로 두었더니 낮에 수동으로 한 번 돌리면 다음 날 새벽 갱신이 빠졌다)
+            if (have !== null && (!fresh.has(ymd) || Date.now() - have < 6 * 3600_000)) {
               res.skipped++;
               continue;
             }

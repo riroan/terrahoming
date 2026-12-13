@@ -50,7 +50,7 @@ export { refinance, type RefinanceInput, type RefinanceResult } from './refinanc
 export {
   LAWD_CODES, parseTradesXml, summarizeTrades, recentDealMonths, median, bandOf, AREA_BANDS, PYEONG_M2,
   quantiles, shareAtOrBelow, districtOverview, groupByComplex, complexAreas, basePrice, BASE_PRICE_WINDOW, matchComplex,
-  parseRentsXml, summarizeJeonse, jeonseKey, affordableUnits, vsComplexMedian, isPeriodHigh, isPeriodLow, marketSignals, SIGNAL_RULES, type MarketSignals, jeonseBenchmark, holdingVsDeposit, DEPOSIT_BENCHMARK_PCT, withLotInName, priceHistogram, type PriceHistogram, pairedChange, highJeonseUnits, type JeonseRiskUnit, searchComplexes, type ComplexHit, type AffordableUnit,
+  parseRentsXml, summarizeJeonse, jeonseKey, complexAreaStats, type ComplexAreaStat, affordableUnits, vsComplexMedian, isPeriodHigh, isPeriodLow, marketSignals, SIGNAL_RULES, type MarketSignals, jeonseBenchmark, holdingVsDeposit, DEPOSIT_BENCHMARK_PCT, withLotInName, priceHistogram, type PriceHistogram, pairedChange, highJeonseUnits, type JeonseRiskUnit, searchComplexes, type ComplexHit, type AffordableUnit,
   type DistrictOverview, type Complex, type ComplexTrade, type Rent, type JeonseSummary,
   type Trade, type ParsedTrades, type MarketSummary, type AreaBand,
 } from './market';
