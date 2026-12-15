@@ -14,8 +14,8 @@ const ACCOUNTS: ReadonlyArray<readonly [InvestAccount, string]> = [
   ['isa', 'ISA'],
   ['domestic', '국내주식'],
 ];
-interface Saved { years: number; growth: number; stock: number; account: InvestAccount; wolse: boolean; deposit: number | null; rent: number; jeonseRate: number; rentGrowth: number }
-const DEFAULTS: Saved = { years: 10, growth: 3, stock: 7, account: 'overseas', wolse: false, deposit: null, rent: 0, jeonseRate: 4, rentGrowth: 2 };
+interface Saved { years: number; growth: number; stock: number; account: InvestAccount; wolse: boolean; deposit: number | null; rent: number; jeonseRate: number; rentGrowth: number; /** 매달 쓸 수 있는 돈 (null이면 두 쪽 첫 달 주거비 중 큰 쪽) */ budget: number | null; budgetGrowth: number }
+const DEFAULTS: Saved = { years: 10, growth: 3, stock: 7, account: 'overseas', wolse: false, deposit: null, rent: 0, jeonseRate: 4, rentGrowth: 2, budget: null, budgetGrowth: 3 };
 
 /** 표에 넣을 짧은 차이: +1.2억, −3,200만 */
 const signed = (v: number) => {
@@ -45,6 +45,8 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
           rent: Math.max(0, num(s.rent, 0)),
           jeonseRate: num(s.jeonseRate, DEFAULTS.jeonseRate),
           rentGrowth: num(s.rentGrowth, DEFAULTS.rentGrowth),
+          budget: typeof s.budget === 'number' && s.budget > 0 ? s.budget : null,
+          budgetGrowth: num(s.budgetGrowth, DEFAULTS.budgetGrowth),
         });
       }
     } catch {
@@ -62,7 +64,7 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
   };
   // 보증금: 직접 넣은 값 → 가져온 같은 단지 전세 → 집값의 55%
   const deposit = v.deposit ?? (prefill && prefill.monthlyRent === 0 ? prefill.deposit : Math.round((result.price * 0.55) / 1000) * 1000);
-  const plan: BuyVsInvestInput = useMemo(
+  const basePlan: BuyVsInvestInput = useMemo(
     () => ({
       years: v.years,
       priceGrowthPct: v.growth,
@@ -79,6 +81,11 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
     }),
     [v, input.cash, input.ratePct, input.region, deposit],
   );
+  // 첫 달 주거비 (쓸 수 있는 돈 처음 값과 안내용)
+  const first = useMemo(() => buyVsInvest(result, { ...basePlan, years: 1 }).firstMonth, [result, basePlan]);
+  const autoBudget = Math.ceil(Math.max(first.buy, first.invest) / 10) * 10;
+  const budget = v.budget ?? autoBudget;
+  const plan = useMemo(() => ({ ...basePlan, monthlyBudget: budget, budgetGrowthPct: v.budgetGrowth }), [basePlan, budget, v.budgetGrowth]);
   const x = useMemo(() => buyVsInvest(result, plan), [result, plan]);
   const be = useMemo(
     () => ({ stock: buyVsInvestBreakEven(result, plan, 'stockReturnPct'), growth: buyVsInvestBreakEven(result, plan, 'priceGrowthPct') }),
@@ -131,6 +138,18 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
         </div>
         <MoneyInput id="bvi-deposit" label={v.wolse ? '보증금' : '전세금'} value={deposit} onChange={(n) => set('deposit', n)} steps={[1000, 5000]} />
         {v.wolse && <MoneyInput id="bvi-rent" label="월세" value={v.rent} onChange={(n) => set('rent', n)} steps={[10, 50]} />}
+        <MoneyInput
+          id="bvi-budget"
+          label="매달 쓸 수 있는 돈"
+          value={budget}
+          onChange={(n) => set('budget', n)}
+          steps={[10, 50]}
+          help={<Help term="매달 쓸 수 있는 돈">주거비와 저축에 쓰는 돈이에요. 두 쪽 다 이 돈에서 주거비를 내고 남는 돈을 같은 주식에 넣어요. 처음 값은 두 쪽 첫 달 주거비 중 큰 쪽이에요.</Help>}
+        />
+        <p className="-mt-2 text-[13px] text-mute">
+          첫 달: 집을 사면 원리금·보유세 {won(Math.round(first.buy))} → 주식 {budget - first.buy >= 0 ? won(Math.round(budget - first.buy)) : `−${won(Math.round(first.buy - budget))}(꺼냄)`} · {v.wolse ? '월세' : '전세'}면 {v.wolse ? '월세·이자' : '이자'} {won(Math.round(first.invest))} → 주식 {budget - first.invest >= 0 ? won(Math.round(budget - first.invest)) : `−${won(Math.round(first.invest - budget))}(꺼냄)`}
+        </p>
+        <NumberInput id="bvi-bg" label="해마다 늘리기" unit="%" value={v.budgetGrowth} step={0.5} onChange={(n) => set('budgetGrowth', n)} />
         <details className="text-sm">
           <summary className="flex min-h-11 cursor-pointer items-center text-mute">전세대출 금리·주거비 상승</summary>
           <div className="grid grid-cols-2 items-end gap-2 pb-2">
@@ -234,7 +253,7 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
                 </dl>
               </div>
               <p className="mt-2 text-[13px] text-mute">
-                두 쪽이 매달 같은 돈을 쓴다고 봐요. 대출 원리금·보유세(매수)와 월세·전세대출 이자(주식) 중 덜 내는 쪽이 그 차이를 같은 주식에 넣어요. 집을 사고 남는 현금도 같은 주식에 넣어요.
+                두 쪽 다 매달 쓸 수 있는 돈(해마다 {v.budgetGrowth}%씩 늘림)에서 주거비를 내고 남는 돈을 같은 수익률의 주식에 넣어요. 매수는 대출 원리금·보유세, 전월세는 월세·전세대출 이자가 주거비예요. 주거비가 더 크면 주식에서 꺼내 내고, 그래도 모자라면 빚으로 보고 순자산에서 빼요. 집을 사고 남는 현금도 같은 주식에 넣어요.
                 보증금은 2년마다 주거비 상승률만큼 올려 주식에서 꺼내 내요. 매수 쪽은 {v.years}년 뒤 판다고 보고 1주택 비과세 요건(보유·거주)을 따져 양도세를 빼요.
               </p>
             </details>

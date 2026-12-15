@@ -30,6 +30,13 @@ export interface BuyVsInvestInput {
   extraMonthlyCost: number;
   /** 취득 당시 조정대상지역 (양도세 비과세 요건) */
   adjustedAtPurchase: boolean;
+  /**
+   * 매달 주거비와 저축에 쓸 수 있는 돈 (두 쪽 같다). 주거비(원리금·보유세·관리비 / 월세·전세대출 이자)를 내고 남는 돈을 주식에 넣는다.
+   * 주거비가 더 크면 주식에서 꺼내 낸다. 없거나 0이면 두 쪽 주거비 중 큰 쪽에 맞춘다 (덜 내는 쪽만 차이를 넣는다).
+   */
+  monthlyBudget?: number;
+  /** 매달 쓸 수 있는 돈의 연 증가율 (%, 해마다 한 번) */
+  budgetGrowthPct?: number;
 }
 
 export interface BuyVsInvestPoint {
@@ -78,6 +85,8 @@ export interface BuyVsInvestResult {
   points: BuyVsInvestPoint[];
   /** 매수가 처음으로 앞서는 해 (없으면 null, 처음부터면 0) */
   crossYear: number | null;
+  /** 첫 달 주거비 (매수: 원리금·보유세·관리비, 주식: 월세·전세대출 이자) */
+  firstMonth: { buy: number; invest: number };
 }
 
 function stockTax(account: InvestAccount, value: number, invested: number, t = INVEST_TAX): number {
@@ -147,7 +156,7 @@ class Portfolio {
 }
 
 /** years년 동안 매달 시뮬레이션하고, 해마다 말에 두 쪽의 세후 순자산(그때 판다고 볼 때)을 남긴다 */
-function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRules: TaxRules): Snap[] {
+function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRules: TaxRules): Snap[] & { firstMonth: { buy: number; invest: number } } {
   const months = Math.max(0, Math.round(years * 12));
   const mr = Math.pow(1 + i.stockReturnPct / 100, 1 / 12) - 1;
   const a = amortize(r.loan, i.ratePct, r.termYears, 'equalPayment');
@@ -170,6 +179,11 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
   let rentPaid = 0;
   let loanInterest = 0;
   let principalPaid = 0;
+  const budget = Math.max(0, i.monthlyBudget ?? 0);
+  /** 주거비가 쓸 수 있는 돈보다 커서 주식으로도 못 메운 돈 (순자산에서 뺀다) */
+  let buyDebt = 0;
+  let invDebt = 0;
+  let firstMonth = { buy: 0, invest: 0 };
   const priceAt = (m: number) => r.price * Math.pow(1 + i.priceGrowthPct / 100, m / 12);
   // 보유세는 해마다 그 해 집값으로 한 번 계산한다
   let ht = 0;
@@ -185,8 +199,8 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
     const buyTax = buyP.tax();
     const invTax = invP.tax();
     return {
-      buy: { net: sale.netProceeds + buyP.value - buyTax, stockIn: buyP.in, stockValue: buyP.value, stockTax: buyTax, overflowIn: buyP.overflowIn, salePrice, loanLeft, interestPaid, holdingTaxPaid, saleCost: sale.totalTax + sale.sellBrokerage, oneTime },
-      invest: { net: invP.value - invTax + deposit - jeonseLoan, stockIn: invP.in, stockValue: invP.value, stockTax: invTax, overflowIn: invP.overflowIn, rentPaid, loanInterest, brokerage, depositBack: deposit, jeonseLoan },
+      buy: { net: sale.netProceeds + buyP.value - buyTax - buyDebt, stockIn: buyP.in, stockValue: buyP.value, stockTax: buyTax, overflowIn: buyP.overflowIn, salePrice, loanLeft, interestPaid, holdingTaxPaid, saleCost: sale.totalTax + sale.sellBrokerage, oneTime },
+      invest: { net: invP.value - invTax + deposit - jeonseLoan - invDebt, stockIn: invP.in, stockValue: invP.value, stockTax: invTax, overflowIn: invP.overflowIn, rentPaid, loanInterest, brokerage, depositBack: deposit, jeonseLoan },
     };
   };
   const out: Snap[] = [snap(0)];
@@ -219,18 +233,33 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
     loanInterest += li;
     rentPaid += rent;
     const invOut = rent + li;
-    // 매달 같은 돈을 쓴다: 덜 내는 쪽이 그 차이를 주식에 넣는다
-    const diff = buyOut - invOut;
-    if (diff > 0) {
-      invP.add(diff, m);
+    if (m === 0) firstMonth = { buy: buyOut, invest: invOut };
+    if (budget > 0) {
+      // 두 쪽 다 같은 돈에서 주거비를 내고 남는 돈을 주식에 넣는다 (모자라면 주식에서 꺼내고, 그래도 모자라면 빚)
+      const b = budget * Math.pow(1 + (i.budgetGrowthPct ?? 0) / 100, yi);
+      for (const [p, out, side] of [[buyP, buyOut, 'buy'], [invP, invOut, 'invest']] as const) {
+        const left = b - out;
+        if (left >= 0) p.add(left, m);
+        else {
+          const got = p.take(-left);
+          if (side === 'buy') buyDebt += -left - got;
+          else invDebt += -left - got;
+        }
+      }
     } else {
-      buyP.add(-diff, m);
+      // 매달 같은 돈을 쓴다: 덜 내는 쪽이 그 차이를 주식에 넣는다
+      const diff = buyOut - invOut;
+      if (diff > 0) {
+        invP.add(diff, m);
+      } else {
+        buyP.add(-diff, m);
+      }
     }
     buyP.grow(mr);
     invP.grow(mr);
     if ((m + 1) % 12 === 0) out.push(snap(m + 1));
   }
-  return out;
+  return Object.assign(out, { firstMonth });
 }
 
 /**
@@ -252,6 +281,7 @@ export function buyVsInvest(r: PurchaseResult, i: BuyVsInvestInput, taxRules: Ta
     buyAdvantage: end.buy.net - end.invest.net,
     points,
     crossYear: crossIdx === -1 ? null : crossIdx,
+    firstMonth: snaps.firstMonth,
   };
 }
 

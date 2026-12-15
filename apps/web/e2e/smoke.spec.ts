@@ -1123,6 +1123,12 @@ test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주�
   await expect(page.getByRole('status').filter({ hasText: /현금이 .+모자라요/ })).toBeVisible();
   await page.getByRole('button', { name: '얼마짜리까지 되나' }).click();
   await expect(page.getByText(/10년 뒤 순자산/)).toBeVisible();
+  // 두 쪽 다 같은 '매달 쓸 수 있는 돈'에서 주거비를 내고 남는 돈을 주식에 (처음 값은 첫 달 주거비 중 큰 쪽)
+  await expect(page.getByText(/첫 달: 집을 사면 원리금·보유세 .+ → 주식 .+ · 전세면 이자 .+ → 주식/)).toBeVisible();
+  await page.locator('#bvi-budget').fill('1000');
+  await page.locator('#bvi-budget').blur();
+  await page.locator('#bvi-bg').fill('5');
+  await page.locator('#bvi-bg').blur();
   await expect(page.getByRole('status').filter({ hasText: /쪽이 .+ 많아요/ })).toBeVisible();
   // 주식이 많이 벌면 주식 쪽, 집값이 많이 오르고 주식이 못 벌면 매수 쪽
   await page.locator('#bvi-stock').fill('15');
@@ -1142,6 +1148,8 @@ test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주�
   await page.getByRole('tab', { name: '매수 vs 주식' }).click();
   await expect(page.getByText(/20년 뒤 순자산/)).toBeVisible();
   await expect(page.locator('#bvi-growth')).toHaveValue('8');
+  await expect(page.locator('#bvi-budget')).toHaveValue('1000');
+  await expect(page.locator('#bvi-bg')).toHaveValue('5');
   // ISA: 20년이면 넣는 돈이 총 한도 1억을 넘어 일반 계좌로 가는 몫이 생긴다
   await page.locator('#bvi-account').click();
   await page.getByRole('option', { name: 'ISA' }).click();

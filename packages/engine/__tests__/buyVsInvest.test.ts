@@ -74,3 +74,36 @@ describe('매수 vs 주식', () => {
     expect(v.crossYear!).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('매수 vs 주식: 매달 쓸 수 있는 돈', () => {
+  const flat: BuyVsInvestInput = { ...tightBase(), years: 1, rentGrowthPct: 0, stockReturnPct: 0 };
+  function tightBase(): BuyVsInvestInput {
+    return { ...base, cash: r.cashNeeded, deposit: 25_000, account: 'domestic' };
+  }
+  test('매수 쪽도 쓸 수 있는 돈에서 원리금 등을 내고 남는 돈을 주식에 넣는다 (예: 300만 − 250만 = 50만씩)', () => {
+    const fm = buyVsInvest(r, flat).firstMonth;
+    const v = buyVsInvest(r, { ...flat, monthlyBudget: fm.buy + 50 });
+    // 수익률 0, 1년: 매수 쪽은 달마다 50만, 주식 쪽은 (예산 − 이자)를 넣는다
+    expect(v.buy.stockIn).toBeCloseTo(50 * 12, 4);
+    expect(v.invest.stockIn - Math.max(0, r.cashNeeded - leaseBrokerageFee(25_000, 0) - r.costs.moving - 25_000)).toBeCloseTo((fm.buy + 50 - fm.invest) * 12, 4);
+  });
+  test('쓸 수 있는 돈을 두 쪽 주거비 중 큰 쪽에 맞추면 예전 방식(차이만 넣기)과 같다', () => {
+    const fm = buyVsInvest(r, flat).firstMonth;
+    const a = buyVsInvest(r, flat);
+    const b = buyVsInvest(r, { ...flat, monthlyBudget: Math.max(fm.buy, fm.invest) });
+    expect(b.buy.net).toBeCloseTo(a.buy.net, 4);
+    expect(b.invest.net).toBeCloseTo(a.invest.net, 4);
+  });
+  test('해마다 늘리면 둘째 해부터 더 넣는다', () => {
+    const fm = buyVsInvest(r, flat).firstMonth;
+    const two = { ...flat, years: 2, monthlyBudget: fm.buy + 50 };
+    expect(buyVsInvest(r, { ...two, budgetGrowthPct: 10 }).buy.stockIn).toBeCloseTo(buyVsInvest(r, two).buy.stockIn + (fm.buy + 50) * 0.1 * 12, 4);
+  });
+  test('주거비가 쓸 수 있는 돈보다 크면 주식에서 꺼내고, 모자라면 빚으로 순자산에서 뺀다', () => {
+    const fm = buyVsInvest(r, flat).firstMonth;
+    const v = buyVsInvest(r, { ...flat, monthlyBudget: fm.buy - 10 });
+    // 매수 쪽은 남는 현금이 없어 매달 10만씩 모자란다
+    const a = buyVsInvest(r, { ...flat, monthlyBudget: fm.buy });
+    expect(v.buy.net).toBeCloseTo(a.buy.net - 120, 4);
+  });
+});
