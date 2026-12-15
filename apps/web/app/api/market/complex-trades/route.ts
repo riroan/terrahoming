@@ -14,13 +14,23 @@ export async function GET(req: Request) {
   if (!MAP_AREAS.some((a) => a.code === lawd) || !dong || !jibun || !name) return Response.json({ error: 'bad_request' }, { status: 400 });
   try {
     const ymds = recentDealMonths(12);
+    const mine = (t: Trade) => t.dong === dong && t.jibun === jibun && t.aptName.slice(0, 100) === name;
+    // 관심 단지 목록: 마지막 거래 하나만. 최근 달부터 읽다가 찾으면 멈춘다 (구 전체 달 자료를 12개월치 다 읽지 않게)
+    if (p.get('latest') === '1') {
+      for (const ymd of [...ymds].reverse()) {
+        const m = await readMonthFromDb('trade', lawd!, ymd);
+        const hit = ((m?.rows ?? []) as Trade[]).filter(mine).sort((a, b) => b.date.localeCompare(a.date))[0];
+        if (hit) return json(req, { trades: [{ date: hit.date, price: hit.price, areaM2: hit.areaM2, floor: hit.floor }] }, { headers: { 'cache-control': 'public, max-age=600' } });
+      }
+      return json(req, { trades: [] }, { headers: { 'cache-control': 'public, max-age=600' } });
+    }
     const [months, rentMonths] = await Promise.all([
       Promise.all(ymds.map((ymd) => readMonthFromDb('trade', lawd!, ymd))),
       Promise.all(ymds.map((ymd) => readMonthFromDb('rent', lawd!, ymd))),
     ]);
     const all = months
       .flatMap((m) => (m?.rows ?? []) as Trade[])
-      .filter((t) => t.dong === dong && t.jibun === jibun && t.aptName.slice(0, 100) === name)
+      .filter(mine)
       .sort((a, b) => b.date.localeCompare(a.date));
     // 전월세는 지번이 빠진 행도 있어 지번이 있을 때만 맞춰 본다
     const rents = rentMonths

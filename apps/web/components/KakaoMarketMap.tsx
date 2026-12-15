@@ -170,7 +170,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
     const ctl = new AbortController();
     for (const w of watch) {
       if (!w.lawd || !w.dong || !w.jibun) continue;
-      fetch(`/api/market/complex-trades?${new URLSearchParams({ lawd: w.lawd, dong: w.dong, jibun: w.jibun, name: w.name })}`, { signal: ctl.signal })
+      fetch(`/api/market/complex-trades?${new URLSearchParams({ lawd: w.lawd, dong: w.dong, jibun: w.jibun, name: w.name, latest: '1' })}`, { signal: ctl.signal })
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
         .then((d: { trades: Latest[] }) => setLastDeal((m) => ({ ...m, [w.id]: d.trades[0] ?? null })), () => {});
     }
