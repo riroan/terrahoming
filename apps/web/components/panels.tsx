@@ -17,7 +17,7 @@ import {
   maxAffordablePrice,
   purchaseSchedule,
   readiness,
-  savingsPlan, requiredMonthlySaving,
+  savingsPlan, requiredMonthlySaving, takeHomePay,
   type Province,
   type PurchaseInput,
   type PurchaseResult,
@@ -553,28 +553,38 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
   const input = useMemo(() => (reverse ? { ...base, price: target } : base), [reverse, base, target]);
   // 기본값: 세전 월소득의 30% (10만 단위)
   const [amount, setAmount] = useState(() => Math.max(50, Math.round((input.annualIncome / 12) * 0.3 / 10) * 10));
-  // 저축을 금액으로 넣을지, 세전 월소득의 %로 넣을지 (기기에 기억)
+  // 저축을 금액으로 넣을지, 월소득의 %로 넣을지, %는 세전과 실수령 중 무엇 기준인지 (기기에 기억)
   const [byPct, setByPct] = useState(false);
   const [pct, setPct] = useState(30);
+  const [net, setNet] = useState(false);
+  // 실수령액: '한 달 살림'에 직접 넣은 값이 있으면 그것, 없으면 연소득으로 어림
+  const [savedTakeHome, setSavedTakeHome] = useState<number | null>(null);
   useEffect(() => {
     try {
-      const v = JSON.parse(localStorage.getItem(SAVINGS_MODE_KEY) ?? 'null') as { byPct?: unknown; pct?: unknown } | null;
+      const v = JSON.parse(localStorage.getItem(SAVINGS_MODE_KEY) ?? 'null') as { byPct?: unknown; pct?: unknown; net?: unknown } | null;
       if (v && typeof v.byPct === 'boolean') setByPct(v.byPct);
       if (v && typeof v.pct === 'number' && v.pct >= 0 && v.pct <= 100) setPct(v.pct);
+      if (v && typeof v.net === 'boolean') setNet(v.net);
+      const b = JSON.parse(localStorage.getItem('homeready.budget.v1') ?? 'null') as { takeHome?: unknown } | null;
+      if (b && typeof b.takeHome === 'number' && b.takeHome > 0) setSavedTakeHome(b.takeHome);
     } catch {
       /* 무시 */
     }
   }, []);
-  const saveMode = (next: { byPct: boolean; pct: number }) => {
-    setByPct(next.byPct);
-    setPct(next.pct);
+  const saveMode = (next: { byPct?: boolean; pct?: number; net?: boolean }) => {
+    const v = { byPct: next.byPct ?? byPct, pct: next.pct ?? pct, net: next.net ?? net };
+    setByPct(v.byPct);
+    setPct(v.pct);
+    setNet(v.net);
     try {
-      localStorage.setItem(SAVINGS_MODE_KEY, JSON.stringify(next));
+      localStorage.setItem(SAVINGS_MODE_KEY, JSON.stringify(v));
     } catch {
       /* 무시 */
     }
   };
-  const monthlyIncome = input.annualIncome / 12;
+  const takeHome = useMemo(() => savedTakeHome ?? takeHomePay(input.annualIncome).net, [savedTakeHome, input.annualIncome]);
+  const monthlyIncome = net ? (input.annualIncome > 0 ? takeHome : 0) : input.annualIncome / 12;
+  const incomeName = net ? '실수령액' : '세전 월소득';
   /** 소득의 p%를 만원 단위로 */
   const ofIncome = (p: number) => Math.max(0, Math.round((monthlyIncome * p) / 100));
   const pctMode = byPct && monthlyIncome > 0;
@@ -650,7 +660,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
         )}
         <div>
           {monthlyIncome > 0 && (
-            <div className="mb-1.5 flex gap-1" role="group" aria-label="저축 넣는 방식">
+            <div className="mb-1.5 flex flex-wrap gap-1" role="group" aria-label="저축 넣는 방식">
               {([[false, '금액으로'], [true, '소득의 %로']] as const).map(([v, label]) => (
                 <button
                   key={label}
@@ -671,16 +681,33 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
               ))}
             </div>
           )}
+          {pctMode && (
+            <div className="mb-1.5 flex items-center gap-1 text-[13px]" role="group" aria-label="소득 기준">
+              <span className="mr-1 text-mute">기준</span>
+              {([[false, '세전'], [true, '실수령']] as const).map(([v, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={net === v}
+                  aria-label={`${label} 기준`}
+                  onClick={() => saveMode({ net: v })}
+                  className={`min-h-9 rounded-full border px-3 ${net === v ? 'border-ink bg-ink text-stone' : 'border-line'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {pctMode ? (
             <>
-              <NumberInput id="monthly-pct" label="세전 월소득 중 저축" unit="%" value={pct} step={5} onChange={(v) => saveMode({ byPct: true, pct: Math.min(100, Math.max(0, v)) })} />
+              <NumberInput id="monthly-pct" label={`${incomeName} 중 저축`} unit="%" value={pct} step={5} onChange={(v) => saveMode({ byPct: true, pct: Math.min(100, Math.max(0, v)) })} />
               <p className="mt-1 text-[13px] text-mute">매달 <b className="num text-ink">{won(monthly)}</b>이에요.</p>
             </>
           ) : (
             <>
               <MoneyInput id="monthly" label="매달 모으는 돈" value={monthly} onChange={setMonthly} steps={[50, 100]} />
               {monthlyIncome > 0 && (
-                <p className="mt-1 text-[13px] text-mute">세전 월소득의 {Math.round((monthly / monthlyIncome) * 100)}%예요.</p>
+                <p className="mt-1 text-[13px] text-mute">{incomeName}의 {Math.round((monthly / monthlyIncome) * 100)}%예요.</p>
               )}
             </>
           )}
@@ -759,7 +786,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
                 );
               })}
             </ul>
-            <p className="mt-1 text-[12px] text-mute">세전 월소득 기준이에요. 누르면 그 비율로 계산해요.</p>
+            <p className="mt-1 text-[12px] text-mute">{incomeName} 기준이에요. 누르면 그 비율로 계산해요.</p>
           </div>
         )}
         {plan.months !== 0 && (

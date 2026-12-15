@@ -1096,3 +1096,21 @@ test('예전 버전에 저장된 기존 집 예시값(6억·4억·1.5억)은 갈
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
   await expect(page.getByText(/기존 집 팔고 남는 돈/)).toBeVisible();
 });
+
+test('저축 로드맵: 소득의 %는 세전과 실수령 중 기준을 고르고, 실수령은 한 달 살림에 넣은 값을 쓴다', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('homeready.budget.v1', JSON.stringify({ takeHome: 400, living: null })));
+  await openWithExample(page);
+  await page.getByRole('button', { name: '얼마짜리까지 되나' }).click();
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await page.getByRole('tab', { name: '저축 로드맵' }).click();
+  await page.getByRole('button', { name: '소득의 %로' }).click();
+  await page.locator('#monthly-pct').fill('50');
+  await page.locator('#monthly-pct').blur();
+  await page.getByRole('button', { name: '실수령 기준' }).click();
+  await expect(page.getByText('실수령액 중 저축')).toBeVisible();
+  // 실수령 400만의 50% = 200만
+  await expect(page.getByText(/매달 200만이에요/)).toBeVisible();
+  await expect(page.getByRole('list', { name: '저축 비율별 달성 시점' }).getByRole('button', { name: /^소득의 50%/ })).toContainText('월 200만');
+  await page.getByRole('button', { name: '세전 기준' }).click();
+  await expect(page.getByText('세전 월소득 중 저축')).toBeVisible();
+});
