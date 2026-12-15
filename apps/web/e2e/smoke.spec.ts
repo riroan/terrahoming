@@ -1060,3 +1060,25 @@ test('준비 단계: 현금이 모자라면 5년 안에 모으려면 매달 얼�
   await page.getByRole('tab', { name: '저축 로드맵' }).click();
   await expect(page.getByRole('list', { name: '목표 시점별 필요한 월 저축' }).getByRole('button', { name: /^5년 안에/ })).toContainText(`월 ${hint}`);
 });
+
+test('예전 버전에 저장된 기존 집 예시값(6억·4억·1.5억)은 갈아타기를 골라도 현금에 더하지 않고, 직접 넣은 값은 그대로 둔다', async ({ page }) => {
+  const legacy = { salePrice: 60000, acquisitionCost: 40000, holdYears: 5, resideYears: 5, adjustedAtPurchase: false, loanBalance: 15000, include: true };
+  await page.addInitScript((sale) => {
+    if (!localStorage.getItem('homeready.calculator.v2')) localStorage.setItem('homeready.calculator.v2', JSON.stringify({ sale }));
+  }, legacy);
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.locator('#owner').click();
+  await page.getByRole('option', { name: /갈아타기/ }).click();
+  await expect(page.getByText(/기존 집 팔고 남는 돈/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '기존 집 매도가를 넣으면 판 돈을 보유 현금에 더해요' })).toBeVisible();
+  // 직접 바꾼 값(매도가 7억)은 예시값이 아니니 남는다
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('homeready.calculator.v2')!);
+    s.sale = { salePrice: 70000, acquisitionCost: 40000, holdYears: 5, resideYears: 5, adjustedAtPurchase: false, loanBalance: 15000, include: true };
+    localStorage.setItem('homeready.calculator.v2', JSON.stringify(s));
+  });
+  await page.reload();
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(page.getByText(/기존 집 팔고 남는 돈/)).toBeVisible();
+});

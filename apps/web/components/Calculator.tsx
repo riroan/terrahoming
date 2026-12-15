@@ -162,8 +162,14 @@ function cleanNumbers<T extends object>(v: T, base: T): T {
   }
   return out as T;
 }
+/** 예전 버전(c366f2c 전)의 기존 집 예시값. 화면을 열기만 해도 저장돼 갈아타기를 고르면 넣지 않은 6억·4억 등이 현금에 더해졌다 */
+const LEGACY_SALE_EXAMPLE = { salePrice: 60_000, acquisitionCost: 40_000, holdYears: 5, resideYears: 5, loanBalance: 15_000, adjustedAtPurchase: false } as const;
+const isLegacySaleExample = (x: unknown) =>
+  !!x && typeof x === 'object' && !('missing' in x) && Object.entries(LEGACY_SALE_EXAMPLE).every(([k, v]) => (x as Record<string, unknown>)[k] === v);
 function merge(saved: Partial<State> | null): State {
   if (!saved || typeof saved !== 'object') return DEFAULT_STATE;
+  // 넣은 적 없는 예전 예시값이면 지금 기본값(비어 있음, 넣으라고 안내)으로 바꾼다
+  if (isLegacySaleExample(saved.sale)) saved = { ...saved, sale: undefined };
   const s: State = { ...DEFAULT_STATE, ...saved, input: { ...DEFAULT_STATE.input, ...(saved.input ?? {}) }, sale: saved.sale ? { ...DEFAULT_SALE, missing: undefined, ...saved.sale } : DEFAULT_SALE, household: { ...DEFAULT_HOUSEHOLD, ...(saved.household ?? {}) } };
   s.input = cleanNumbers(s.input, DEFAULT_STATE.input);
   s.sale = cleanNumbers(s.sale, DEFAULT_SALE);
