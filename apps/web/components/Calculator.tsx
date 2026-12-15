@@ -12,6 +12,7 @@ import {
   GYEONGGI_OTHER,
   getRuleSetById,
   LOCAL_DEFERRAL_END_ID,
+  RULE_SETS,
   getRuleSet,
   leaseTiming,
   type RuleSet,
@@ -591,7 +592,11 @@ export default function Calculator() {
       const atLimit = checkPolicyLoans({ ...policyInput, price: c.priceLimit }).find((x) => x.product.id === c.product.id);
       if (atLimit?.eligible) notes.push({ tone: 'tip', text: `협상 포인트: ${won(input.price - c.priceLimit)} 낮춰 ${won(c.priceLimit)} 이하로 맞추면 ${c.product.name} 대상이 돼요.`, go: ['policy', '조건 보기'] });
     }
-  if (input.region === 'local' && !scenario2027 && !current.provisional && current.mortgageStress.local.basePct < 100 && current.effectiveTo) notes.push({ tone: 'ok', text: `지방 주담대는 ${current.effectiveTo.slice(0, 4)}년 ${Number(current.effectiveTo.slice(5, 7))}월 ${Number(current.effectiveTo.slice(8, 10))}일까지 스트레스 금리를 절반만 반영해요. 유예 종료 가정을 켜서 차이를 확인해 보세요.` });
+  if (input.region === 'local' && !scenario2027 && !current.provisional && current.mortgageStress.local.basePct < 100 && current.effectiveTo) {
+    // 다음 확정 규칙도 유예면 그 끝까지 (예: 2026년 하반기에 보면 2027년 6월 30일까지)
+    const until = RULE_SETS.filter((r) => !r.provisional && r.effectiveTo && r.effectiveFrom > current.effectiveFrom && r.mortgageStress.local.basePct < 100).reduce((end, r) => (r.effectiveTo! > end ? r.effectiveTo! : end), current.effectiveTo);
+    notes.push({ tone: 'ok', text: `지방 주담대는 ${until.slice(0, 4)}년 ${Number(until.slice(5, 7))}월 ${Number(until.slice(8, 10))}일까지 스트레스 금리를 절반만 반영해요. 유예 종료 가정을 켜서 차이를 확인해 보세요.` });
+  }
 
   /** 메신저로 보낼 때 링크 앞에 붙는 한 줄 요약 */
   const shareSummary = () =>

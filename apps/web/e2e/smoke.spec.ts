@@ -176,6 +176,9 @@ test('2026년 12월에는 현행 규칙과 유예 종료 가정 선택 (지방�
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
   await expect(page.getByRole('checkbox', { name: /유예 종료 가정/ })).toBeVisible();
   await expect(page.getByText('2026년 하반기 현행 규제 기준')).toBeVisible();
+  // 2027년 상반기도 유예가 이어지니 그 끝 날짜로 알린다
+  await page.getByRole('button', { name: '반영한 조건 설명' }).click();
+  await expect(page.getByRole('tooltip')).toContainText('지방 주담대는 2027년 6월 30일까지 스트레스 금리를 절반만');
 });
 
 test('잔금일이 새 규칙 기간이면 그 규칙으로 본 대출 한도 차이를 알린다', async ({ page }) => {
