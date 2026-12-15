@@ -267,7 +267,7 @@ export function NumberInput(props: {
           onChange={(e) => f.onChange(e.target.value)}
           onFocus={f.onFocus}
           onBlur={f.onBlur}
-          className={`${field} pr-12 ${f.missing ? 'ring-2 ring-brick' : ''}`}
+          className={`${field} ${props.unit.length <= 1 ? 'pr-8' : 'pr-12'} ${f.missing ? 'ring-2 ring-brick' : ''}`}
         />
         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-mute">{props.unit}</span>
       </div>

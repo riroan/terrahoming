@@ -498,6 +498,9 @@ export function RepaymentPanel({ input, result }: { input: PurchaseInput; result
 
 /* ───────── 저축 로드맵 ───────── */
 const SAVINGS_TARGET_KEY = 'homeready.savingsTarget.v1';
+const SAVINGS_MODE_KEY = 'homeready.savingsMode.v1';
+/** 저축 비율별 달성 시점 표 */
+const SAVINGS_PCTS = [20, 30, 40, 50];
 /** reverse: '얼마짜리까지 되나' 결과라 집값이 곧 지금 살 수 있는 값이다 → 목표 집값을 따로 받는다 */
 export function SavingsPanel({ input: base, rules, reverse = false }: { input: PurchaseInput; rules: RuleSet; reverse?: boolean }) {
   // 기본 목표: 지금 최대 매매가보다 30% 비싼 집 (1,000만 단위 올림)
@@ -527,7 +530,34 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
   };
   const input = reverse ? { ...base, price: target } : base;
   // 기본값: 세전 월소득의 30% (10만 단위)
-  const [monthly, setMonthly] = useState(() => Math.max(50, Math.round((input.annualIncome / 12) * 0.3 / 10) * 10));
+  const [amount, setAmount] = useState(() => Math.max(50, Math.round((input.annualIncome / 12) * 0.3 / 10) * 10));
+  // 저축을 금액으로 넣을지, 세전 월소득의 %로 넣을지 (기기에 기억)
+  const [byPct, setByPct] = useState(false);
+  const [pct, setPct] = useState(30);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(SAVINGS_MODE_KEY) ?? 'null') as { byPct?: unknown; pct?: unknown } | null;
+      if (v && typeof v.byPct === 'boolean') setByPct(v.byPct);
+      if (v && typeof v.pct === 'number' && v.pct > 0 && v.pct <= 100) setPct(v.pct);
+    } catch {
+      /* 무시 */
+    }
+  }, []);
+  const saveMode = (next: { byPct: boolean; pct: number }) => {
+    setByPct(next.byPct);
+    setPct(next.pct);
+    try {
+      localStorage.setItem(SAVINGS_MODE_KEY, JSON.stringify(next));
+    } catch {
+      /* 무시 */
+    }
+  };
+  const monthlyIncome = input.annualIncome / 12;
+  /** 소득의 p%를 만원 단위로 */
+  const ofIncome = (p: number) => Math.max(0, Math.round((monthlyIncome * p) / 100));
+  const pctMode = byPct && monthlyIncome > 0;
+  const monthly = pctMode ? ofIncome(pct) : amount;
+  const setMonthly = setAmount;
   const [ret, setRet] = useState(3);
   const [growth, setGrowth] = useState(2);
   const [incomeGrowth, setIncomeGrowth] = useState(3);
@@ -535,7 +565,21 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
     () => savingsPlan(input, { monthlySaving: monthly, annualReturnPct: ret, priceGrowthPct: growth, incomeGrowthPct: incomeGrowth, maxMonths: 360 }, rules),
     [input, monthly, ret, growth, incomeGrowth, rules],
   );
+  // 저축 비율별로 언제 되나 (소득을 알 때만)
+  const byRate = useMemo(
+    () =>
+      monthlyIncome > 0
+        ? SAVINGS_PCTS.map((p) => ({
+            p,
+            monthly: ofIncome(p),
+            months: savingsPlan(input, { monthlySaving: ofIncome(p), annualReturnPct: ret, priceGrowthPct: growth, incomeGrowthPct: incomeGrowth, maxMonths: 360 }, rules).months,
+          }))
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [input, ret, growth, incomeGrowth, rules, monthlyIncome],
+  );
   const today = new Date();
+  const span = (m: number) => [Math.floor(m / 12) > 0 ? `${Math.floor(m / 12)}년` : '', m % 12 > 0 ? `${m % 12}개월` : ''].filter(Boolean).join(' ');
   const when = (m: number) => {
     const d = new Date(today.getFullYear(), today.getMonth() + m, 1);
     return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
@@ -555,9 +599,40 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
           />
         )}
         <div>
-          <MoneyInput id="monthly" label="매달 모으는 돈" value={monthly} onChange={setMonthly} steps={[50, 100]} />
-          {input.annualIncome > 0 && (
-            <p className="mt-1 text-[13px] text-mute">세전 월소득의 {Math.round((monthly / (input.annualIncome / 12)) * 100)}%예요.</p>
+          {monthlyIncome > 0 && (
+            <div className="mb-1.5 flex gap-1" role="group" aria-label="저축 넣는 방식">
+              {([[false, '금액으로'], [true, '소득의 %로']] as const).map(([v, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={pctMode === v}
+                  onClick={() => {
+                    // 바꿀 때 지금 저축액을 그대로 이어받는다
+                    if (v) saveMode({ byPct: true, pct: Math.min(100, Math.max(1, Math.round((amount / monthlyIncome) * 100))) });
+                    else {
+                      setAmount(monthly);
+                      saveMode({ byPct: false, pct });
+                    }
+                  }}
+                  className={`min-h-9 rounded-full border px-3 text-[13px] ${pctMode === v ? 'border-ink bg-ink text-stone' : 'border-line'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {pctMode ? (
+            <>
+              <NumberInput id="monthly-pct" label="세전 월소득 중 저축" unit="%" value={pct} step={5} onChange={(v) => saveMode({ byPct: true, pct: Math.min(100, Math.max(0, v)) })} />
+              <p className="mt-1 text-[13px] text-mute">매달 <b className="num text-ink">{won(monthly)}</b>이에요.</p>
+            </>
+          ) : (
+            <>
+              <MoneyInput id="monthly" label="매달 모으는 돈" value={monthly} onChange={setMonthly} steps={[50, 100]} />
+              {monthlyIncome > 0 && (
+                <p className="mt-1 text-[13px] text-mute">세전 월소득의 {Math.round((monthly / monthlyIncome) * 100)}%예요.</p>
+              )}
+            </>
           )}
         </div>
         {/* 비율 세 칸은 한 줄에 */}
@@ -590,7 +665,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
             <p className="flex flex-wrap gap-x-2 text-[clamp(28px,4vw,40px)] font-extrabold leading-tight">
               <span className="whitespace-nowrap">{when(plan.months)}</span>
               <span className="whitespace-nowrap text-mute">
-                · {plan.months === 0 ? '지금 바로' : `${[Math.floor(plan.months / 12) > 0 ? `${Math.floor(plan.months / 12)}년` : '', plan.months % 12 > 0 ? `${plan.months % 12}개월` : ''].filter(Boolean).join(' ')} 뒤`}
+                · {plan.months === 0 ? '지금 바로' : `${span(plan.months)} 뒤`}
               </span>
             </p>
             {plan.atGoal && (
@@ -611,6 +686,30 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
                 { label: '필요한 현금', values: pts.map((p) => p.cashNeeded), color: 'var(--color-ink)', dashed: true },
               ]}
             />
+          </div>
+        )}
+        {byRate.length > 0 && plan.months !== 0 && (
+          <div className="mt-4">
+            <p className="text-sm font-bold">저축 비율별 달성 시점</p>
+            <ul className="num mt-1 grid gap-0.5 text-sm" aria-label="저축 비율별 달성 시점">
+              {byRate.map((r) => {
+                const on = pctMode ? r.p === pct : Math.abs(r.monthly - monthly) < 1;
+                return (
+                  <li key={r.p}>
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => saveMode({ byPct: true, pct: r.p })}
+                      className={`flex min-h-10 w-full flex-wrap items-center justify-between gap-x-3 rounded-md px-2 py-1 text-left ${on ? 'bg-stone font-bold' : 'hover:bg-stone'}`}
+                    >
+                      <span>소득의 {r.p}% <span className="font-normal text-mute">(월 {won(r.monthly)})</span></span>
+                      <span>{r.months === null ? '30년 넘게' : r.months === 0 ? '지금 바로' : `${when(r.months)} · ${span(r.months)} 뒤`}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-1 text-[12px] text-mute">세전 월소득 기준이에요. 누르면 그 비율로 계산해요.</p>
           </div>
         )}
       </div>

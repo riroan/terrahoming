@@ -981,3 +981,35 @@ test('갈아타기를 처음 고르면 넣지 않은 기존 집 값이 결과를
   await page.locator('#salePrice').fill('60000');
   await expect(page.getByText(/기존 집 팔고 남는 돈/)).toBeVisible();
 });
+
+test('저축 로드맵: 소득의 %로 넣고, 비율별 달성 시점을 누르면 그 비율로 바뀌며 다시 열어도 기억한다', async ({ page }) => {
+  await openWithExample(page);
+  await page.getByRole('button', { name: '얼마짜리까지 되나' }).click();
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await page.getByRole('tab', { name: '저축 로드맵' }).click();
+  const list = page.getByRole('list', { name: '저축 비율별 달성 시점' });
+  await expect(list.getByRole('button')).toHaveCount(4);
+  // 많이 모을수록 빨리 된다: 50% 줄의 달성 시점이 20% 줄보다 짧다
+  const months = async (p: number) => {
+    const t = (await list.getByRole('button', { name: new RegExp(`^소득의 ${p}%`) }).textContent()) ?? '';
+    const m = t.match(/(?:(\d+)년)?\s*(?:(\d+)개월)? 뒤/);
+    return m ? Number(m[1] ?? 0) * 12 + Number(m[2] ?? 0) : Infinity;
+  };
+  expect(await months(50)).toBeLessThan(await months(20));
+  await list.getByRole('button', { name: /^소득의 40%/ }).click();
+  await expect(page.getByRole('group', { name: '저축 넣는 방식' }).getByRole('button', { name: '소득의 %로' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#monthly-pct')).toHaveValue('40');
+  await expect(list.getByRole('button', { name: /^소득의 40%/ })).toHaveAttribute('aria-pressed', 'true');
+  // 달성 시점 제목도 40% 줄과 같다
+  const row = (await list.getByRole('button', { name: /^소득의 40%/ }).textContent())!;
+  await expect(page.getByText('목표 달성 시점').locator('..')).toContainText(row.split(' · ')[0]!.replace(/^.*\)/, '').trim());
+  // 금액으로 돌아가면 같은 금액이 남는다
+  await page.getByRole('button', { name: '금액으로' }).click();
+  await expect(page.getByText(/세전 월소득의 40%예요/)).toBeVisible();
+  await page.getByRole('button', { name: '소득의 %로' }).click();
+  await page.reload();
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await page.getByRole('tab', { name: '저축 로드맵' }).click();
+  await expect(page.locator('#monthly-pct')).toHaveValue('40');
+});
