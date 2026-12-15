@@ -700,9 +700,14 @@ export interface MarketSignals {
 }
 
 export function marketSignals(trades: Trade[], today = new Date(), r = SIGNAL_RULES): MarketSignals {
-  const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  const cur = ym(today);
-  const prevFrom = ym(new Date(today.getFullYear(), today.getMonth() - r.priorMonths, 1));
+  // 달은 한국 시간으로 센다 (서버는 보통 UTC라 매달 1일 0~9시에 지난달을 '이번 달'로 봤다)
+  const kst = new Date(today.getTime() + 9 * 3600_000);
+  const monthAgo = (n: number) => {
+    const d = new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth() - n, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  };
+  const cur = monthAgo(0);
+  const prevFrom = monthAgo(r.priorMonths);
   // 동 → 단지·면적 → 이번 달 / 직전 가격들
   const byDong = new Map<string, Map<string, { cur: number[]; prev: number[] }>>();
   for (const t of trades) {
@@ -724,13 +729,19 @@ export function marketSignals(trades: Trade[], today = new Date(), r = SIGNAL_RU
   }
   jumps.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
 
-  const ref = ym(new Date(today.getFullYear(), today.getMonth() - 1, 1));
+  const ref = monthAgo(1);
   const counts = new Map<string, number>();
   for (const t of trades) counts.set(t.date.slice(0, 7), (counts.get(t.date.slice(0, 7)) ?? 0) + 1);
   // 기준선: 받은 자료의 첫 달부터 직전 달 전까지 (거래 0건인 달도 센다)
   const first = [...counts.keys()].sort()[0];
   const base: number[] = [];
-  if (first) for (let d = new Date(`${first}-01T00:00:00`); ym(d) < ref; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) base.push(counts.get(ym(d)) ?? 0);
+  if (first)
+    for (let [y, m] = first.split('-').map(Number) as [number, number]; ; m++) {
+      if (m > 12) [y, m] = [y + 1, 1];
+      const key = `${y}-${String(m).padStart(2, '0')}`;
+      if (key >= ref) break;
+      base.push(counts.get(key) ?? 0);
+    }
   let volume: MarketSignals['volume'];
   if (base.length >= r.minBaselineMonths) {
     const mean = base.reduce((a, b) => a + b, 0) / base.length;

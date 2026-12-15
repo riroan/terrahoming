@@ -28,5 +28,8 @@ export function parseManwon(text: string): number | null {
   // 큰 단위부터 ('5천2억' 같은 순서는 받지 않는다)
   const mult = parts.map((m) => (m[2] ? KO_UNITS[m[2]]! : 0));
   if (mult.some((u, i) => i > 0 && u >= mult[i - 1]!)) return null;
+  // '5천원'·'3백원'처럼 만 이상 단위 없이 원으로 끝나면 천·백은 원 단위다 (5,000원 = 0.5만)
+  if (s.endsWith('원') && parts.every((m) => !m[2] || m[2] === '천' || m[2] === '백'))
+    return parts.reduce((sum, m) => sum + Number(m[1]) * (m[2] === '천' ? 1000 : m[2] === '백' ? 100 : 1), 0) / 10_000;
   return parts.reduce((sum, m) => sum + Number(m[1]) * (m[2] ? KO_UNITS[m[2]]! : 1), 0);
 }

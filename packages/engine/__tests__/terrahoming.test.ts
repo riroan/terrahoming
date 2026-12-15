@@ -1,4 +1,4 @@
-import { placeOf, regionOf, presalePlan, DEAL_RULES as DEAL, calcPurchase, holdingVsDeposit, interiorCost, isPeriodLow, jeonseBenchmark, leaseTiming, LEASE_RULES, marketSignals, maxAffordablePrice, groupByComplex, getRuleSetById, type Rent, type Trade } from '../src';
+import { parseManwon, placeOf, regionOf, presalePlan, DEAL_RULES as DEAL, calcPurchase, holdingVsDeposit, interiorCost, isPeriodLow, jeonseBenchmark, leaseTiming, LEASE_RULES, marketSignals, maxAffordablePrice, groupByComplex, getRuleSetById, type Rent, type Trade } from '../src';
 const RULES_2026 = getRuleSetById('2026H2');
 
 const today = new Date('2026-12-15T00:00:00');
@@ -151,5 +151,25 @@ describe('주소 → 계산기 지역 (지도에서 고른 집의 규제를 맞�
     const p = placeOf(addr);
     expect(p).toEqual({ province, district });
     expect(regionOf(p.province, p.district)).toBe(region);
+  });
+});
+
+describe('이상 신호의 달은 한국 시간', () => {
+  test('UTC로 11월 30일 23시(한국 12월 1일 오전 8시)면 12월이 이번 달', () => {
+    const ts: Trade[] = [];
+    for (let i = 0; i < 5; i++) ts.push(trade('상계동', '2026-10-01', 80_000, 84, `A${i}`), trade('상계동', '2026-12-01', 88_000, 84, `A${i}`));
+    expect(marketSignals(ts, new Date('2026-11-30T23:00:00Z')).jumps).toEqual([{ dong: '상계동', pct: 10, pairs: 5 }]);
+  });
+});
+
+
+describe('원으로 끝나는 천·백', () => {
+  test("'5천원'은 5,000원(0.5만), '3백원'은 300원, '5천'과 '1억5천원'은 그대로 만 단위", () => {
+    expect(parseManwon('5천원')).toBe(0.5);
+    expect(parseManwon('3백원')).toBe(0.03);
+    expect(parseManwon('5,000원')).toBe(0.5);
+    expect(parseManwon('5천')).toBe(5000);
+    expect(parseManwon('1억5천원')).toBe(15000);
+    expect(parseManwon('5천만원')).toBe(5000);
   });
 });
