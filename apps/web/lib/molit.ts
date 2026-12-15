@@ -54,7 +54,8 @@ export const apiCalls = { count: 0 };
 
 /**
  * DB에서 읽은 달 자료를 잠깐 들고 있는다. 지도에서 같은 구 단지를 여럿 눌러 보면 카드마다 같은 달 24개를 읽고 파싱했다.
- * 메모리를 지키려고 개수로 자르고(가장 오래 안 쓴 것부터), 배치가 새로 저장하면 지운다.
+ * 메모리를 지키려고 개수로 자르고(가장 오래 안 쓴 것부터), 10분 지나면 다시 읽는다.
+ * 같은 프로세스에서 저장하면 바로 지우지만, 새벽 배치는 따로 도는 CronJob이라 웹 파드에는 최대 10분 늦게 보인다.
  */
 const DB_MONTH_CACHE = { max: 48, ttlMs: 10 * 60_000 };
 const dbMonths = new Map<string, { at: number; value: { rows: unknown[]; fetchedAt: number } }>();

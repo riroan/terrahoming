@@ -135,6 +135,8 @@ describe('저축 로드맵', () => {
     // 집값이 오르면 더 모아야 하고, 이미 살 수 있으면 0
     expect(requiredMonthlySaving(seoul, { ...flat, priceGrowthPct: 3 }, 60, rules)).toBeGreaterThan(need);
     expect(requiredMonthlySaving({ ...seoul, cash: 80_000 }, flat, 60, rules)).toBe(0);
+    // 기간이 0개월이면 어떤 금액으로도 안 된다
+    expect(requiredMonthlySaving(seoul, flat, 0, rules)).toBe(Infinity);
   });
   test('집값이 저축보다 빨리 오르면 기간 안에 못 삼', () => {
     const p = savingsPlan(seoul, { monthlySaving: 50, annualReturnPct: 0, priceGrowthPct: 10, incomeGrowthPct: 0, maxMonths: 120 }, rules);

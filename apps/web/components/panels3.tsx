@@ -51,7 +51,7 @@ export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onFor
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <p className="text-[15px]">
           <b>{r.title}.</b> {r.next}
-          {saveHint && saveHint.monthly > 0 && (
+          {saveHint && saveHint.monthly > 0 && Number.isFinite(saveHint.monthly) && (
             <span className="mt-0.5 block text-sm text-mute">
               {saveHint.years}년 안에 모으려면 매달 <b className="num text-ink">{won(saveHint.monthly)}</b>
               {saveHint.pctOfIncome !== null ? ` (세전 월소득의 ${saveHint.pctOfIncome}%)` : ''}쯤 필요해요.

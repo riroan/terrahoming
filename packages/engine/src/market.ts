@@ -735,7 +735,8 @@ export function marketSignals(trades: Trade[], today = new Date(), r = SIGNAL_RU
   // 기준선: 받은 자료의 첫 달부터 직전 달 전까지 (거래 0건인 달도 센다)
   const first = [...counts.keys()].sort()[0];
   const base: number[] = [];
-  if (first)
+  // 달 문자열이 이상하면(예: '2025-1x') 끝없이 돌지 않게 건너뛴다
+  if (first && /^\d{4}-\d{2}$/.test(first))
     for (let [y, m] = first.split('-').map(Number) as [number, number]; ; m++) {
       if (m > 12) [y, m] = [y + 1, 1];
       const key = `${y}-${String(m).padStart(2, '0')}`;

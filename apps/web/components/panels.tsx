@@ -559,7 +559,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
     try {
       const v = JSON.parse(localStorage.getItem(SAVINGS_MODE_KEY) ?? 'null') as { byPct?: unknown; pct?: unknown } | null;
       if (v && typeof v.byPct === 'boolean') setByPct(v.byPct);
-      if (v && typeof v.pct === 'number' && v.pct > 0 && v.pct <= 100) setPct(v.pct);
+      if (v && typeof v.pct === 'number' && v.pct >= 0 && v.pct <= 100) setPct(v.pct);
     } catch {
       /* 무시 */
     }
@@ -657,7 +657,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
                   aria-pressed={pctMode === v}
                   onClick={() => {
                     // 바꿀 때 지금 저축액을 그대로 이어받는다
-                    if (v) saveMode({ byPct: true, pct: Math.min(100, Math.max(1, Math.round((amount / monthlyIncome) * 100))) });
+                    if (v) saveMode({ byPct: true, pct: Math.min(100, Math.max(0, Math.round((amount / monthlyIncome) * 100))) });
                     else {
                       setAmount(monthly);
                       saveMode({ byPct: false, pct });
@@ -765,7 +765,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
           <div className="mt-4">
             <p className="text-sm font-bold">언제까지 사려면 매달 얼마</p>
             <ul className="num mt-1 grid gap-0.5 text-sm" aria-label="목표 시점별 필요한 월 저축">
-              {byYears.map((r) => {
+              {byYears.filter((r) => Number.isFinite(r.need)).map((r) => {
                 const p = monthlyIncome > 0 ? Math.round((r.need / monthlyIncome) * 100) : null;
                 return (
                   <li key={r.y}>
@@ -773,7 +773,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
                       type="button"
                       onClick={() => {
                         // 그 금액으로 맞춘다 (% 모드면 올림한 비율로)
-                        if (pctMode) saveMode({ byPct: true, pct: Math.min(100, Math.max(1, Math.ceil((r.need / monthlyIncome) * 100))) });
+                        if (pctMode) saveMode({ byPct: true, pct: Math.min(100, Math.max(0, Math.ceil((r.need / monthlyIncome) * 100))) });
                         else setAmount(r.need);
                       }}
                       className="flex min-h-10 w-full flex-wrap items-center justify-between gap-x-3 rounded-md px-2 py-1 text-left hover:bg-stone"

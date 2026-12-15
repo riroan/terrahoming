@@ -57,7 +57,7 @@ export function savingsPlan(input: PurchaseInput, plan: SavingsPlanInput, rules:
 
 /**
  * 목표 집을 months개월 안에 사려면 매달 얼마를 모아야 하는지 (만원, 1만 단위 올림).
- * 지금 바로 살 수 있으면 0. 저축은 소득 상승률만큼 해마다 늘어난다고 본다 (savingsPlan과 같은 가정).
+ * 지금 바로 살 수 있으면 0, 어떤 금액으로도 안 되면(기간이 1개월 미만 등) Infinity. 저축은 소득 상승률만큼 해마다 늘어난다고 본다 (savingsPlan과 같은 가정).
  */
 export function requiredMonthlySaving(input: PurchaseInput, plan: Omit<SavingsPlanInput, 'monthlySaving' | 'maxMonths'>, months: number, rules: RuleSet): number {
   const within = (monthlySaving: number) => {
@@ -68,6 +68,7 @@ export function requiredMonthlySaving(input: PurchaseInput, plan: Omit<SavingsPl
   // 위 끝: 모자라면 두 배씩 늘린다 (필요 현금이 무한히 커지지는 않으니 금방 닿는다)
   let hi = Math.max(10, Math.ceil(input.price / Math.max(1, months)));
   for (let i = 0; i < 40 && !within(hi); i++) hi *= 2;
+  if (!within(hi)) return Infinity;
   let lo = 0;
   while (hi - lo > 1) {
     const mid = Math.floor((lo + hi) / 2);
