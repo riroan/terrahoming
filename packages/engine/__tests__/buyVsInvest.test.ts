@@ -32,17 +32,21 @@ describe('매수 vs 주식', () => {
   test('손익분기 주식 수익률에서 두 쪽이 거의 같다', () => {
     const be = buyVsInvestBreakEven(r, tight, 'stockReturnPct')!;
     expect(be).not.toBeNull();
-    expect(Math.abs(buyVsInvest(r, { ...tight, stockReturnPct: be }).buyAdvantage)).toBeLessThan(300);
+    expect(Math.abs(buyVsInvest(r, { ...tight, stockReturnPct: be.at }).buyAdvantage)).toBeLessThan(300);
+    // 현금을 집에 다 쓰면 주식 수익률이 높을수록 주식 쪽이 유리
+    expect(be.buyAbove).toBe(false);
     const g = buyVsInvestBreakEven(r, tight, 'priceGrowthPct')!;
     expect(g).not.toBeNull();
-    expect(Math.abs(buyVsInvest(r, { ...tight, priceGrowthPct: g }).buyAdvantage)).toBeLessThan(300);
+    expect(Math.abs(buyVsInvest(r, { ...tight, priceGrowthPct: g.at }).buyAdvantage)).toBeLessThan(300);
+    expect(g.buyAbove).toBe(true);
   });
   test('세금: 해외주식 일반 계좌(22%, 250만 공제) < 국내주식(없음)', () => {
     const net = (account: BuyVsInvestInput['account']) => buyVsInvest(r, { ...base, account }).invest;
     const d = net('domestic');
     expect(d.stockTax).toBe(0);
     expect(d.overflowIn).toBe(0);
-    expect(net('overseas').stockTax).toBeCloseTo(((d.stockValue - d.stockIn - 250) * 22) / 100, 4);
+    // 보증금을 올릴 때 꺼낸 이익도 세금을 내므로 남은 이익에 대한 세금보다 크거나 같다
+    expect(net('overseas').stockTax).toBeGreaterThanOrEqual(((d.stockValue - d.stockIn - 250) * 22) / 100 - 1e-6);
     expect(net('overseas').net).toBeLessThan(d.net);
   });
   test('ISA 납입 한도: 연 2,000만(못 채운 한도 이월)·총 1억까지만 ISA, 넘는 돈은 일반 계좌(해외주식 세금)', () => {
@@ -104,6 +108,51 @@ describe('매수 vs 주식: 매달 쓸 수 있는 돈', () => {
     const v = buyVsInvest(r, { ...flat, monthlyBudget: fm.buy - 10 });
     // 매수 쪽은 남는 현금이 없어 매달 10만씩 모자란다
     const a = buyVsInvest(r, { ...flat, monthlyBudget: fm.buy });
-    expect(v.buy.net).toBeCloseTo(a.buy.net - 120, 4);
+    // 모자란 120만에 이자까지 붙어 그보다 조금 더 줄어든다
+    expect(v.buy.net).toBeLessThan(a.buy.net - 120);
+    expect(v.buy.net).toBeGreaterThan(a.buy.net - 130);
+  });
+});
+
+describe('매수 vs 주식: 리뷰에서 나온 경우', () => {
+  const t0: BuyVsInvestInput = { ...base, cash: r.cashNeeded, deposit: 25_000, account: 'domestic' };
+  test('손익분기 방향: 매수 쪽이 주식을 더 많이 가지면 주식 수익률이 높을수록 매수가 유리하다고 알린다', () => {
+    const be = buyVsInvestBreakEven(r, { ...base, cash: 30_000, deposit: 30_000, years: 5, account: 'overseas' }, 'stockReturnPct');
+    if (be) {
+      const adv = (s: number) => buyVsInvest(r, { ...base, cash: 30_000, deposit: 30_000, years: 5, account: 'overseas', stockReturnPct: s }).buyAdvantage;
+      expect(adv(be.at + 3) > adv(be.at - 3)).toBe(be.buyAbove);
+    }
+  });
+  test('쓸 수 있는 돈으로 주거비를 못 내 생긴 빚에는 이자가 붙는다', () => {
+    const fm = buyVsInvest(r, t0).firstMonth;
+    const low = buyVsInvest(r, { ...t0, years: 10, monthlyBudget: fm.buy - 100, budgetGrowthPct: 0, stockReturnPct: 0, priceGrowthPct: 0 });
+    const ok = buyVsInvest(r, { ...t0, years: 10, monthlyBudget: fm.buy, budgetGrowthPct: 0, stockReturnPct: 0, priceGrowthPct: 0 });
+    // 매달 100만씩 120달 모자라면 원금만 1.2억, 이자까지 그보다 많이 줄어든다
+    expect(ok.buy.net - low.buy.net).toBeGreaterThan(12_000);
+  });
+  test('중간에 꺼낸 돈의 이익도 세금을 낸다', () => {
+    // 해외주식: 보증금을 올릴 때 주식에서 꺼내도 세금이 줄지 않는다 (꺼낸 이익도 과세)
+    const v = buyVsInvest(r, { ...t0, account: 'overseas', years: 10, rentGrowthPct: 5, stockReturnPct: 10 });
+    const gainLeft = v.invest.stockValue - v.invest.stockIn;
+    expect(v.invest.stockTax).toBeGreaterThan(((gainLeft - 250) * 22) / 100);
+  });
+  test('주식이 없어도 4년마다 임대 중개보수를 낸다 (빚으로)', () => {
+    const a = buyVsInvest(r, { ...base, cash: 20_000, deposit: 40_000, monthlyBudget: 30, years: 10 });
+    expect(a.invest.brokerage).toBeGreaterThan(leaseBrokerageFee(40_000, 0) * 1.5);
+  });
+  test('매수가 잠깐 앞섰다 다시 뒤지면 앞서는 해로 치지 않는다', () => {
+    const v = buyVsInvest(r, { ...t0, years: 30, priceGrowthPct: 3, stockReturnPct: 9, deposit: 35_000 });
+    if (v.buyAdvantage < 0) expect(v.crossYear).toBeNull();
+    else expect(v.points.slice(v.crossYear!).every((p) => p.buy >= p.invest)).toBe(true);
+  });
+  test('수익률이 −100% 아래거나 기간이 숫자가 아니어도 NaN·오류 없이', () => {
+    const v = buyVsInvest(r, { ...t0, stockReturnPct: -150, priceGrowthPct: -150 });
+    expect(Number.isFinite(v.buyAdvantage)).toBe(true);
+    expect(buyVsInvest(r, { ...t0, years: Number.NaN }).points).toHaveLength(11);
+  });
+  test('보증금이 내리면 돌려받은 돈으로 전세대출부터 갚는다', () => {
+    const v = buyVsInvest(r, { ...base, cash: 10_000, deposit: 40_000, rentGrowthPct: -10, years: 4 });
+    expect(v.invest.depositBack).toBeLessThan(40_000);
+    expect(v.invest.jeonseLoan).toBeLessThan(40_000 - (10_000 - leaseBrokerageFee(40_000, 0) - r.costs.moving));
   });
 });

@@ -103,8 +103,9 @@ type Snap = { buy: BuyVsInvestResult['buy']; invest: BuyVsInvestResult['invest']
  * 꺼낼 때는 일반 계좌부터, 원금은 꺼낸 비율만큼 줄인다.
  */
 class Portfolio {
-  isa = { value: 0, in: 0 };
-  over = { value: 0, in: 0 };
+  /** realized: 중간에 꺼낸 돈 중 이익 부분 (마지막에 남은 이익과 합쳐 세금을 매긴다) */
+  isa = { value: 0, in: 0, realized: 0 };
+  over = { value: 0, in: 0, realized: 0 };
   /** ISA에 넣은 돈 합계 (꺼내도 한도는 돌아오지 않는다) */
   private isaPaid = 0;
   constructor(private account: InvestAccount, private t = INVEST_TAX) {}
@@ -134,6 +135,8 @@ class Portfolio {
     for (const b of [this.over, this.isa]) {
       if (left <= 0 || b.value <= 0) continue;
       const x = Math.min(left, b.value);
+      // 꺼낸 돈 중 이익 부분은 실현 이익으로 남긴다 (꺼냈다고 세금을 피하지 않게)
+      b.realized += Math.max(0, x * (1 - b.in / b.value));
       b.in *= 1 - x / b.value;
       b.value -= x;
       left -= x;
@@ -146,8 +149,10 @@ class Portfolio {
   }
   /** 마지막에 판다고 볼 때 세금 */
   tax(): number {
-    if (this.account === 'isa') return stockTax('isa', this.isa.value, this.isa.in, this.t) + stockTax('overseas', this.over.value, this.over.in, this.t);
-    return stockTax(this.account, this.over.value, this.over.in, this.t);
+    // 남은 평가 이익 + 중간에 꺼낸 이익 (원금을 그만큼 줄여 넘긴다)
+    const t = (acc: InvestAccount, b: { value: number; in: number; realized: number }) => stockTax(acc, b.value + b.realized, b.in, this.t);
+    if (this.account === 'isa') return t('isa', this.isa) + t('overseas', this.over);
+    return t(this.account, this.over);
   }
   /** ISA 한도를 넘어 일반 계좌로 간 돈 */
   get overflowIn() {
@@ -158,7 +163,8 @@ class Portfolio {
 /** years년 동안 매달 시뮬레이션하고, 해마다 말에 두 쪽의 세후 순자산(그때 판다고 볼 때)을 남긴다 */
 function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRules: TaxRules): Snap[] & { firstMonth: { buy: number; invest: number } } {
   const months = Math.max(0, Math.round(years * 12));
-  const mr = Math.pow(1 + i.stockReturnPct / 100, 1 / 12) - 1;
+  // −100% 아래는 계산이 안 되니 막는다
+  const mr = Math.pow(1 + Math.max(-99, i.stockReturnPct) / 100, 1 / 12) - 1;
   const a = amortize(r.loan, i.ratePct, r.termYears, 'equalPayment');
   const oneTime = r.costs.total - r.costs.moving; // 이사 비용은 양쪽 다 든다
 
@@ -184,7 +190,9 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
   let buyDebt = 0;
   let invDebt = 0;
   let firstMonth = { buy: 0, invest: 0 };
-  const priceAt = (m: number) => r.price * Math.pow(1 + i.priceGrowthPct / 100, m / 12);
+  const priceAt = (m: number) => r.price * Math.pow(1 + Math.max(-99, i.priceGrowthPct) / 100, m / 12);
+  // 빚(주거비를 주식으로도 못 메운 돈)은 대출 금리 중 높은 쪽으로 이자가 붙고, 남는 돈이 생기면 먼저 갚는다
+  const debtRate = Math.max(i.ratePct, i.jeonseLoanRatePct) / 100 / 12;
   // 보유세는 해마다 그 해 집값으로 한 번 계산한다
   let ht = 0;
 
@@ -210,15 +218,25 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
     if (m % 12 === 0) ht = holdingTax(priceAt(m), undefined, taxRules).total / 12;
     // 2년마다 재계약: 보증금·월세를 올리고, 늘어난 보증금은 주식에서 꺼내 낸다 (모자라면 전세대출)
     if (m > 0 && m % 24 === 0) {
-      const g = Math.pow(1 + i.rentGrowthPct / 100, 2);
-      const more = Math.max(0, deposit * (g - 1));
-      deposit += more;
+      const g = Math.pow(1 + Math.max(-99, i.rentGrowthPct) / 100, 2);
+      const change = deposit * (g - 1);
+      deposit += change;
       rent *= g;
-      const fromStock = invP.take(more);
-      jeonseLoan += more - fromStock;
-      // 4년마다 새로 계약해 중개보수 (2년 + 계약갱신 2년)
+      if (change >= 0) {
+        const fromStock = invP.take(change);
+        jeonseLoan += change - fromStock;
+      } else {
+        // 보증금이 내리면 돌려받은 돈으로 전세대출부터 갚고 남으면 주식에
+        const back = -change;
+        const repay = Math.min(jeonseLoan, back);
+        jeonseLoan -= repay;
+        invP.add(back - repay, m);
+      }
+      // 4년마다 새로 계약해 중개보수 (2년 + 계약갱신 2년). 주식으로 못 내면 빚
       if (m % 48 === 0) {
-        brokerage += invP.take(leaseBrokerageFee(deposit, rent));
+        const fee = leaseBrokerageFee(deposit, rent);
+        brokerage += fee;
+        invDebt += fee - invP.take(fee);
       }
     }
     const y = a.years[yi];
@@ -238,13 +256,16 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
       // 두 쪽 다 같은 돈에서 주거비를 내고 남는 돈을 주식에 넣는다 (모자라면 주식에서 꺼내고, 그래도 모자라면 빚)
       const b = budget * Math.pow(1 + (i.budgetGrowthPct ?? 0) / 100, yi);
       for (const [p, out, side] of [[buyP, buyOut, 'buy'], [invP, invOut, 'invest']] as const) {
-        const left = b - out;
-        if (left >= 0) p.add(left, m);
-        else {
-          const got = p.take(-left);
-          if (side === 'buy') buyDebt += -left - got;
-          else invDebt += -left - got;
-        }
+        let left = b - out;
+        let debt = side === 'buy' ? buyDebt : invDebt;
+        if (left >= 0) {
+          const repay = Math.min(debt, left);
+          debt -= repay;
+          left -= repay;
+          p.add(left, m);
+        } else debt += -left - p.take(-left);
+        if (side === 'buy') buyDebt = debt;
+        else invDebt = debt;
       }
     } else {
       // 매달 같은 돈을 쓴다: 덜 내는 쪽이 그 차이를 주식에 넣는다
@@ -257,6 +278,8 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
     }
     buyP.grow(mr);
     invP.grow(mr);
+    buyDebt *= 1 + debtRate;
+    invDebt *= 1 + debtRate;
     if ((m + 1) % 12 === 0) out.push(snap(m + 1));
   }
   return Object.assign(out, { firstMonth });
@@ -268,12 +291,13 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
  * 매수 쪽은 N년 뒤 판다고 보고 양도세·매도 중개보수를 뺀다 (1주택 비과세 요건은 거주 기간 = 비교 기간으로 본다).
  */
 export function buyVsInvest(r: PurchaseResult, i: BuyVsInvestInput, taxRules: TaxRules = TAX_2026): BuyVsInvestResult {
-  const years = Math.max(1, Math.min(40, Math.round(i.years)));
+  const years = Number.isFinite(i.years) ? Math.max(1, Math.min(40, Math.round(i.years))) : 10;
   const snaps = simulate(r, i, years, taxRules);
   const end = snaps[years]!;
   const points = snaps.map((s, y) => ({ year: y, buy: s.buy.net, invest: s.invest.net }));
-  // 0년(사자마자 판다)은 취득 비용만큼 늘 뒤지니 1년째부터 본다
-  const crossIdx = points.findIndex((p) => p.year > 0 && p.buy >= p.invest);
+  // 매수가 앞선 뒤 끝까지 앞서는 첫 해 (중간에 잠깐 앞섰다 다시 뒤지면 세지 않는다). 0년은 취득 비용만큼 늘 뒤지니 1년째부터
+  let crossIdx = -1;
+  for (let k = points.length - 1; k >= 1 && points[k]!.buy >= points[k]!.invest; k--) crossIdx = k;
   return {
     shortfall: Math.max(0, r.cashNeeded - i.cash),
     buy: end.buy,
@@ -285,19 +309,21 @@ export function buyVsInvest(r: PurchaseResult, i: BuyVsInvestInput, taxRules: Ta
   };
 }
 
-/** 두 쪽이 같아지는 값 (이분 탐색). key 수익률을 lo~hi에서 찾고, 범위 안에 없으면 null */
-export function buyVsInvestBreakEven(r: PurchaseResult, i: BuyVsInvestInput, key: 'priceGrowthPct' | 'stockReturnPct', taxRules: TaxRules = TAX_2026, lo = -10, hi = 30): number | null {
+/**
+ * 두 쪽이 같아지는 값 (이분 탐색). key 수익률을 lo~hi에서 찾고, 범위 안에 없으면 null.
+ * buyAbove: 그 값보다 높을 때 매수가 유리한지 (매수 쪽도 주식을 가지므로 주식 수익률이 높을수록 매수가 유리할 수도 있다)
+ */
+export function buyVsInvestBreakEven(r: PurchaseResult, i: BuyVsInvestInput, key: 'priceGrowthPct' | 'stockReturnPct', taxRules: TaxRules = TAX_2026, lo = -10, hi = 30): { at: number; buyAbove: boolean } | null {
   const adv = (v: number) => buyVsInvest(r, { ...i, [key]: v }, taxRules).buyAdvantage;
   let a = lo;
   let b = hi;
   const fa = adv(a);
   const fb = adv(b);
-  if (fa === 0) return a;
-  if (Math.sign(fa) === Math.sign(fb)) return null;
+  if (fa === 0 || Math.sign(fa) === Math.sign(fb)) return null;
   for (let k = 0; k < 40; k++) {
     const m = (a + b) / 2;
     if (Math.sign(adv(m)) === Math.sign(fa)) a = m;
     else b = m;
   }
-  return Math.round(((a + b) / 2) * 10) / 10;
+  return { at: Math.round(((a + b) / 2) * 10) / 10, buyAbove: fb > fa };
 }

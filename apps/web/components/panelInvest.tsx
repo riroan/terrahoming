@@ -142,7 +142,7 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
           id="bvi-budget"
           label="매달 쓸 수 있는 돈"
           value={budget}
-          onChange={(n) => set('budget', n)}
+          onChange={(n) => set('budget', n > 0 ? n : null)} // 0이나 비우면 자동(첫 달 주거비 중 큰 쪽)
           steps={[10, 50]}
           help={<Help term="매달 쓸 수 있는 돈">주거비와 저축에 쓰는 돈이에요. 두 쪽 다 이 돈에서 주거비를 내고 남는 돈을 같은 주식에 넣어요. 처음 값은 두 쪽 첫 달 주거비 중 큰 쪽이에요.</Help>}
         />
@@ -182,8 +182,9 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
               {x.crossYear === null ? '기간 안에는 매수가 앞서지 못해요.' : x.crossYear <= 1 ? '' : `${x.crossYear}년째부터 매수가 앞서요.`}
             </p>
             <ul className="mt-1 grid gap-0.5 text-sm text-mute">
-              {be.growth !== null && <li>집값이 연 <b className="num text-ink">{fmtPct(be.growth)}</b>보다 더 오르면 매수가 유리해요 (주식 {fmtPct(v.stock)}일 때).</li>}
-              {be.stock !== null && <li>주식이 연 <b className="num text-ink">{fmtPct(be.stock)}</b>보다 더 벌면 주식이 유리해요 (집값 {fmtPct(v.growth)}일 때).</li>}
+              {/* 매수 쪽도 주식을 가지므로 방향은 엔진이 알려 준다 */}
+              {be.growth !== null && <li>집값이 연 <b className="num text-ink">{fmtPct(be.growth.at)}</b>보다 {be.growth.buyAbove ? '더 오르면 매수가' : '덜 오르면 매수가'} 유리해요 (주식 {fmtPct(v.stock)}일 때).</li>}
+              {be.stock !== null && <li>주식이 연 <b className="num text-ink">{fmtPct(be.stock.at)}</b>보다 {be.stock.buyAbove ? '더 벌면 오히려 매수가 (남는 돈도 주식에 넣어서)' : '더 벌면 주식이'} 유리해요 (집값 {fmtPct(v.growth)}일 때).</li>}
             </ul>
 
             <div className="mt-4">
