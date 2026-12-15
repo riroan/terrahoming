@@ -681,7 +681,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
               ))}
             </div>
           )}
-          {pctMode && (
+          {input.annualIncome > 0 && (
             <div className="mb-1.5 flex items-center gap-1 text-[13px]" role="group" aria-label="소득 기준">
               <span className="mr-1 text-mute">기준</span>
               {([[false, '세전'], [true, '실수령']] as const).map(([v, label]) => (
@@ -809,7 +809,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
                       <span>{r.y}년 안에 <span className="text-mute">({when(r.y * 12)}까지)</span></span>
                       <span>
                         월 <b>{won(r.need)}</b>
-                        {p !== null && <span className={p > 100 ? 'text-brick' : 'text-mute'}> · 소득의 {p}%</span>}
+                        {p !== null && <span className={p > 100 ? 'text-brick' : 'text-mute'}> · {incomeName}의 {p}%</span>}
                       </span>
                     </button>
                   </li>

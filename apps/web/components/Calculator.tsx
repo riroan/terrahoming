@@ -594,8 +594,17 @@ export default function Calculator() {
     }
   if (input.region === 'local' && !scenario2027 && !current.provisional && current.mortgageStress.local.basePct < 100 && current.effectiveTo) {
     // 다음 확정 규칙도 유예면 그 끝까지 (예: 2026년 하반기에 보면 2027년 6월 30일까지)
-    const until = RULE_SETS.filter((r) => !r.provisional && r.effectiveTo && r.effectiveFrom > current.effectiveFrom && r.mortgageStress.local.basePct < 100).reduce((end, r) => (r.effectiveTo! > end ? r.effectiveTo! : end), current.effectiveTo);
-    notes.push({ tone: 'ok', text: `지방 주담대는 ${until.slice(0, 4)}년 ${Number(until.slice(5, 7))}월 ${Number(until.slice(8, 10))}일까지 스트레스 금리를 절반만 반영해요. 유예 종료 가정을 켜서 차이를 확인해 보세요.` });
+    // 바로 이어지는(다음 날 시작하는) 확정 규칙이 같은 비율이면 그 끝까지 따라간다
+    const base = current.mortgageStress.local.basePct;
+    let until = current.effectiveTo;
+    for (;;) {
+      const d = new Date(`${until}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + 1);
+      const next = RULE_SETS.find((r) => !r.provisional && r.effectiveFrom === d.toISOString().slice(0, 10) && r.mortgageStress.local.basePct === base);
+      if (!next?.effectiveTo) break;
+      until = next.effectiveTo;
+    }
+    notes.push({ tone: 'ok', text: `지방 주담대는 ${until.slice(0, 4)}년 ${Number(until.slice(5, 7))}월 ${Number(until.slice(8, 10))}일까지 스트레스 금리를 ${base === 50 ? '절반만' : `${base}%만`} 반영해요. 유예 종료 가정을 켜서 차이를 확인해 보세요.` });
   }
 
   /** 메신저로 보낼 때 링크 앞에 붙는 한 줄 요약 */
@@ -878,7 +887,12 @@ export default function Calculator() {
           ) : input.region === 'local' && (
             <label className="flex min-h-11 items-center gap-2 text-[15px] sm:col-span-2">
               <input type="checkbox" className="h-5 w-5 shrink-0 accent-brick" checked={scenario2027} onChange={(e) => setState((s) => ({ ...s, scenario2027: e.target.checked }))} />
-              유예 종료 가정: 지방 주담대 스트레스 0.75% → 1.5% (2027년 7월 이후 미정)
+              {(() => {
+                // 수치는 규칙에서 (지금 규칙 → 유예 종료 가정 규칙)
+                const end = getRuleSetById(LOCAL_DEFERRAL_END_ID);
+                const pct = (r: RuleSet) => +((r.mortgageStress.local.ratePct * r.mortgageStress.local.basePct) / 100).toFixed(2);
+                return `유예 종료 가정: 지방 주담대 스트레스 ${pct(current)}% → ${pct(end)}% (${end.effectiveFrom.slice(0, 4)}년 ${Number(end.effectiveFrom.slice(5, 7))}월 이후 미정)`;
+              })()}
             </label>
           )}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:col-span-2">
