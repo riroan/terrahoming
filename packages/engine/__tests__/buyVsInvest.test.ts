@@ -37,13 +37,31 @@ describe('매수 vs 주식', () => {
     expect(g).not.toBeNull();
     expect(Math.abs(buyVsInvest(r, { ...tight, priceGrowthPct: g }).buyAdvantage)).toBeLessThan(300);
   });
-  test('세금: 해외주식 일반 계좌(22%, 250만 공제) < ISA(200만 넘는 이익 9.9%) < 국내주식(없음)', () => {
+  test('세금: 해외주식 일반 계좌(22%, 250만 공제) < 국내주식(없음)', () => {
     const net = (account: BuyVsInvestInput['account']) => buyVsInvest(r, { ...base, account }).invest;
     const d = net('domestic');
     expect(d.stockTax).toBe(0);
-    expect(net('isa').stockTax).toBeCloseTo(((d.stockValue - d.stockIn - 200) * 9.9) / 100, 4);
+    expect(d.overflowIn).toBe(0);
     expect(net('overseas').stockTax).toBeCloseTo(((d.stockValue - d.stockIn - 250) * 22) / 100, 4);
-    expect(net('overseas').net).toBeLessThan(net('isa').net);
+    expect(net('overseas').net).toBeLessThan(d.net);
+  });
+  test('ISA 납입 한도: 연 2,000만(못 채운 한도 이월)·총 1억까지만 ISA, 넘는 돈은 일반 계좌(해외주식 세금)', () => {
+    const d = buyVsInvest(r, { ...tight, account: 'domestic' }).invest;
+    const isa = buyVsInvest(r, { ...tight, account: 'isa' }).invest;
+    // 1억을 넘는 만큼은 일반 계좌로 (보증금 올릴 때는 일반 계좌부터 꺼내 원금 합은 조금 다르다)
+    expect(d.stockIn).toBeGreaterThan(10_000);
+    expect(isa.overflowIn).toBeGreaterThan(0);
+    expect(isa.stockIn - isa.overflowIn).toBeLessThanOrEqual(10_000 + 1e-6);
+    // ISA만 있으면(한도 없다고 보면) 세금이 더 적다: 한도를 넘는 돈은 22%를 낸다
+    const isaOnlyTax = ((d.stockValue - d.stockIn - 200) * 9.9) / 100;
+    expect(isa.stockTax).toBeGreaterThan(isaOnlyTax);
+    // 해외 일반 계좌보다는 세금이 적다
+    expect(isa.stockTax).toBeLessThan(buyVsInvest(r, { ...tight, account: 'overseas' }).invest.stockTax);
+  });
+  test('ISA 첫해에 한꺼번에 넣으면 2,000만까지만 ISA', () => {
+    // 집을 안 사는 쪽: 보증금을 작게 해 첫 달에 큰돈이 주식으로 간다
+    const v = buyVsInvest(r, { ...base, account: 'isa', deposit: 5_000, years: 1 }).invest;
+    expect(v.stockIn - v.overflowIn).toBeLessThanOrEqual(2_000 + 1e-6);
   });
   test('현금이 모자라면 부족액을 알린다', () => {
     expect(buyVsInvest(r, { ...base, cash: 1_000 }).shortfall).toBeCloseTo(r.cashNeeded - 1_000, 6);

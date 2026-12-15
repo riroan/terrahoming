@@ -118,7 +118,7 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
           </div>
         </div>
         <Select id="bvi-account" label="주식 계좌" value={v.account} options={ACCOUNTS} onChange={(a) => set('account', a)}
-          help={<Help term="주식 계좌 세금">해외주식 일반 계좌는 이익에서 연 {won(INVEST_TAX.overseas.deduction)}을 빼고 {INVEST_TAX.overseas.ratePct}%, ISA는 이익 {won(INVEST_TAX.isa.exempt)}까지 비과세·넘는 부분 {INVEST_TAX.isa.ratePct}%, 국내주식은 양도세가 없다고 봐요. 마지막에 한 번 판다고 계산해요.</Help>} />
+          help={<Help term="주식 계좌 세금">해외주식 일반 계좌는 이익에서 연 {won(INVEST_TAX.overseas.deduction)}을 빼고 {INVEST_TAX.overseas.ratePct}%, ISA는 이익 {won(INVEST_TAX.isa.exempt)}까지 비과세·넘는 부분 {INVEST_TAX.isa.ratePct}%(납입은 연 {won(INVEST_TAX.isa.annualLimit)}, 못 채운 한도 이월, 총 {won(INVEST_TAX.isa.totalLimit)}까지이고 넘는 돈은 일반 계좌로 봐요), 국내주식은 양도세가 없다고 봐요. 마지막에 한 번 판다고 계산해요.</Help>} />
         <div>
           <p className="mb-1 text-sm text-mute">집을 안 사면 사는 곳</p>
           <div className="flex gap-1.5" role="group" aria-label="집을 안 사면 사는 곳">
@@ -226,6 +226,7 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
                   <dt className="text-mute">주식에 넣은 돈</dt><dd className="text-right">{won(Math.round(x.invest.stockIn))}</dd>
                   <dt className="text-mute">주식 평가액</dt><dd className="text-right">{won(Math.round(x.invest.stockValue))}</dd>
                   <dt className="text-mute">주식 세금</dt><dd className="text-right">−{won(Math.round(x.invest.stockTax))}</dd>
+                  {x.invest.overflowIn > 0 && (<><dt className="text-mute">ISA 한도 넘어 일반 계좌로</dt><dd className="text-right">{won(Math.round(x.invest.overflowIn))}</dd></>)}
                   <dt className="text-mute">돌려받을 보증금</dt><dd className="text-right">{won(Math.round(x.invest.depositBack))}</dd>
                   {x.invest.jeonseLoan > 0 && (<><dt className="text-mute">갚을 전세대출</dt><dd className="text-right">−{won(Math.round(x.invest.jeonseLoan))}</dd></>)}
                   {x.invest.rentPaid > 0 && (<><dt className="text-mute">낸 월세</dt><dd className="text-right">{won(Math.round(x.invest.rentPaid))}</dd></>)}

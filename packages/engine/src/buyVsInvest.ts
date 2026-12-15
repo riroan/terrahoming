@@ -48,6 +48,8 @@ export interface BuyVsInvestSide {
   /** 주식 평가액 (세전) */
   stockValue: number;
   stockTax: number;
+  /** ISA 한도를 넘어 일반 계좌로 넣은 돈 (ISA가 아니면 0) */
+  overflowIn: number;
 }
 
 export interface BuyVsInvestResult {
@@ -87,6 +89,63 @@ function stockTax(account: InvestAccount, value: number, invested: number, t = I
 
 type Snap = { buy: BuyVsInvestResult['buy']; invest: BuyVsInvestResult['invest'] };
 
+/**
+ * 주식 계좌. ISA면 납입 한도(연 2,000만, 못 채운 한도 이월, 총 1억) 안은 ISA로, 넘는 돈은 일반 계좌로 넣는다.
+ * 꺼낼 때는 일반 계좌부터, 원금은 꺼낸 비율만큼 줄인다.
+ */
+class Portfolio {
+  isa = { value: 0, in: 0 };
+  over = { value: 0, in: 0 };
+  /** ISA에 넣은 돈 합계 (꺼내도 한도는 돌아오지 않는다) */
+  private isaPaid = 0;
+  constructor(private account: InvestAccount, private t = INVEST_TAX) {}
+  get value() {
+    return this.isa.value + this.over.value;
+  }
+  get in() {
+    return this.isa.in + this.over.in;
+  }
+  /** month: 0부터 센 달 (그 해까지 쌓인 연 한도를 쓴다) */
+  add(amount: number, month: number) {
+    if (amount <= 0) return;
+    let toIsa = 0;
+    if (this.account === 'isa') {
+      const allowed = Math.min(this.t.isa.totalLimit, this.t.isa.annualLimit * (Math.floor(month / 12) + 1));
+      toIsa = Math.max(0, Math.min(amount, allowed - this.isaPaid));
+      this.isaPaid += toIsa;
+    }
+    this.isa.value += toIsa;
+    this.isa.in += toIsa;
+    this.over.value += amount - toIsa;
+    this.over.in += amount - toIsa;
+  }
+  /** 꺼낸 금액을 돌려준다 (모자라면 있는 만큼) */
+  take(amount: number): number {
+    let left = Math.max(0, amount);
+    for (const b of [this.over, this.isa]) {
+      if (left <= 0 || b.value <= 0) continue;
+      const x = Math.min(left, b.value);
+      b.in *= 1 - x / b.value;
+      b.value -= x;
+      left -= x;
+    }
+    return amount - left;
+  }
+  grow(rate: number) {
+    this.isa.value *= 1 + rate;
+    this.over.value *= 1 + rate;
+  }
+  /** 마지막에 판다고 볼 때 세금 */
+  tax(): number {
+    if (this.account === 'isa') return stockTax('isa', this.isa.value, this.isa.in, this.t) + stockTax('overseas', this.over.value, this.over.in, this.t);
+    return stockTax(this.account, this.over.value, this.over.in, this.t);
+  }
+  /** ISA 한도를 넘어 일반 계좌로 간 돈 */
+  get overflowIn() {
+    return this.account === 'isa' ? this.over.in : 0;
+  }
+}
+
 /** years년 동안 매달 시뮬레이션하고, 해마다 말에 두 쪽의 세후 순자산(그때 판다고 볼 때)을 남긴다 */
 function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRules: TaxRules): Snap[] {
   const months = Math.max(0, Math.round(years * 12));
@@ -95,8 +154,8 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
   const oneTime = r.costs.total - r.costs.moving; // 이사 비용은 양쪽 다 든다
 
   // 처음: 매수 쪽은 남는 현금을, 주식 쪽은 보증금·중개보수·이사 비용을 내고 남는 현금을 주식에 넣는다
-  let buyStock = Math.max(0, i.cash - r.cashNeeded);
-  let buyIn = buyStock;
+  const buyP = new Portfolio(i.account);
+  buyP.add(Math.max(0, i.cash - r.cashNeeded), 0);
   let deposit = Math.max(0, i.deposit);
   let rent = Math.max(0, i.monthlyRent);
   let brokerage = leaseBrokerageFee(deposit, rent);
@@ -104,8 +163,8 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
   const available = i.cash - brokerage - r.costs.moving;
   const ownDeposit = Math.min(deposit, Math.max(0, available));
   let jeonseLoan = Math.max(0, deposit - ownDeposit) + Math.max(0, -available);
-  let invStock = Math.max(0, available - ownDeposit);
-  let invIn = invStock;
+  const invP = new Portfolio(i.account);
+  invP.add(Math.max(0, available - ownDeposit), 0);
   let interestPaid = 0;
   let holdingTaxPaid = 0;
   let rentPaid = 0;
@@ -123,11 +182,11 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
       { salePrice, acquisitionCost: r.price + oneTime, holdYears: n, resideYears: n, adjustedAtPurchase: i.adjustedAtPurchase, loanBalance: loanLeft },
       taxRules,
     );
-    const buyTax = stockTax(i.account, buyStock, buyIn);
-    const invTax = stockTax(i.account, invStock, invIn);
+    const buyTax = buyP.tax();
+    const invTax = invP.tax();
     return {
-      buy: { net: sale.netProceeds + buyStock - buyTax, stockIn: buyIn, stockValue: buyStock, stockTax: buyTax, salePrice, loanLeft, interestPaid, holdingTaxPaid, saleCost: sale.totalTax + sale.sellBrokerage, oneTime },
-      invest: { net: invStock - invTax + deposit - jeonseLoan, stockIn: invIn, stockValue: invStock, stockTax: invTax, rentPaid, loanInterest, brokerage, depositBack: deposit, jeonseLoan },
+      buy: { net: sale.netProceeds + buyP.value - buyTax, stockIn: buyP.in, stockValue: buyP.value, stockTax: buyTax, overflowIn: buyP.overflowIn, salePrice, loanLeft, interestPaid, holdingTaxPaid, saleCost: sale.totalTax + sale.sellBrokerage, oneTime },
+      invest: { net: invP.value - invTax + deposit - jeonseLoan, stockIn: invP.in, stockValue: invP.value, stockTax: invTax, overflowIn: invP.overflowIn, rentPaid, loanInterest, brokerage, depositBack: deposit, jeonseLoan },
     };
   };
   const out: Snap[] = [snap(0)];
@@ -141,16 +200,11 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
       const more = Math.max(0, deposit * (g - 1));
       deposit += more;
       rent *= g;
-      const fromStock = Math.min(more, invStock);
-      if (invStock > 0) invIn *= 1 - fromStock / invStock; // 꺼낸 비율만큼 원금도 줄인다
-      invStock -= fromStock;
+      const fromStock = invP.take(more);
       jeonseLoan += more - fromStock;
       // 4년마다 새로 계약해 중개보수 (2년 + 계약갱신 2년)
       if (m % 48 === 0) {
-        const fee = Math.min(invStock, leaseBrokerageFee(deposit, rent));
-        brokerage += fee;
-        if (invStock > 0) invIn *= 1 - fee / invStock;
-        invStock -= fee;
+        brokerage += invP.take(leaseBrokerageFee(deposit, rent));
       }
     }
     const y = a.years[yi];
@@ -168,14 +222,12 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
     // 매달 같은 돈을 쓴다: 덜 내는 쪽이 그 차이를 주식에 넣는다
     const diff = buyOut - invOut;
     if (diff > 0) {
-      invStock += diff;
-      invIn += diff;
+      invP.add(diff, m);
     } else {
-      buyStock += -diff;
-      buyIn += -diff;
+      buyP.add(-diff, m);
     }
-    buyStock *= 1 + mr;
-    invStock *= 1 + mr;
+    buyP.grow(mr);
+    invP.grow(mr);
     if ((m + 1) % 12 === 0) out.push(snap(m + 1));
   }
   return out;

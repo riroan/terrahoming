@@ -1142,4 +1142,9 @@ test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주�
   await page.getByRole('tab', { name: '매수 vs 주식' }).click();
   await expect(page.getByText(/20년 뒤 순자산/)).toBeVisible();
   await expect(page.locator('#bvi-growth')).toHaveValue('8');
+  // ISA: 20년이면 넣는 돈이 총 한도 1억을 넘어 일반 계좌로 가는 몫이 생긴다
+  await page.locator('#bvi-account').click();
+  await page.getByRole('option', { name: 'ISA' }).click();
+  await page.getByText('어떻게 계산했나').click();
+  await expect(page.getByText('ISA 한도 넘어 일반 계좌로')).toBeVisible();
 });
