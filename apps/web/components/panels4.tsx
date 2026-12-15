@@ -166,9 +166,9 @@ function RecentCutoffs({ score }: { score: number }) {
       <p className="mt-1 text-sm">
         최근 발표된 주택형 <b className="num">{rows.length}</b>개 중 <b className="num text-ok">{ok}</b>개는 내 점수({score}점)로 당첨권이었어요.
       </p>
-      <ul className="num mt-1.5 grid gap-0.5 text-sm">
+      <ul className="num mt-1.5 grid divide-y divide-line text-sm">
         {shown.map((r) => (
-          <li key={`${r.name}|${r.type}`} className="flex flex-wrap items-baseline justify-between gap-x-3 py-0.5">
+          <li key={`${r.name}|${r.type}`} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1">
             <span className="min-w-0">
               {r.name} <span className="text-mute">{r.region} · {typeLabel(r.type)}</span>
             </span>
