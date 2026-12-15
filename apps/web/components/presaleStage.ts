@@ -11,3 +11,9 @@ export function presaleStage(p: Record<'receiptBegin' | 'receiptEnd' | 'winnerDa
   if (p.contractEnd && today <= p.contractEnd) return { label: '계약 중', done: false };
   return { label: '마감', done: true };
 }
+
+/** 주택형 '084.9800A' → '84A' */
+export const typeLabel = (t: string) => {
+  const n = parseFloat(t);
+  return Number.isFinite(n) ? `${Math.floor(n)}${t.replace(/^[\d.]+/, '')}` : t;
+};

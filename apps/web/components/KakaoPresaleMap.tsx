@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AREA_BANDS, bandOf, DEAL_RULES, formatManwon as won, median, PYEONG_M2, SUBSCRIPTION_SCORE, subscriptionScore, type AreaBand, type Trade } from '@terrahoming/engine';
 import { getItems, loadSdk, savedView, short, useStored, VIEW_KEY, type KMap, type KOverlay } from './KakaoMarketMap';
 import { downloadIcs, type DayEvent } from './ics';
-import { presaleStage } from './presaleStage';
+import { presaleStage, typeLabel } from './presaleStage';
 import { Select } from './ui';
 
 /**
@@ -105,10 +105,6 @@ export function matchPresale(p: PresaleItem, f: PresaleFilter, today: string, ma
 const LIST_STEP = 20;
 const RULE_NAME: Record<string, string> = { 상한제: '분양가상한제', 투기과열: '투기과열지구', 조정: '조정대상지역' };
 /** 청약홈 주택형 '084.9800A' → '84A' (흔히 부르는 이름) */
-const typeLabel = (t: string) => {
-  const n = parseFloat(t);
-  return Number.isFinite(n) ? `${Math.floor(n)}${t.replace(/^[\d.]+/, '')}` : t;
-};
 
 /** 오늘 이후 청약 일정 (캘린더 파일용). 접수가 하루면 한 번만 */
 export function presaleEvents(p: PresaleItem, today: string): DayEvent[] {

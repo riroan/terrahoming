@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { typeLabel } from './presaleStage';
 import {
   SUBSCRIPTION_SCORE,
   amortize,
@@ -133,6 +134,52 @@ export function FundingPanel({ input, result, onApply }: { input: PurchaseInput;
         </button>
       </div>
     </div>
+  );
+}
+
+/* ───────── 최근 당첨 가점과 내 점수 ───────── */
+interface CutoffRow { name: string; region: string; type: string; minScore: number; winnerDate: string }
+/** 분양 지도 자료(발표 뒤 받은 당첨 가점)에서 주택형별 최저 당첨 가점. 자료가 없으면 아무것도 안 그린다 */
+function RecentCutoffs({ score }: { score: number }) {
+  const [rows, setRows] = useState<CutoffRow[] | null>(null);
+  useEffect(() => {
+    const ctl = new AbortController();
+    fetch('/api/market/presales', { signal: ctl.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then(
+        (d: { items?: Array<{ name: string; region: string; kind: string; winnerDate: string | null; results?: Array<{ type: string; minScore: number | null }> }> }) =>
+          setRows(
+            (d.items ?? [])
+              .flatMap((p) => (p.kind === 'apt' && p.winnerDate ? (p.results ?? []).filter((x) => x.minScore != null).map((x) => ({ name: p.name, region: p.region, type: x.type, minScore: x.minScore!, winnerDate: p.winnerDate! })) : []))
+              .sort((a, b) => b.winnerDate.localeCompare(a.winnerDate)),
+          ),
+        () => setRows([]),
+      );
+    return () => ctl.abort();
+  }, []);
+  if (!rows || rows.length === 0) return null;
+  const ok = rows.filter((r) => r.minScore <= score).length;
+  const shown = rows.slice(0, 6);
+  return (
+    <section className="mt-5" aria-label="최근 당첨 가점과 비교">
+      <p className="text-sm font-bold">최근 당첨 가점과 비교</p>
+      <p className="mt-1 text-sm">
+        최근 발표된 주택형 <b className="num">{rows.length}</b>개 중 <b className="num text-ok">{ok}</b>개는 내 점수({score}점)로 당첨권이었어요.
+      </p>
+      <ul className="num mt-1.5 grid gap-0.5 text-sm">
+        {shown.map((r) => (
+          <li key={`${r.name}|${r.type}`} className="flex flex-wrap items-baseline justify-between gap-x-3 py-0.5">
+            <span className="min-w-0">
+              {r.name} <span className="text-mute">{r.region} · {typeLabel(r.type)}</span>
+            </span>
+            <span>
+              최저 <b>{r.minScore}</b>점 {r.minScore <= score ? <b className="text-ok">당첨권</b> : <span className="text-brick">{Math.ceil(r.minScore - score)}점 부족</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-[12px] text-mute">1순위 해당지역 당첨자 중 가장 낮은 가점이에요. 지역 거주 요건과 추첨 물량은 따로 확인하세요.</p>
+    </section>
   );
 }
 
@@ -289,6 +336,7 @@ export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {
                 ))}
               </ul>
             )}
+            <RecentCutoffs score={s.total} />
           </>
         )}
         {/* 지도는 마지막에 본 종류(homeready.map.type.v1)로 열리므로 분양으로 맞춰 둔다 */}

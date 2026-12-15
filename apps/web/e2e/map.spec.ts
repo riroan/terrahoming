@@ -611,3 +611,33 @@ test('시세 지도: 관심 단지에 담으면 지도 아래 목록에 남고, 
   await card.getByRole('button', { name: '★ 관심 단지' }).click();
   await expect(page.getByRole('region', { name: /^관심 단지/ })).toHaveCount(0);
 });
+
+test('청약 가점 탭: 점수가 나오면 최근 발표된 주택형의 최저 당첨 가점과 견준다 (자료가 없으면 안 보인다)', async ({ page }) => {
+  // 49점 (만 40세·미혼·부양가족 2명·통장 10년)
+  await page.addInitScript(() =>
+    localStorage.setItem('homeready.subscription.v1', JSON.stringify({ age: 40, married: false, marriedYears: null, dependents: 2, account: 10, spouseAccount: null, soldBefore: false, homelessYears: null })));
+  let items: unknown[] = [];
+  await page.route('**/api/market/presales', (r) => r.fulfill({ json: { items } }));
+  const open = async () => {
+    await page.goto('/');
+    await page.locator('[data-ready]').waitFor({ state: 'attached' });
+    await page.getByLabel('도구 묶음').getByRole('button', { name: '살 준비' }).click();
+    await page.getByRole('tab', { name: '청약 가점' }).click();
+    await expect(page.getByText('/ 84점')).toBeVisible();
+  };
+  await open();
+  await expect(page.getByRole('region', { name: '최근 당첨 가점과 비교' })).toHaveCount(0);
+  const base = { kind: 'apt', region: '서울', address: '', units: 1, lat: 0, lng: 0, models: [] };
+  items = [
+    { ...base, id: 'a', name: '가단지', winnerDate: '2026-12-01', results: [{ type: '084.9800A', minScore: 45 }, { type: '059.9900A', minScore: 60 }] },
+    { ...base, id: 'b', name: '무순위', kind: 'remndr', winnerDate: '2026-12-02', results: [{ type: '084.9800A', minScore: 10 }] },
+    { ...base, id: 'c', name: '나단지', winnerDate: '2026-11-20', results: [{ type: '074.0000B', minScore: null }] },
+  ];
+  await open();
+  const box = page.getByRole('region', { name: '최근 당첨 가점과 비교' });
+  await expect(box).toContainText('주택형 2개 중 1개는 내 점수(49점)로 당첨권');
+  await expect(box).toContainText('가단지 서울 · 84A');
+  await expect(box).toContainText('최저 45점 당첨권');
+  await expect(box).toContainText('최저 60점 11점 부족');
+  await expect(box).not.toContainText('무순위');
+});
