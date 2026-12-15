@@ -52,14 +52,33 @@ const cache = new Map<string, { at: number; ttl: number; value: Promise<unknown[
 /** API 호출 횟수 (배치 기록과 부하 확인용) */
 export const apiCalls = { count: 0 };
 
+/**
+ * DB에서 읽은 달 자료를 잠깐 들고 있는다. 지도에서 같은 구 단지를 여럿 눌러 보면 카드마다 같은 달 24개를 읽고 파싱했다.
+ * 메모리를 지키려고 개수로 자르고(가장 오래 안 쓴 것부터), 배치가 새로 저장하면 지운다.
+ */
+const DB_MONTH_CACHE = { max: 48, ttlMs: 10 * 60_000 };
+const dbMonths = new Map<string, { at: number; value: { rows: unknown[]; fetchedAt: number } }>();
+
 /** DB에 저장된 달 자료. 없으면 null */
 export async function readMonthFromDb<K extends Kind>(kind: K, lawd: string, ymd: string): Promise<{ rows: Row<K>[]; fetchedAt: number } | null> {
+  const key = `${kind}:${lawd}:${ymd}`;
+  const hit = dbMonths.get(key);
+  if (hit && Date.now() - hit.at < DB_MONTH_CACHE.ttlMs) {
+    dbMonths.delete(key);
+    dbMonths.set(key, hit); // 최근에 쓴 것으로
+    return hit.value as { rows: Row<K>[]; fetchedAt: number };
+  }
   const r = await query<RowDataPacket>('SELECT rows_json, fetched_at FROM molit_months WHERE kind = ? AND lawd = ? AND ymd = ?', [kind, lawd, ymd]);
   if (!r[0]) return null;
-  return { rows: JSON.parse(r[0].rows_json as string) as Row<K>[], fetchedAt: new Date(r[0].fetched_at as Date).getTime() };
+  const value = { rows: JSON.parse(r[0].rows_json as string) as Row<K>[], fetchedAt: new Date(r[0].fetched_at as Date).getTime() };
+  dbMonths.delete(key);
+  dbMonths.set(key, { at: Date.now(), value });
+  while (dbMonths.size > DB_MONTH_CACHE.max) dbMonths.delete(dbMonths.keys().next().value!);
+  return value;
 }
 
 export async function saveMonthToDb(kind: Kind, lawd: string, ymd: string, rows: unknown[]): Promise<void> {
+  dbMonths.delete(`${kind}:${lawd}:${ymd}`);
   await exec(
     'INSERT INTO molit_months (kind, lawd, ymd, rows_json, row_count, fetched_at) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE rows_json = VALUES(rows_json), row_count = VALUES(row_count), fetched_at = VALUES(fetched_at)',
     [kind, lawd, ymd, JSON.stringify(rows), rows.length],
