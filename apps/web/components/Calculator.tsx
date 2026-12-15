@@ -17,6 +17,7 @@ import {
   maxAffordablePrice,
   priceCliffs,
   readiness,
+  requiredMonthlySaving,
   PROVINCES,
   regionOf,
   placeOf,
@@ -29,7 +30,7 @@ import {
   DEAL_RULES,
 } from '@terrahoming/engine';
 import { Help, MoneyInput, NumberInput, Select, districtOptions, panel } from './ui';
-import { ComparePanel, LeversPanel, RepaymentPanel, SavingsPanel, SchedulePanel, type Scenario } from './panels';
+import { ComparePanel, LeversPanel, RepaymentPanel, SAVINGS_ASSUME, SavingsPanel, SchedulePanel, type Scenario } from './panels';
 import { QuickStart } from './QuickStart';
 import { MarketPanel, PriceHint, scrollToOpenComplexOnReturn } from './MarketPanel';
 import { FundingPanel, GuideSection, RefinancePanel, SubscriptionPanel } from './panels4';
@@ -485,6 +486,13 @@ export default function Calculator() {
     return (t.balanceMinusRefund ?? 0) < 0 ? t.refundOn : null;
   }, [dealDates]);
   const ready = readiness(effectiveInput, result);
+  // 현금이 모자라는 단계면 결과 안내에 '5년 안에 모으려면 매달 얼마' (저축 로드맵과 같은 가정)
+  const saveHint = useMemo(() => {
+    if (mode !== 'forward' || (ready.stage !== 2 && ready.stage !== 3) || !(effectiveInput.price > 0)) return null;
+    const monthly = requiredMonthlySaving(effectiveInput, SAVINGS_ASSUME, 60, rules);
+    const mi = effectiveInput.annualIncome / 12;
+    return { years: 5, monthly, pctOfIncome: mi > 0 ? Math.round((monthly / mi) * 100) : null };
+  }, [mode, ready.stage, effectiveInput, rules]);
   const extraCount = [input.creditBalance > 0, input.otherAnnualDebt > 0, input.lender !== 'bank', (input.maxMonthlyPayment ?? 0) > 0, (input.movingCost ?? 0) > 0, Boolean(input.interior)].filter(Boolean).length;
   // 불러올 때와 폼을 새로 채울 때(빠른 시작 등)만 값 유무로 펼친다 (입력하다 0이 돼도 접히지 않게)
   const extraBox = useRef<HTMLDetailsElement>(null);
@@ -1146,7 +1154,7 @@ export default function Calculator() {
         extraNote={saleCash + leaseDeposit > 0 ? `보유 현금에 ${[leaseDeposit > 0 && `돌려받을 보증금 ${won(leaseDeposit)}`, saleCash > 0 && `기존 집 판 돈 ${won(saleCash)}`].filter(Boolean).join(', ')}을 더한 금액이에요.` : undefined}
       />
 
-      {!cashTooLow && <ReadinessStrip r={ready} policyRelevant={policyAny} maxPrice={mode === 'reverse' && result.price > 0 ? result.price : undefined} onForward={() => { setState((s) => ({ ...s, mode: 'forward' })); setTimeout(() => { const el = document.getElementById('price'); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }, 0); }} onGo={(t) => { setTab(t); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />}
+      {!cashTooLow && <ReadinessStrip r={ready} saveHint={saveHint} policyRelevant={policyAny} maxPrice={mode === 'reverse' && result.price > 0 ? result.price : undefined} onForward={() => { setState((s) => ({ ...s, mode: 'forward' })); setTimeout(() => { const el = document.getElementById('price'); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }, 0); }} onGo={(t) => { setTab(t); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />}
       </>
       )}
 

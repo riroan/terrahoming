@@ -703,7 +703,7 @@ test('한 달 살림: 연소득으로 실수령을 어림하고, 생활비를 �
   await expect(page.getByRole('heading', { name: '나빠지면 버틸 수 있나' })).toBeVisible();
   await expect(page.getByText('금리가 2%p 오르면')).toBeVisible();
   await expect(page.getByText(/내 몫 .+ → /)).toBeVisible();
-  await expect(page.getByText(/매달 .+이 모자라요/)).toBeVisible();
+  await expect(page.getByRole('note').filter({ hasText: /매달 .+이 모자라요/ })).toBeVisible();
   // 실수령액을 직접 넣으면 되돌리기 버튼이 생긴다
   // 한 글자씩 쳐도 칸이 다시 그려지지 않아 포커스가 남는다
   await page.locator('#take-home').fill('');
@@ -1046,4 +1046,17 @@ test('저축 로드맵: 시세 지도 관심 단지를 누르면 그 거래가�
   await group.getByRole('button', { name: /가단지/ }).click();
   await expect(page.locator('#target-price')).toHaveValue('123000');
   await expect(group.getByRole('button', { name: /가단지/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('준비 단계: 현금이 모자라면 5년 안에 모으려면 매달 얼마인지 알려 주고, 저축 로드맵의 5년 줄과 같다', async ({ page }) => {
+  await openWithExample(page);
+  await page.getByRole('button', { name: '이 집 살 수 있나', exact: true }).click();
+  await page.locator('#price').fill('150000');
+  await page.locator('#price').blur();
+  const strip = page.getByRole('region', { name: '자산 준비 단계' });
+  await expect(strip).toContainText(/5년 안에 모으려면 매달 [\d,억 ]+만/);
+  const hint = ((await strip.textContent()) ?? '').match(/매달 ([\d,억 ]+만)/)![1]!;
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await page.getByRole('tab', { name: '저축 로드맵' }).click();
+  await expect(page.getByRole('list', { name: '목표 시점별 필요한 월 저축' }).getByRole('button', { name: /^5년 안에/ })).toContainText(`월 ${hint}`);
 });

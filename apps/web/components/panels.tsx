@@ -499,6 +499,8 @@ export function RepaymentPanel({ input, result }: { input: PurchaseInput; result
 /* ───────── 저축 로드맵 ───────── */
 const SAVINGS_TARGET_KEY = 'homeready.savingsTarget.v1';
 const SAVINGS_MODE_KEY = 'homeready.savingsMode.v1';
+/** 저축 로드맵 처음 가정 (연 %): 모은 돈 수익률, 집값 상승, 소득 증가. 결과 안내의 '5년 안에 월 얼마'도 같은 가정 */
+export const SAVINGS_ASSUME = { annualReturnPct: 3, priceGrowthPct: 2, incomeGrowthPct: 3 } as const;
 /** 저축 비율별 달성 시점 표 */
 const SAVINGS_PCTS = [20, 30, 40, 50];
 /** 목표 시점(년)별로 매달 얼마가 필요한가 */
@@ -577,9 +579,9 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
   const pctMode = byPct && monthlyIncome > 0;
   const monthly = pctMode ? ofIncome(pct) : amount;
   const setMonthly = setAmount;
-  const [ret, setRet] = useState(3);
-  const [growth, setGrowth] = useState(2);
-  const [incomeGrowth, setIncomeGrowth] = useState(3);
+  const [ret, setRet] = useState<number>(SAVINGS_ASSUME.annualReturnPct);
+  const [growth, setGrowth] = useState<number>(SAVINGS_ASSUME.priceGrowthPct);
+  const [incomeGrowth, setIncomeGrowth] = useState<number>(SAVINGS_ASSUME.incomeGrowthPct);
   const plan = useMemo(
     () => savingsPlan(input, { monthlySaving: monthly, annualReturnPct: ret, priceGrowthPct: growth, incomeGrowthPct: incomeGrowth, maxMonths: 360 }, rules),
     [input, monthly, ret, growth, incomeGrowth, rules],

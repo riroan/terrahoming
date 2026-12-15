@@ -22,7 +22,7 @@ import { Help, LineChart, MoneyInput, NumberInput } from './ui';
 export const RATE_TYPE_NAME = { variable: '변동형', mixed: '혼합형', periodic: '주기형', fixed: '고정형' } as const;
 
 /* ───────── 자산 준비 단계 ───────── */
-export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onForward }: { r: Readiness; onGo: (tab: 'savings' | 'levers' | 'checklist' | 'policy') => void; /** 정책대출이 의미 있는 조건(무주택, 9억 이하)인지 */ policyRelevant?: boolean; /** '얼마짜리까지' 모드면 그 최대 매매가 (이 단계는 그 집값 기준이라 늘 살 수 있음으로 나온다) */ maxPrice?: number; onForward?: () => void }) {
+export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onForward, saveHint }: { /** 현금이 모자랄 때: n년 안에 모으려면 매달 얼마 */ saveHint?: { years: number; monthly: number; pctOfIncome: number | null } | null; r: Readiness; onGo: (tab: 'savings' | 'levers' | 'checklist' | 'policy') => void; /** 정책대출이 의미 있는 조건(무주택, 9억 이하)인지 */ policyRelevant?: boolean; /** '얼마짜리까지' 모드면 그 최대 매매가 (이 단계는 그 집값 기준이라 늘 살 수 있음으로 나온다) */ maxPrice?: number; onForward?: () => void }) {
   const stages = [1, 2, 3, 4, 5] as ReadinessStage[];
   const action: Record<ReadinessStage, ['savings' | 'levers' | 'checklist' | 'policy', string] | null> = {
     1: ['levers', '한도 늘리기 보기'],
@@ -51,6 +51,12 @@ export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onFor
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <p className="text-[15px]">
           <b>{r.title}.</b> {r.next}
+          {saveHint && saveHint.monthly > 0 && (
+            <span className="mt-0.5 block text-sm text-mute">
+              {saveHint.years}년 안에 모으려면 매달 <b className="num text-ink">{won(saveHint.monthly)}</b>
+              {saveHint.pctOfIncome !== null ? ` (세전 월소득의 ${saveHint.pctOfIncome}%)` : ''}쯤 필요해요.
+            </span>
+          )}
         </p>
         {act && (
           <button type="button" onClick={() => onGo(act[0])} className="min-h-11 flex-none rounded-lg print:hidden border border-ink px-4 text-sm font-bold hover:bg-ink hover:text-stone">
