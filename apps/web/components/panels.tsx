@@ -16,7 +16,7 @@ import {
   maxAffordablePrice,
   purchaseSchedule,
   readiness,
-  savingsPlan,
+  savingsPlan, requiredMonthlySaving,
   type Province,
   type PurchaseInput,
   type PurchaseResult,
@@ -501,6 +501,8 @@ const SAVINGS_TARGET_KEY = 'homeready.savingsTarget.v1';
 const SAVINGS_MODE_KEY = 'homeready.savingsMode.v1';
 /** 저축 비율별 달성 시점 표 */
 const SAVINGS_PCTS = [20, 30, 40, 50];
+/** 목표 시점(년)별로 매달 얼마가 필요한가 */
+const SAVINGS_YEARS = [3, 5, 7, 10];
 /** reverse: '얼마짜리까지 되나' 결과라 집값이 곧 지금 살 수 있는 값이다 → 목표 집값을 따로 받는다 */
 export function SavingsPanel({ input: base, rules, reverse = false }: { input: PurchaseInput; rules: RuleSet; reverse?: boolean }) {
   // 기본 목표: 지금 최대 매매가보다 30% 비싼 집 (1,000만 단위 올림)
@@ -577,6 +579,15 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
         : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [input, ret, growth, incomeGrowth, rules, monthlyIncome],
+  );
+  // 거꾸로: n년 안에 사려면 매달 얼마
+  const byYears = useMemo(
+    () =>
+      SAVINGS_YEARS.map((y) => ({
+        y,
+        need: requiredMonthlySaving(input, { annualReturnPct: ret, priceGrowthPct: growth, incomeGrowthPct: incomeGrowth }, y * 12, rules),
+      })),
+    [input, ret, growth, incomeGrowth, rules],
   );
   const today = new Date();
   const span = (m: number) => [Math.floor(m / 12) > 0 ? `${Math.floor(m / 12)}년` : '', m % 12 > 0 ? `${m % 12}개월` : ''].filter(Boolean).join(' ');
@@ -710,6 +721,36 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
               })}
             </ul>
             <p className="mt-1 text-[12px] text-mute">세전 월소득 기준이에요. 누르면 그 비율로 계산해요.</p>
+          </div>
+        )}
+        {plan.months !== 0 && (
+          <div className="mt-4">
+            <p className="text-sm font-bold">언제까지 사려면 매달 얼마</p>
+            <ul className="num mt-1 grid gap-0.5 text-sm" aria-label="목표 시점별 필요한 월 저축">
+              {byYears.map((r) => {
+                const p = monthlyIncome > 0 ? Math.round((r.need / monthlyIncome) * 100) : null;
+                return (
+                  <li key={r.y}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // 그 금액으로 맞춘다 (% 모드면 올림한 비율로)
+                        if (pctMode) saveMode({ byPct: true, pct: Math.min(100, Math.max(1, Math.ceil((r.need / monthlyIncome) * 100))) });
+                        else setAmount(r.need);
+                      }}
+                      className="flex min-h-10 w-full flex-wrap items-center justify-between gap-x-3 rounded-md px-2 py-1 text-left hover:bg-stone"
+                    >
+                      <span>{r.y}년 안에 <span className="text-mute">({when(r.y * 12)}까지)</span></span>
+                      <span>
+                        월 <b>{won(r.need)}</b>
+                        {p !== null && <span className={p > 100 ? 'text-brick' : 'text-mute'}> · 소득의 {p}%</span>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-1 text-[12px] text-mute">위 수익률·집값 상승·소득 증가를 그대로 넣고 거꾸로 계산했어요. 누르면 그 금액으로 맞춰요.</p>
           </div>
         )}
       </div>

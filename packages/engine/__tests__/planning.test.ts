@@ -8,6 +8,7 @@ import {
   purchaseSchedule,
   regionOf,
   savingsPlan,
+  requiredMonthlySaving,
   type PurchaseInput,
 } from '../src';
 
@@ -122,6 +123,18 @@ describe('저축 로드맵', () => {
     const p = savingsPlan(seoul, { monthlySaving: 300, annualReturnPct: 0, priceGrowthPct: 0, incomeGrowthPct: 0 }, rules);
     expect(p.months).toBe(Math.ceil(gap / 300));
     expect(p.atGoal!.cashGap).toBeGreaterThanOrEqual(0);
+  });
+  test('목표 기간에서 거꾸로: 필요한 월 저축이면 그 안에 되고, 1만 원 적으면 안 된다', () => {
+    const flat = { annualReturnPct: 0, priceGrowthPct: 0, incomeGrowthPct: 0 };
+    const gap = -calcPurchase(seoul, rules).cashGap;
+    const need = requiredMonthlySaving(seoul, flat, 60, rules);
+    // 집값·수익이 그대로면 부족액 ÷ 60개월 (올림)
+    expect(need).toBe(Math.ceil(gap / 60));
+    expect(savingsPlan(seoul, { ...flat, monthlySaving: need }, rules).months).toBeLessThanOrEqual(60);
+    expect(savingsPlan(seoul, { ...flat, monthlySaving: need - 1 }, rules).months).toBeGreaterThan(60);
+    // 집값이 오르면 더 모아야 하고, 이미 살 수 있으면 0
+    expect(requiredMonthlySaving(seoul, { ...flat, priceGrowthPct: 3 }, 60, rules)).toBeGreaterThan(need);
+    expect(requiredMonthlySaving({ ...seoul, cash: 80_000 }, flat, 60, rules)).toBe(0);
   });
   test('집값이 저축보다 빨리 오르면 기간 안에 못 삼', () => {
     const p = savingsPlan(seoul, { monthlySaving: 50, annualReturnPct: 0, priceGrowthPct: 10, incomeGrowthPct: 0, maxMonths: 120 }, rules);

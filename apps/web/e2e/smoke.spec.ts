@@ -1013,3 +1013,20 @@ test('저축 로드맵: 소득의 %로 넣고, 비율별 달성 시점을 누르
   await page.getByRole('tab', { name: '저축 로드맵' }).click();
   await expect(page.locator('#monthly-pct')).toHaveValue('40');
 });
+
+test('저축 로드맵: n년 안에 사려면 매달 얼마인지 거꾸로 보여 주고, 누르면 그 금액으로 맞춰 그 안에 된다', async ({ page }) => {
+  await openWithExample(page);
+  await page.getByRole('button', { name: '얼마짜리까지 되나' }).click();
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await page.getByRole('tab', { name: '저축 로드맵' }).click();
+  const list = page.getByRole('list', { name: '목표 시점별 필요한 월 저축' });
+  await expect(list.getByRole('button')).toHaveCount(4);
+  const need = async (y: number) => Number(((await list.getByRole('button', { name: new RegExp(`^${y}년 안에`) }).textContent()) ?? '').match(/월 ([\d,]+)만/)?.[1]?.replace(/,/g, '') ?? NaN);
+  // 빨리 살수록 더 모아야 한다
+  expect(await need(3)).toBeGreaterThan(await need(10));
+  await list.getByRole('button', { name: /^5년 안에/ }).click();
+  const head = (await page.getByText('목표 달성 시점').locator('..').textContent()) ?? '';
+  const m = head.match(/(?:(\d+)년)?\s*(?:(\d+)개월)? 뒤/);
+  expect(m).not.toBeNull();
+  expect(Number(m![1] ?? 0) * 12 + Number(m![2] ?? 0)).toBeLessThanOrEqual(60);
+});
