@@ -631,6 +631,8 @@ test('청약 가점 탭: 점수가 나오면 최근 발표된 주택형의 최�
   };
   await open();
   await expect(page.getByRole('region', { name: '최근 당첨 가점과 비교' })).toHaveCount(0);
+  // 앞으로의 가점: 무주택 1년마다 2점, 통장 1년마다 1점 (만점에서 멈춤)
+  await expect(page.getByLabel('앞으로의 가점')).toContainText('1년 뒤 52점 · 3년 뒤 58점 · 5년 뒤 64점');
   const base = { kind: 'apt', region: '서울', address: '', units: 1, lat: 0, lng: 0, models: [] };
   items = [
     { ...base, id: 'a', name: '가단지', winnerDate: '2026-12-01', results: [{ type: '084.9800A', minScore: 45 }, { type: '059.9900A', minScore: 60 }] },

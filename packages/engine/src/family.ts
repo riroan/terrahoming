@@ -107,3 +107,19 @@ export function subscriptionScore(i: SubscriptionInput): SubscriptionScore {
   const accountTotal = Math.min(S.account.max, account + spouseBonus);
   return { homeless, dependents, account, spouseBonus: accountTotal - account, total: homeless + dependents + accountTotal, homelessYearsCounted: started ? counted : 0 };
 }
+
+/**
+ * years년 뒤 가점 (집을 사지 않고 부양가족이 그대로라고 가정).
+ * 나이·혼인 기간·통장 기간(배우자 포함)과, 판 뒤 무주택 기간을 같이 늘린다.
+ */
+export function subscriptionScoreIn(i: SubscriptionInput, years: number): SubscriptionScore {
+  const y = Math.max(0, years);
+  return subscriptionScore({
+    ...i,
+    age: i.age + y,
+    marriedYears: i.married ? (i.marriedYears ?? 0) + y : i.marriedYears,
+    homelessYears: i.homelessYears === undefined ? undefined : i.homelessYears + y,
+    accountYears: i.accountYears + y,
+    spouseAccountYears: i.spouseAccountYears ? i.spouseAccountYears + y : i.spouseAccountYears,
+  });
+}

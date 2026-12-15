@@ -11,6 +11,7 @@ import {
   GIFT_2026,
   refinance,
   subscriptionScore,
+  subscriptionScoreIn,
   type PurchaseInput,
   type PurchaseResult,
   TAX_2026,
@@ -233,6 +234,22 @@ export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {
     dependents === null && '부양가족 수',
     account === null && '청약통장 가입 기간',
   ].filter((x): x is string => Boolean(x));
+  const subInput = useMemo(
+    () =>
+      missing.length
+        ? null
+        : {
+            age: age ?? SUBSCRIPTION_SCORE.minAge,
+            married,
+            marriedYears: marriedYears ?? 0,
+            dependents: dependents ?? 0,
+            accountYears: account ?? 0,
+            spouseAccountYears: spouseAccount ?? 0,
+            homelessYears: soldBefore ? (homelessYears ?? 0) : undefined,
+          },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [missing.length, age, married, marriedYears, dependents, account, spouseAccount, soldBefore, homelessYears],
+  );
   const s = useMemo(
     () =>
       missing.length
@@ -327,6 +344,17 @@ export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {
                 </div>
               ))}
             </div>
+            {subInput && s.total < 84 && (
+              <p className="num mt-3 text-sm" aria-label="앞으로의 가점">
+                <span className="text-mute">집을 사지 않고 지금 그대로면 </span>
+                {[1, 3, 5].map((y, i) => (
+                  <span key={y}>
+                    {i > 0 && <span className="text-mute"> · </span>}
+                    {y}년 뒤 <b>{subscriptionScoreIn(subInput, y).total}</b>점
+                  </span>
+                ))}
+              </p>
+            )}
             {tips.length > 0 && (
               <ul className="mt-4 grid gap-1.5 text-sm">
                 {tips.map((t) => (

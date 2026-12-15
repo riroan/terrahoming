@@ -1,4 +1,4 @@
-import { familyLoan, giftTax, holdingTax, refinance, subscriptionScore } from '../src';
+import { familyLoan, giftTax, holdingTax, refinance, subscriptionScore, subscriptionScoreIn } from '../src';
 
 describe('종부세 1세대 1주택 세액공제', () => {
   test('공제 없으면 기존과 같고, 65세·10년 보유면 30+40=70%', () => {
@@ -131,5 +131,20 @@ describe('청약 나이', () => {
   test('청약 가능 나이는 규칙에 둔다 (만 19세)', async () => {
     const { SUBSCRIPTION_SCORE } = await import('../src');
     expect(SUBSCRIPTION_SCORE.minAge).toBe(19);
+  });
+});
+
+describe('몇 년 뒤 청약 가점', () => {
+  test('무주택 1년마다 2점, 통장 1년마다 1점씩 오르고 만점에서 멈춘다', () => {
+    const now = { age: 40, married: false, dependents: 2, accountYears: 10 };
+    // 지금 22 + 15 + 12 = 49점
+    expect(subscriptionScore(now).total).toBe(49);
+    expect(subscriptionScoreIn(now, 3).total).toBe(49 + 6 + 3);
+    // 오래 지나면 무주택 32점·통장 17점에서 멈춘다
+    expect(subscriptionScoreIn(now, 30).total).toBe(32 + 15 + 17);
+  });
+  test('만 30세 전 미혼은 30세가 넘어야 무주택 점수가 생긴다', () => {
+    const s = subscriptionScoreIn({ age: 28, married: false, dependents: 0, accountYears: 1 }, 3);
+    expect(s.homeless).toBe(4); // 31세: 1년 → 2 × (1 + 1)
   });
 });

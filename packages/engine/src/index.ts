@@ -45,7 +45,7 @@ export { SUBSCRIPTION_SCORE } from './rules/subscription';
 export { PAYROLL_2026, type PayrollRules } from './rules/payroll';
 export { compareLoanOffers, type LoanOffer, type OfferResult } from './offers';
 export { takeHomePay, postPurchaseBudget, type TakeHome, type BudgetInput, type Budget } from './payroll';
-export { giftTax, familyLoan, subscriptionScore, type GiftInput, type GiftResult, type FamilyLoanResult, type SubscriptionInput, type SubscriptionScore } from './family';
+export { giftTax, familyLoan, subscriptionScore, subscriptionScoreIn, type GiftInput, type GiftResult, type FamilyLoanResult, type SubscriptionInput, type SubscriptionScore } from './family';
 export { refinance, type RefinanceInput, type RefinanceResult } from './refinance';
 export {
   LAWD_CODES, parseTradesXml, summarizeTrades, recentDealMonths, median, bandOf, AREA_BANDS, PYEONG_M2,
