@@ -530,7 +530,8 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
       /* 무시 */
     }
   };
-  const input = reverse ? { ...base, price: target } : base;
+  // 매 렌더마다 새 객체면 아래 계산(로드맵·비율별·거꾸로)이 매번 다시 돈다
+  const input = useMemo(() => (reverse ? { ...base, price: target } : base), [reverse, base, target]);
   // 기본값: 세전 월소득의 30% (10만 단위)
   const [amount, setAmount] = useState(() => Math.max(50, Math.round((input.annualIncome / 12) * 0.3 / 10) * 10));
   // 저축을 금액으로 넣을지, 세전 월소득의 %로 넣을지 (기기에 기억)

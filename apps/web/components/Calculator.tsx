@@ -453,7 +453,8 @@ export default function Calculator() {
   const activeTab: Tab = hidden(tab) ? 'levers' : tab;
   lastInGroup.current[groupOf(activeTab)] = activeTab;
   // 아래 탭은 역산 모드에서는 찾은 최대 매매가를 기준으로 계산
-  const effectiveInput: PurchaseInput = mode === 'reverse' ? { ...input, price: result.price } : input;
+  // 매 렌더마다 새 객체면 아래 탭들의 계산(useMemo)이 매번 다시 돈다
+  const effectiveInput = useMemo<PurchaseInput>(() => (mode === 'reverse' ? { ...input, price: result.price } : input), [mode, input, result.price]);
   const maxPrice = useMemo(() => {
     if (mode === 'reverse') return result.price;
     // 실거래가·임장 노트는 기존 집(중개보수 있음)을 보므로 분양 여부는 뺀다
