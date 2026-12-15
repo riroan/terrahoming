@@ -642,6 +642,8 @@ test('청약 가점 탭: 점수가 나오면 최근 발표된 주택형의 최�
   await open();
   const box = page.getByRole('region', { name: '최근 당첨 가점과 비교' });
   await expect(box).toContainText('주택형 2개 중 1개는 내 점수(49점)로 당첨권');
+  // 5년 뒤 64점이면 45점·60점 둘 다
+  await expect(box).toContainText('5년 뒤(64점)라면 2개예요');
   await expect(box).toContainText('가단지 서울 · 84A');
   await expect(box).toContainText('최저 45점 당첨권');
   await expect(box).toContainText('최저 60점 11점 부족');

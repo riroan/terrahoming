@@ -141,7 +141,7 @@ export function FundingPanel({ input, result, onApply }: { input: PurchaseInput;
 /* ───────── 최근 당첨 가점과 내 점수 ───────── */
 interface CutoffRow { name: string; region: string; type: string; minScore: number; winnerDate: string }
 /** 분양 지도 자료(발표 뒤 받은 당첨 가점)에서 주택형별 최저 당첨 가점. 자료가 없으면 아무것도 안 그린다 */
-function RecentCutoffs({ score }: { score: number }) {
+function RecentCutoffs({ score, later }: { score: number; /** 5년 뒤 점수 (집을 사지 않으면) */ later?: number }) {
   const [rows, setRows] = useState<CutoffRow[] | null>(null);
   useEffect(() => {
     const ctl = new AbortController();
@@ -166,6 +166,11 @@ function RecentCutoffs({ score }: { score: number }) {
       <p className="text-sm font-bold">최근 당첨 가점과 비교</p>
       <p className="mt-1 text-sm">
         최근 발표된 주택형 <b className="num">{rows.length}</b>개 중 <b className="num text-ok">{ok}</b>개는 내 점수({score}점)로 당첨권이었어요.
+        {later !== undefined && later > score && (
+          <span className="block text-mute">
+            5년 뒤({later}점)라면 <b className="num text-ink">{rows.filter((r) => r.minScore <= later).length}</b>개예요.
+          </span>
+        )}
       </p>
       <ul className="num mt-1.5 grid divide-y divide-line text-sm">
         {shown.map((r) => (
@@ -364,7 +369,7 @@ export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {
                 ))}
               </ul>
             )}
-            <RecentCutoffs score={s.total} />
+            <RecentCutoffs score={s.total} later={subInput ? subscriptionScoreIn(subInput, 5).total : undefined} />
           </>
         )}
         {/* 지도는 마지막에 본 종류(homeready.map.type.v1)로 열리므로 분양으로 맞춰 둔다 */}
