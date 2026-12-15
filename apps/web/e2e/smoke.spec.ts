@@ -1030,3 +1030,20 @@ test('저축 로드맵: n년 안에 사려면 매달 얼마인지 거꾸로 보�
   expect(m).not.toBeNull();
   expect(Number(m![1] ?? 0) * 12 + Number(m![2] ?? 0)).toBeLessThanOrEqual(60);
 });
+
+test('저축 로드맵: 시세 지도 관심 단지를 누르면 그 거래가를 목표 집값으로', async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('homeready.apt.watch.v1', JSON.stringify([
+      { id: 'c1', name: '가단지', lat: 37.5, lng: 127, deals: 3, lastPrice: 123000, lastArea: 84.9, lawd: '11680', dong: '역삼동', jibun: '1' },
+      { id: 'c2', name: '값없는단지', lat: 37.5, lng: 127, deals: 0, lastPrice: null },
+    ])));
+  await openWithExample(page);
+  await page.getByRole('button', { name: '얼마짜리까지 되나' }).click();
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await page.getByRole('tab', { name: '저축 로드맵' }).click();
+  const group = page.getByRole('group', { name: '관심 단지로 목표 정하기' });
+  await expect(group.getByRole('button')).toHaveCount(1);
+  await group.getByRole('button', { name: /가단지/ }).click();
+  await expect(page.locator('#target-price')).toHaveValue('123000');
+  await expect(group.getByRole('button', { name: /가단지/ })).toHaveAttribute('aria-pressed', 'true');
+});

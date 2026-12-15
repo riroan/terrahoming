@@ -519,6 +519,22 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
       /* 무시 */
     }
   }, []);
+  // 시세 지도의 관심 단지 (목표 집값으로 바로 고르기). 담을 때 본 최근 거래가
+  const [watched, setWatched] = useState<Array<{ id: string; name: string; price: number; areaM2: number | null }>>([]);
+  useEffect(() => {
+    if (!reverse) return;
+    try {
+      const w = JSON.parse(localStorage.getItem('homeready.apt.watch.v1') ?? '[]') as unknown;
+      if (Array.isArray(w))
+        setWatched(
+          w
+            .filter((x): x is { id: string; name: string; lastPrice: number; lastArea?: number | null } => !!x && typeof x.name === 'string' && typeof x.lastPrice === 'number' && x.lastPrice > 0)
+            .map((x) => ({ id: String(x.id), name: x.name, price: x.lastPrice, areaM2: x.lastArea ?? null })),
+        );
+    } catch {
+      /* 무시 */
+    }
+  }, [reverse]);
   const baseKey = Math.round(base.price);
   const target = saved && saved.base === baseKey ? saved.target : defaultTarget;
   const setTarget = (v: number) => {
@@ -609,6 +625,25 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
             steps={[1000, 5000]}
             help={<Help term="목표 집값">지금 살 수 있는 최대 매매가는 {won(base.price)}이에요. 더 비싼 집을 사려면 언제까지 모아야 하는지 봐요.</Help>}
           />
+        )}
+        {reverse && watched.length > 0 && (
+          <div>
+            <p className="text-[13px] text-mute">관심 단지로 목표 정하기</p>
+            <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label="관심 단지로 목표 정하기">
+              {watched.slice(0, 6).map((w) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  aria-pressed={target === w.price}
+                  onClick={() => setTarget(w.price)}
+                  className={`min-h-9 max-w-full truncate rounded-full border px-3 text-[13px] ${target === w.price ? 'border-ink bg-ink text-stone' : 'border-line'}`}
+                >
+                  {w.name} <span className="num">{won(w.price)}</span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-[12px] text-mute">시세 지도에서 담을 때 본 최근 거래가예요.</p>
+          </div>
         )}
         <div>
           {monthlyIncome > 0 && (
