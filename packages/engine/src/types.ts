@@ -71,6 +71,8 @@ export interface RuleSet {
   mortgageStress: Record<Region, StressRule>;
   /** 금리 유형별 적용비율 (%) */
   rateTypeRatioPct: Record<RateType, number>;
+  /** 지역별로 다른 유형별 적용비율 (예: 지방은 2단계 유지라 2단계 비율). 없으면 rateTypeRatioPct */
+  rateTypeRatioPctByRegion?: Partial<Record<Region, Record<RateType, number>>>;
   creditLoan: {
     /** 이 잔액을 넘으면 신용대출에도 스트레스 금리 적용 (만원) */
     stressThreshold: number;

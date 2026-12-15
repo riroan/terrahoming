@@ -129,6 +129,15 @@ describe('대출 한도', () => {
     expect(calcLoanLimit(local, getRuleSetById('2027H1')).stressAddPct).toBeCloseTo(0.75, 10);
     expect(calcLoanLimit(local, getRuleSetById('2027H2-provisional')).stressAddPct).toBeCloseTo(1.5, 10);
   });
+  test('지방은 2단계 유지라 혼합형 60%·주기형 30% (수도권·규제지역은 3단계 80%·40%), 유예 종료 가정은 3단계', () => {
+    const at = (region: 'local' | 'metro', rateType: 'mixed' | 'periodic', id = '2026H2') => calcLoanLimit({ ...seoul, region, rateType }, getRuleSetById(id)).stressAddPct;
+    expect(at('local', 'mixed')).toBeCloseTo(1.5 * 0.5 * 0.6, 10);
+    expect(at('local', 'periodic')).toBeCloseTo(1.5 * 0.5 * 0.3, 10);
+    expect(at('local', 'mixed', '2027H1')).toBeCloseTo(1.5 * 0.5 * 0.6, 10);
+    expect(at('metro', 'mixed')).toBeCloseTo(3.0 * 0.8, 10);
+    expect(at('metro', 'periodic')).toBeCloseTo(3.0 * 0.4, 10);
+    expect(at('local', 'mixed', '2027H2-provisional')).toBeCloseTo(1.5 * 0.8, 10);
+  });
 
   test('고정금리는 스트레스 가산이 없어 한도가 가장 크다', () => {
     const fixed = calcLoanLimit({ ...seoul, rateType: 'fixed' }, rules);

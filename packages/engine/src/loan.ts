@@ -30,7 +30,7 @@ export function priceCap(price: number, region: BorrowerInput['region'], rules: 
 /** 주담대 스트레스 가산금리 (%p) */
 export function mortgageStressAdd(input: Pick<BorrowerInput, 'region' | 'rateType'>, rules: RuleSet): number {
   const s = rules.mortgageStress[input.region];
-  const typeRatio = rules.rateTypeRatioPct[input.rateType];
+  const typeRatio = (rules.rateTypeRatioPctByRegion?.[input.region] ?? rules.rateTypeRatioPct)[input.rateType];
   // ratePct(%) × basePct/100 × typeRatio/100
   return (s.ratePct * s.basePct * typeRatio) / 10_000;
 }

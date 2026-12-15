@@ -39,6 +39,8 @@ const H2_2026: RuleSet = {
   },
   // 3단계(2025.7) 금융위 보도자료: 혼합형 60→80%, 주기형 30→40% (고정·주기 기간이 가장 짧은 구간, 길수록 더 낮다)
   rateTypeRatioPct: { variable: 100, mixed: 80, periodic: 40, fixed: 0 },
+  // 지방은 2단계 유지라 유형별 비율도 2단계: 혼합형 60%, 주기형 30% (30년 만기·고정 기간이 가장 짧은 구간)
+  rateTypeRatioPctByRegion: { local: { variable: 100, mixed: 60, periodic: 30, fixed: 0 } },
   creditLoan: { stressThreshold: 10_000, stressRatePct: 1.5, dsrTermYears: 5 },
   // 2028.12.31까지 연장. 인구감소지역은 2026.1.1부터 300만
   firstTimeTaxRelief: { maxPrice: 120_000, maxRelief: 200, maxReliefDepopulated: 300 },
@@ -79,6 +81,7 @@ const H2_2027_PROVISIONAL: RuleSet = {
     ...H1_2027.mortgageStress,
     local: { ratePct: 1.5, basePct: 100 },
   },
+  rateTypeRatioPctByRegion: undefined,
   verify: [...H1_2027.verify, 'mortgageStress.local'],
 };
 
