@@ -56,6 +56,10 @@ jobs:
 
       - name: Set up kubectl
         uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4
+        # 'latest'는 최신 버전 조회가 실패하면 아주 옛 kubectl로 떨어져 CronJob(batch/v1)을 몰라 배포가 실패했다 (v0.6.17).
+        # 클러스터(k3s v1.34)에 맞춰 고정한다. 클러스터를 올리면 같이 올린다
+        with:
+          version: v1.34.6
 
       - name: Write kubeconfig
         env:

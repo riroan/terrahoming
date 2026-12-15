@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { formatManwon as won, type ComplexAreaStat, type Trade } from '@terrahoming/engine';
+import { AREA_BANDS, formatManwon as won, type AreaBand, type ComplexAreaStat, type Trade } from '@terrahoming/engine';
 import { Select } from './ui';
 
 /**
@@ -74,6 +74,8 @@ interface Item {
   /** 시군구 전체 이름 ('경기도 성남시 분당구'), 계산기 지역용 */
   place?: string;
   buildYear?: number | null;
+  /** 공동주택관리정보(K-apt)와 짝이 맞은 단지만 */
+  kapt?: { households: number; buildings: number | null; hall: string | null; heat: string | null; parking: number | null; subway: string | null; subwayMin: number | null; builder: string | null };
 }
 /** 카카오 지도 레벨(1 가까움 ~ 14 멂)에 따라 보여 줄 단위 */
 export const levelFor = (zoom: number): Level => (zoom >= 8 ? 'gu' : zoom >= 6 ? 'dong' : 'complex');
@@ -117,6 +119,34 @@ export function useStored<T>(key: string, init: T): [T, (v: T) => void] {
 }
 const BUILT = [['all', '전체'], ['5', '5년 이내'], ['10', '10년 이내'], ['20', '20년 이내'], ['old', '20년 넘음']] as const;
 type Built = (typeof BUILT)[number][0];
+/**
+ * 단지 단계 필터 (건축연도는 예전부터 따로 기억해 따로 둔다). k는 지도 API 파라미터 이름과 같다.
+ * kapt: 공동주택관리정보(K-apt)에 있는 단지만 걸러진다. tag: 필터 요약에 붙이는 말
+ */
+const APT_FILTERS: ReadonlyArray<{ k: string; label: string; opts: ReadonlyArray<readonly [string, string]>; kapt?: boolean; tag?: string }> = [
+  { k: 'band', label: '평형', opts: [['all', '전체'], ...(Object.entries(AREA_BANDS) as Array<[AreaBand, { short: string }]>).map(([k, b]) => [k, b.short] as const)] },
+  { k: 'price', label: '최근 거래가', opts: [['all', '전체'], ['u3', '3억 이하'], ['3to6', '3~6억'], ['6to9', '6~9억'], ['o9', '9억 초과']] },
+  { k: 'deals', label: '12개월 거래', opts: [['all', '전체'], ['5', '5건 이상'], ['10', '10건 이상'], ['30', '30건 이상']], tag: '거래 ' },
+  { k: 'hh', label: '세대수', opts: [['all', '전체'], ['300', '300세대 이상'], ['500', '500세대 이상'], ['1000', '1000세대 이상']], kapt: true },
+  { k: 'sub', label: '지하철역까지 걸어서', opts: [['all', '전체'], ['5', '5분 이내'], ['10', '10분 이내']], kapt: true, tag: '역 ' },
+  { k: 'park', label: '세대당 주차', opts: [['all', '전체'], ['1', '1대 이상'], ['1.2', '1.2대 이상']], kapt: true, tag: '주차 ' },
+  { k: 'hall', label: '복도', opts: [['all', '전체'], ['stair', '계단식']], kapt: true },
+  { k: 'heat', label: '난방', opts: [['all', '전체'], ['district', '지역난방'], ['individual', '개별난방'], ['central', '중앙난방']], kapt: true },
+];
+type AptFilter = Record<string, string>;
+const pick = (opts: ReadonlyArray<readonly [string, string]>, v: string | undefined) => (opts.some(([k]) => k === v) ? v! : opts[0]![0]);
+/** K-apt 단지 정보 한 줄: '1,200세대 · 24개 동 · 2호선 사당역 걸어서 5분 이내 · 세대당 주차 1.3대 · 계단식 · 지역난방 · 시공 현대건설' */
+function kaptLine(k: NonNullable<Item['kapt']>): string {
+  return [
+    `${k.households.toLocaleString('ko-KR')}세대`,
+    k.buildings ? `${k.buildings}개 동` : '',
+    k.subway || k.subwayMin ? `${k.subway ?? '지하철'}${k.subwayMin ? (k.subwayMin >= 99 ? ' 걸어서 20분 넘게' : ` 걸어서 ${k.subwayMin}분 이내`) : ''}` : '',
+    k.parking ? `세대당 주차 ${(k.parking / k.households).toFixed(1)}대` : '',
+    k.hall && k.hall !== '기타' ? k.hall : '',
+    k.heat ?? '',
+    k.builder ? `시공 ${k.builder}` : '',
+  ].filter(Boolean).join(' · ');
+}
 
 const LIST_STEP = 20;
 /** 관심 단지는 이만큼까지 (목록을 열 때 단지마다 거래를 한 번씩 받는다) */
@@ -151,8 +181,15 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   const [onlyFits, setOnlyFits] = useStored('homeready.map.onlyFits.v1', false);
   /** 건축연도 (단지 단계에서만 거른다) */
   const [built, setBuilt] = useStored<Built>('homeready.map.built.v1', 'all');
-  const latest = useRef({ type, maxPrice, onlyFits, built });
-  latest.current = { type, maxPrice, onlyFits: onlyFits && maxPrice > 0, built: BUILT.some(([k]) => k === built) ? built : 'all' };
+  const [filter, setFilter] = useStored<AptFilter>('homeready.map.filter.v1', {});
+  const f: AptFilter = Object.fromEntries(APT_FILTERS.map((x) => [x.k, pick(x.opts, filter[x.k])]));
+  const on = APT_FILTERS.filter((x) => f[x.k] !== 'all');
+  // 지도 API에 붙일 필터 (단지 단계에서만)
+  const filterQuery = on.map((x) => `&${x.k}=${f[x.k]}`).join('');
+  const latest = useRef({ type, maxPrice, onlyFits, built, filterQuery });
+  latest.current = { type, maxPrice, onlyFits: onlyFits && maxPrice > 0, built: BUILT.some(([k]) => k === built) ? built : 'all', filterQuery };
+  // 필터 요약 ('필터 · 60~85㎡ · 6~9억')
+  const applied = [built !== 'all' && BUILT.find(([k]) => k === built)?.[1], ...on.map((x) => `${x.tag ?? ''}${x.opts.find(([k]) => k === f[x.k])?.[1]}`)].filter(Boolean);
   const refresh = useRef<() => void>(() => {});
   const onSdkErrorRef = useRef(onSdkError);
   onSdkErrorRef.current = onSdkError;
@@ -250,8 +287,9 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
           const sw = b.getSouthWest();
           const ne = b.getNorthEast();
           const bbox = [sw.getLat(), sw.getLng(), ne.getLat(), ne.getLng()].map((x) => x.toFixed(2)).join(',');
-          const byYear = latest.current.type === 'apt' && latest.current.built !== 'all';
-          const url = `/api/market/map?level=${lv}&type=${latest.current.type}${lv === 'gu' ? '' : `&bbox=${bbox}`}${lv === 'complex' && byYear ? `&built=${latest.current.built}` : ''}`;
+          const q = latest.current.type === 'apt' ? `${latest.current.built !== 'all' ? `&built=${latest.current.built}` : ''}${latest.current.filterQuery}` : '';
+          const byYear = q !== '';
+          const url = `/api/market/map?level=${lv}&type=${latest.current.type}${lv === 'gu' ? '' : `&bbox=${bbox}`}${lv === 'complex' ? q : ''}`;
           const my = ++seq;
           getItems(url).then(
             (d) => {
@@ -259,7 +297,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
               setLevel(lv);
               // 단지 단계를 벗어나면 열어 둔 단지 카드는 닫는다 (지도를 가리지 않게)
               if (lv !== 'complex') setPicked(null);
-              setNote(d.truncated ? '단지가 많아 거래가 많은 곳부터 일부만 보여요. 더 확대해 보세요.' : byYear && lv !== 'complex' ? '건축연도 필터는 단지가 보일 만큼 확대하면 적용돼요.' : '');
+              setNote(d.truncated ? '단지가 많아 거래가 많은 곳부터 일부만 보여요. 더 확대해 보세요.' : byYear && lv !== 'complex' ? '필터는 단지가 보일 만큼 확대하면 적용돼요.' : '');
               if (d.items.length === 0) {
                 // 구 단계는 화면과 상관없이 전체라, 그것도 비면 이 종류 자료가 아직 하나도 없다 (구 단계 응답은 캐시에서)
                 const t = latest.current.type;
@@ -269,7 +307,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
                     my === seq && alive && setNote(
                       g.items.length === 0 ? `아직 모은 ${t === 'villa' ? '빌라' : '아파트'} 실거래가 없어요.`
                       : t === 'villa' && lv === 'complex' ? '빌라는 단지별 위치가 없어 동까지만 보여요. 조금 축소해 보세요.'
-                      : byYear ? '이 화면에는 고른 건축연도의 단지가 없어요.'
+                      : byYear ? '이 화면에는 고른 조건의 단지가 없어요.'
                       : '이 화면에는 아직 자료가 없어요.',
                     ),
                   () => {},
@@ -335,7 +373,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   // 집 종류·최대 매매가가 바뀌면 다시 그린다 (자료는 캐시에서)
   useEffect(() => {
     refresh.current();
-  }, [type, maxPrice, onlyFits, built]);
+  }, [type, maxPrice, onlyFits, built, filterQuery]);
 
   return (
     <div>
@@ -374,10 +412,15 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
       </div>
       {type === 'apt' && state === 'ok' && (
         <details className="group mb-2 rounded-lg border border-line bg-panel px-3">
-          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-bold"><span>필터{built !== 'all' ? ` · ${BUILT.find(([k]) => k === built)?.[1] ?? ''}` : ''}</span><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden className="flex-none text-mute transition-transform group-open:rotate-180"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg></summary>
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-bold"><span>필터{applied.map((a) => ` · ${a}`).join('')}</span><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden className="flex-none text-mute transition-transform group-open:rotate-180"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg></summary>
           <div className="grid grid-cols-2 gap-x-3 pb-3 sm:grid-cols-4">
+            {APT_FILTERS.map((x) => (
+              <Select key={x.k} id={`map-${x.k}`} label={x.label} value={f[x.k]!} options={x.opts} onChange={(v) => setFilter({ ...f, [x.k]: v })} />
+            ))}
             <Select id="map-built" label="건축연도" value={built} options={BUILT} onChange={setBuilt} />
           </div>
+          {f.band !== 'all' && <p className="pb-2 text-[13px] text-mute">평형을 고르면 핀·목록·살 수 있는 곳만이 그 평형의 마지막 거래가로 바뀌어요.</p>}
+          {on.some((x) => x.kapt) && <p className="pb-3 text-[13px] text-mute">세대수·역·주차·복도·난방은 공동주택관리정보(K-apt)에 등록된 단지(주로 150세대 이상)만 있어, 걸면 등록 안 된 작은 단지는 빠져요.</p>}
         </details>
       )}
       <div className={tall ? 'relative -mx-4 sm:mx-0' : 'relative'}>
@@ -439,6 +482,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
             <p className="mt-1 text-sm text-mute">
               {picked.dong}{picked.buildYear ? ` · ${picked.buildYear}년 준공` : ''} · 최근 12개월 {picked.deals}건{picked.perPyeong ? ` · 평당 ${won(picked.perPyeong)}` : ''}
             </p>
+            {picked.kapt && <p className="mt-0.5 break-words text-sm text-mute">{kaptLine(picked.kapt)}</p>}
             {picked.lastPrice != null && (
               <>
                 <p className="num mt-2 text-lg font-bold">

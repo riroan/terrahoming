@@ -259,6 +259,39 @@ test('시세 지도: 건축연도 필터는 단지 단계에서 서버에 넘기
   await expect(page.locator('#map-built')).toContainText('10년 이내');
 });
 
+test('시세 지도: 평형·최근 거래가·12개월 거래 수 필터를 단지 단계에서 서버에 넘기고, 평형을 고르면 그 평형 값으로 그린다', async ({ page }) => {
+  await mockMap(page);
+  const urls: string[] = [];
+  page.on('request', (r) => r.url().includes('/api/market/map?') && urls.push(r.url()));
+  // 평형을 걸면 서버가 그 평형의 마지막 거래(59㎡ 7억)로 돌려준다
+  await page.route('**/api/market/map?level=complex**', (r) => {
+    const u = new URL(r.request().url());
+    const small = u.searchParams.get('band') === 'small';
+    return r.fulfill({ json: { level: 'complex', items: [{ id: 'c1', lawd: '11680', jibun: '1', name: '가단지', lat: 37.5, lng: 127.04, deals: 12, lastPrice: small ? 70000 : 95000, lastArea: small ? 59.9 : 84.9, lastDate: '2026-11-07', perPyeong: 3700, dong: '역삼동', buildYear: 2015 }] } });
+  });
+  await page.goto('/map');
+  await page.getByText('필터', { exact: true }).click();
+  await page.locator('#map-band').click();
+  await page.getByRole('option', { name: '60㎡ 이하' }).click();
+  await page.locator('#map-price').click();
+  await page.getByRole('option', { name: '6~9억' }).click();
+  await page.locator('#map-deals').click();
+  await page.getByRole('option', { name: '10건 이상' }).click();
+  await expect(page.getByText('평형을 고르면 핀·목록·살 수 있는 곳만이 그 평형의 마지막 거래가로 바뀌어요.')).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('단지가 보일 만큼 확대하면');
+  await page.getByRole('button', { name: /^강남 / }).click();
+  await page.getByRole('button', { name: /^역삼동/ }).click();
+  await expect(page.getByRole('button', { name: /^가단지 7억/ })).toBeVisible();
+  const complex = urls.filter((u) => u.includes('level=complex'));
+  expect(complex.length).toBeGreaterThan(0);
+  for (const u of complex) expect(['band', 'price', 'deals'].map((k) => new URL(u).searchParams.get(k))).toEqual(['small', '6to9', '10']);
+  // 구·동 단계에는 필터를 넘기지 않는다
+  expect(urls.some((u) => !u.includes('level=complex') && /band=|price=|deals=/.test(u))).toBe(false);
+  // 다시 열어도 기억하고, 요약에 보인다
+  await page.reload();
+  await expect(page.getByText('필터 · 60㎡ 이하 · 6~9억 · 거래 10건 이상')).toBeVisible();
+});
+
 test('분양 지도: 평형·분양가·세대수·입주 시기로 거르고, 다음 접속에도 기억한다', async ({ page }) => {
   await mockMap(page);
   const kst = (d: number) => new Date(Date.now() + 9 * 3600_000 + d * 86_400_000).toISOString().slice(0, 10);
@@ -648,4 +681,26 @@ test('청약 가점 탭: 점수가 나오면 최근 발표된 주택형의 최�
   await expect(box).toContainText('최저 45점 당첨권');
   await expect(box).toContainText('최저 60점 11점 부족');
   await expect(box).not.toContainText('무순위');
+});
+
+test('시세 지도: 세대수·역 거리 필터는 서버에 넘기고 K-apt 안내를 보이며, 카드에 단지 정보 한 줄', async ({ page }) => {
+  await mockMap(page);
+  const urls: string[] = [];
+  page.on('request', (r) => r.url().includes('level=complex') && urls.push(r.url()));
+  await page.route('**/api/market/map?level=complex**', (r) =>
+    r.fulfill({ json: { level: 'complex', items: [{ id: 'c1', lawd: '11680', jibun: '1', name: '가단지', lat: 37.5, lng: 127.04, deals: 12, lastPrice: 95000, lastArea: 84.9, lastDate: '2026-11-07', perPyeong: 3700, dong: '역삼동', buildYear: 2015, kapt: { households: 1200, buildings: 15, hall: '계단식', heat: '지역난방', parking: 1560, subway: '2호선 역삼역', subwayMin: 5, builder: '현대건설' } }] } }));
+  await page.goto('/map');
+  await page.getByText('필터', { exact: true }).click();
+  await page.locator('#map-hh').click();
+  await page.getByRole('option', { name: '500세대 이상' }).click();
+  await page.locator('#map-sub').click();
+  await page.getByRole('option', { name: '5분 이내' }).click();
+  await expect(page.getByText(/K-apt\)에 등록된 단지\(주로 150세대 이상\)만 있어/)).toBeVisible();
+  await expect(page.getByText('필터 · 500세대 이상 · 역 5분 이내')).toBeVisible();
+  await page.getByRole('button', { name: /^강남 / }).click();
+  await page.getByRole('button', { name: /^역삼동/ }).click();
+  await page.getByRole('button', { name: /^가단지 .*최근 거래/ }).click();
+  await expect(page.getByRole('dialog', { name: '가단지 최근 거래' })).toContainText('1,200세대 · 15개 동 · 2호선 역삼역 걸어서 5분 이내 · 세대당 주차 1.3대 · 계단식 · 지역난방 · 시공 현대건설');
+  expect(urls.length).toBeGreaterThan(0);
+  for (const u of urls) expect(['hh', 'sub', 'park'].map((k) => new URL(u).searchParams.get(k))).toEqual(['500', '5', null]);
 });

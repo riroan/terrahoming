@@ -1,9 +1,10 @@
-import { recentDealMonths, type Trade } from '@terrahoming/engine';
+import { bandOf, recentDealMonths, type AreaBand, type Trade } from '@terrahoming/engine';
 import type { RowDataPacket } from 'mysql2';
 import { exec, query, withLock } from './db';
 import { apiCalls, fetchMonthUncached, forgetMonth, isAuthError, KINDS, readMonthFromDb, saveMonthToDb, type Kind } from './molit';
 import { SEOUL_DISTRICTS } from './seoulMap';
 import { GYEONGGI_DISTRICTS } from './capitalMap';
+import { ingestKapt, type KaptIngestResult } from './kapt';
 import { ingestPresales, type PresaleIngestResult } from './presaleIngest';
 
 /**
@@ -24,6 +25,8 @@ export const INGEST_DEFAULTS = {
   refreshMonths: 3,
   maxCalls: 1500,
   maxGeocode: 10000, // 카카오 주소 검색 무료 하루 10만 건
+  /** K-apt 단지 정보를 새로 받는 단지 수 (단지마다 2번 호출. 개발 계정 하루 한도 안에서, 처음 며칠에 걸쳐 채운다) */
+  maxKapt: 2500,
   concurrency: 2,
   pauseMs: 250,
 } as const;
@@ -55,6 +58,7 @@ export interface IngestResult {
   failed: number;
   stoppedByBudget: boolean;
   presale?: PresaleIngestResult;
+  kapt?: KaptIngestResult;
 }
 
 export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: Date } = {}): Promise<IngestResult | null> {
@@ -63,7 +67,7 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
     const v = Number(process.env[k]);
     return Number.isFinite(v) && v >= 0 ? v : undefined;
   };
-  const o = { ...INGEST_DEFAULTS, ...Object.fromEntries(Object.entries({ maxCalls: envNum('INGEST_MAX_CALLS'), maxGeocode: envNum('INGEST_MAX_GEOCODE'), months: envNum('INGEST_MONTHS') }).filter(([, v]) => v !== undefined)), ...opts };
+  const o = { ...INGEST_DEFAULTS, ...Object.fromEntries(Object.entries({ maxCalls: envNum('INGEST_MAX_CALLS'), maxGeocode: envNum('INGEST_MAX_GEOCODE'), maxKapt: envNum('INGEST_MAX_KAPT'), months: envNum('INGEST_MONTHS') }).filter(([, v]) => v !== undefined)), ...opts };
   return withLock('homeready_ingest', async () => {
     const id = await exec('INSERT INTO ingest_runs (started_at) VALUES (UTC_TIMESTAMP())');
     const start = apiCalls.count;
@@ -136,6 +140,13 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
       console.warn('[ingest] 분양 단계 실패', e instanceof Error ? e.message : e);
     }
     const ps = res.presale;
+    // K-apt 단지 정보 (세대수·주차·지하철 등, 실패해도 배치는 끝까지)
+    try {
+      res.kapt = await ingestKapt(MAP_AREAS.map((a) => a.code), o.maxKapt);
+    } catch (e) {
+      console.warn('[ingest] K-apt 단계 실패', e instanceof Error ? e.message : e);
+    }
+    const kp = res.kapt;
 
     const note = [
       refusedKinds.size ? `거절된 API: ${[...refusedKinds].join(',')}` : '',
@@ -143,9 +154,10 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
       errors.length ? `실패 예: ${errors.join('; ')}` : '',
       ps?.refused.length ? `청약홈 거절(활용신청 확인): ${ps.refused.join(',')}` : '',
       ps?.resultsRefused ? '청약 경쟁률 API 거절(활용신청 확인)' : '',
+      kp?.refused ? `${kp.refused}(활용신청 확인)` : '',
     ].filter(Boolean).join(' / ').slice(0, 500) || null; // note VARCHAR(500)
     await exec('UPDATE ingest_runs SET finished_at = UTC_TIMESTAMP(), api_calls = ?, geocode_calls = ?, failed = ?, note = ? WHERE id = ?', [res.apiCalls, res.geocodeCalls, res.failed, note, id]);
-    console.log(`[ingest] 국토부 ${res.apiCalls}번 (받음 ${res.fetched}, 건너뜀 ${res.skipped}, 실패 ${res.failed}), 카카오 ${res.geocodeCalls}번${ps ? `, 청약홈 ${ps.calls}번 (공고 ${ps.notices}, 분양가 ${ps.models}, 좌표 ${ps.geocoded}, 당첨 결과 ${ps.results})` : ''}${note ? ` / ${note}` : ''}`);
+    console.log(`[ingest] 국토부 ${res.apiCalls}번 (받음 ${res.fetched}, 건너뜀 ${res.skipped}, 실패 ${res.failed}), 카카오 ${res.geocodeCalls}번${ps ? `, 청약홈 ${ps.calls}번 (공고 ${ps.notices}, 분양가 ${ps.models}, 좌표 ${ps.geocoded}, 당첨 결과 ${ps.results})` : ''}${kp ? `, K-apt ${kp.calls}번 (단지 ${kp.fetched}, 실거래와 짝 ${kp.matched})` : ''}${note ? ` / ${note}` : ''}`);
     return res;
   });
 }
@@ -194,9 +206,19 @@ export async function geocodeComplexes(max: number, now?: Date): Promise<number>
       const last = ts.reduce((x, y) => (y.date > x.date ? y : x));
       const ppy = median(ts.filter((t) => t.areaM2 > 0).map((t) => t.price / (t.areaM2 / PYEONG)));
       const built = Math.max(0, ...ts.map((t) => t.buildYear || 0)) || null;
+      // 평형 구간(60㎡ 이하·60~85·85 초과)별 마지막 거래와 건수: 지도 평형 필터가 그 구간 값으로 핀을 그린다
+      const bands: Partial<Record<AreaBand, { p: number; a: number; d: string; n: number }>> = {};
+      for (const t of ts) {
+        const b = bands[bandOf(t.areaM2)];
+        if (!b) bands[bandOf(t.areaM2)] = { p: t.price, a: t.areaM2, d: t.date, n: 1 };
+        else {
+          b.n++;
+          if (t.date > b.d) Object.assign(b, { p: t.price, a: t.areaM2, d: t.date });
+        }
+      }
       await exec(
-        'INSERT INTO complexes (lawd, dong, jibun, name, kind, last_price, last_area, last_date, deals_12m, median_per_pyeong, build_year) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE last_price = VALUES(last_price), last_area = VALUES(last_area), last_date = VALUES(last_date), deals_12m = VALUES(deals_12m), median_per_pyeong = VALUES(median_per_pyeong), build_year = VALUES(build_year)',
-        [a.code, dong, jibun, name, 'apt', last.price, last.areaM2, last.date, ts.length, ppy, built],
+        'INSERT INTO complexes (lawd, dong, jibun, name, kind, last_price, last_area, last_date, deals_12m, median_per_pyeong, build_year, bands) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE last_price = VALUES(last_price), last_area = VALUES(last_area), last_date = VALUES(last_date), deals_12m = VALUES(deals_12m), median_per_pyeong = VALUES(median_per_pyeong), build_year = VALUES(build_year), bands = VALUES(bands)',
+        [a.code, dong, jibun, name, 'apt', last.price, last.areaM2, last.date, ts.length, ppy, built, JSON.stringify(bands)],
       );
     }
   }

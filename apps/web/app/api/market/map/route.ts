@@ -12,6 +12,10 @@ export const dynamic = 'force-dynamic';
  * bbox=swLat,swLng,neLat,neLng (dong·complex에서 필수)
  */
 const MAX_COMPLEXES = 400;
+/** 단지 단계 필터: 평형 구간(엔진 AREA_BANDS와 같은 이름), 최근 거래가 구간 (만원, 분양 지도 분양가 필터와 같은 구간) */
+const BANDS = ['small', 'mid', 'large'] as const;
+const HEATS: Record<string, string> = { district: '지역난방', individual: '개별난방', central: '중앙난방' };
+const PRICE_RANGES: Record<string, [number, number]> ={ u3: [0, 30000], '3to6': [30000, 60000], '6to9': [60000, 90000], o9: [90000, 100_000_000] };
 
 type DongItem = { id: string; name: string; lat: number; lng: number; deals: number; medianPrice: number | null; perPyeong: number | null };
 const dongCache = new Map<string, { at: number; value: Promise<DongItem[]> }>();
@@ -63,19 +67,45 @@ export async function GET(req: Request) {
       // 건축연도: built=5|10|20 (그 햇수 안에 지음), old (20년 넘음)
       const built = p.get('built') ?? '';
       const year = new Date(Date.now() + 9 * 3600_000).getUTCFullYear();
-      const byYear = built === 'old' ? ['AND build_year < ?', year - 20] : ['5', '10', '20'].includes(built) ? ['AND build_year >= ?', year - Number(built)] : null;
+      const where: string[] = [];
+      const args: unknown[] = [];
+      if (built === 'old') where.push('AND build_year < ?'), args.push(year - 20);
+      else if (['5', '10', '20'].includes(built)) where.push('AND build_year >= ?'), args.push(year - Number(built));
+      // 평형: 그 구간 거래가 있는 단지만, 가격·면적·날짜도 그 구간의 마지막 거래로 (구간 이름은 아래 목록에서만 골라 SQL에 넣는다)
+      const band = BANDS.find((b) => b === p.get('band')) ?? null;
+      const priceCol = band ? `CAST(JSON_EXTRACT(bands, '$.${band}.p') AS SIGNED)` : 'last_price';
+      if (band) where.push(`AND JSON_EXTRACT(bands, '$.${band}') IS NOT NULL`);
+      const range = PRICE_RANGES[p.get('price') ?? ''];
+      if (range) where.push(`AND ${priceCol} > ? AND ${priceCol} <= ?`), args.push(...range);
+      // 거래가 드문 단지(나홀로 등)를 빼는 최소 거래 수 (단지 전체 12개월)
+      const minDeals = Number(p.get('deals'));
+      if ([5, 10, 30].includes(minDeals)) where.push('AND deals_12m >= ?'), args.push(minDeals);
+      // K-apt 단지 정보 (의무관리 단지만 있어, 걸면 정보 없는 작은 단지는 빠진다)
+      const hh = Number(p.get('hh'));
+      if ([300, 500, 1000].includes(hh)) where.push('AND households >= ?'), args.push(hh);
+      const sub = Number(p.get('sub'));
+      if ([5, 10].includes(sub)) where.push('AND subway_min <= ?'), args.push(sub);
+      const park = Number(p.get('park'));
+      if ([1, 1.2].includes(park)) where.push('AND households > 0 AND parking >= households * ?'), args.push(park);
+      if (p.get('hall') === 'stair') where.push("AND hall = '계단식'");
+      const heat = HEATS[p.get('heat') ?? ''];
+      if (heat) where.push('AND heat = ?'), args.push(heat);
       const rows = await query<RowDataPacket>(
-        `SELECT lawd, dong, jibun, name, lat, lng, last_price, last_area, last_date, deals_12m, median_per_pyeong, build_year
-         FROM complexes WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ? AND deals_12m > 0 ${byYear?.[0] ?? ''}
+        `SELECT lawd, dong, jibun, name, lat, lng, last_price, last_area, last_date, deals_12m, median_per_pyeong, build_year, bands,
+                households, buildings, hall, heat, parking, subway, subway_min, builder
+         FROM complexes WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ? AND deals_12m > 0 ${where.join(' ')}
          ORDER BY deals_12m DESC LIMIT ${MAX_COMPLEXES}`,
-        [s, n, w, e, ...(byYear ? [byYear[1]] : [])],
+        [s, n, w, e, ...args],
       );
       // 계산기로 넘길 때 지역 규제를 맞추게 시군구 전체 이름 ('경기도 성남시 분당구')
       const places = new Map(MAP_AREAS.map((a) => [a.code, a.name]));
       return ok(req, {
         level,
         truncated: rows.length >= MAX_COMPLEXES,
-        items: rows.map((r) => ({ id: `${r.lawd}-${r.dong}-${r.jibun}-${r.name}`, lawd: r.lawd, jibun: r.jibun, name: r.name, dong: r.dong, lat: r.lat, lng: r.lng, lastPrice: r.last_price, lastArea: r.last_area, lastDate: r.last_date, deals: r.deals_12m, perPyeong: r.median_per_pyeong, buildYear: r.build_year, place: places.get(r.lawd) })),
+        items: rows.map((r) => {
+          const b = band ? (r.bands as Record<string, { p: number; a: number; d: string }> | null)?.[band] : undefined;
+          return { id: `${r.lawd}-${r.dong}-${r.jibun}-${r.name}`, lawd: r.lawd, jibun: r.jibun, name: r.name, dong: r.dong, lat: r.lat, lng: r.lng, lastPrice: b?.p ?? r.last_price, lastArea: b?.a ?? r.last_area, lastDate: b?.d ?? r.last_date, deals: r.deals_12m, perPyeong: r.median_per_pyeong, buildYear: r.build_year, place: places.get(r.lawd), ...(r.households ? { kapt: { households: r.households, buildings: r.buildings, hall: r.hall, heat: r.heat, parking: r.parking, subway: r.subway, subwayMin: r.subway_min, builder: r.builder } } : {}) };
+        }),
       });
     }
     return Response.json({ error: 'level' }, { status: 400 });

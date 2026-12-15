@@ -25,6 +25,7 @@ export const STORAGE_KEYS = [
   'homeready.presale.filter.v1',
   'homeready.presale.showDone.v1',
   'homeready.map.built.v1',
+  'homeready.map.filter.v1',
   'homeready.map.onlyFits.v1',
   'homeready.map.type.v1',
 ] as const;

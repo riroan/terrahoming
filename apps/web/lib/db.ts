@@ -78,6 +78,25 @@ const SCHEMA = [
     PRIMARY KEY (kind, lawd, dong, months)
   ) DEFAULT CHARSET=utf8mb4`,
   // 청약홈 분양 공고 (배치가 쌓는다). models_json: 주택형별 [{type, areaM2, units, price}]
+  // 공동주택관리정보(K-apt) 단지 정보 (배치가 단지마다 한 번 받는다, lib/kapt.ts)
+  `CREATE TABLE IF NOT EXISTS kapt (
+    kapt_code VARCHAR(20) NOT NULL,
+    lawd CHAR(5) NOT NULL,
+    dong VARCHAR(40) NULL,
+    jibun VARCHAR(40) NULL,
+    name VARCHAR(100) NOT NULL,
+    households INT NULL,
+    buildings INT NULL,
+    hall VARCHAR(10) NULL,
+    heat VARCHAR(10) NULL,
+    parking INT NULL,
+    subway VARCHAR(80) NULL,
+    subway_min TINYINT NULL,
+    builder VARCHAR(60) NULL,
+    fetched_at DATETIME NOT NULL,
+    PRIMARY KEY (kapt_code),
+    KEY idx_lawd_jibun (lawd, jibun)
+  ) DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS presales (
     id VARCHAR(20) NOT NULL PRIMARY KEY,
     pblanc_no VARCHAR(20) NOT NULL,
@@ -105,7 +124,9 @@ const SCHEMA = [
   ) DEFAULT CHARSET=utf8mb4`,
 ];
 // 이미 있는 표에 나중에 더한 칸 (이미 있으면 1060 오류라 넘긴다)
-const ALTERS = ['ALTER TABLE complexes ADD COLUMN build_year SMALLINT NULL', 'ALTER TABLE presales ADD COLUMN rules VARCHAR(40) NULL', 'ALTER TABLE presales ADD COLUMN results_json TEXT NULL'];
+const ALTERS = ['ALTER TABLE complexes ADD COLUMN build_year SMALLINT NULL', 'ALTER TABLE presales ADD COLUMN rules VARCHAR(40) NULL', 'ALTER TABLE presales ADD COLUMN results_json TEXT NULL', 'ALTER TABLE complexes ADD COLUMN bands JSON NULL',
+  // K-apt에서 옮겨 적는 단지 정보 (lib/kapt.ts)
+  ...['kapt_code VARCHAR(20)', 'households INT', 'buildings INT', 'hall VARCHAR(10)', 'heat VARCHAR(10)', 'parking INT', 'subway VARCHAR(80)', 'subway_min TINYINT', 'builder VARCHAR(60)'].map((c) => `ALTER TABLE complexes ADD COLUMN ${c} NULL`)];
 
 export function ensureSchema(): Promise<void> {
   schemaReady ??= (async () => {
