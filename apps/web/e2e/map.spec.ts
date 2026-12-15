@@ -581,6 +581,10 @@ test('분양 지도: 발표가 끝난 공고 카드에 경쟁률과 당첨 가�
   await expect(box).toContainText('미달');
   await expect(box).toContainText('가점 60점 · 11점 부족');
   await expect(box).toContainText('내 청약 가점 49점');
+  // 지도 아래 공고 목록에도 가장 낮은 당첨 가점 (내 점수 49점이면 45점은 당첨권 색)
+  const row = page.getByRole('region', { name: /공고 목록/ }).getByRole('button', { name: /결과단지/ });
+  await expect(row).toContainText('가점 45점~');
+  await expect(row.locator('.text-ok', { hasText: '가점 45점~' })).toHaveCount(1);
 });
 
 test('시세 지도: 관심 단지에 담으면 지도 아래 목록에 남고, 본 뒤 새 거래가 생기면 표시한다', async ({ page }) => {

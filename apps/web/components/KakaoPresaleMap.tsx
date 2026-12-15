@@ -274,7 +274,16 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
         </span>
         <span className="num flex-none text-right text-sm">
           <b className={`block ${maxPrice > 0 && p.minPrice != null ? (p.minPrice <= maxPrice ? 'text-ok' : '') : ''}`}>{p.minPrice != null ? `${short(p.minPrice)}~` : '—'}</b>
-          <span className="text-[13px] text-mute">{s.label}</span>
+          <span className="text-[13px] text-mute">
+            {s.label}
+            {(() => {
+              // 발표가 끝났으면 주택형 중 가장 낮은 당첨 가점 (내 점수가 있으면 견줘 색칠)
+              const lows = (p.results ?? []).map((r) => r.minScore).filter((x): x is number => x != null);
+              if (!lows.length) return null;
+              const low = Math.min(...lows);
+              return <span className={myScore != null ? (myScore >= low ? 'text-ok' : 'text-brick') : ''}> · 가점 {low}점~</span>;
+            })()}
+          </span>
         </span>
       </button>
     </li>
