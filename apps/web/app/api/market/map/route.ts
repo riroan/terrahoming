@@ -13,6 +13,23 @@ export const dynamic = 'force-dynamic';
  */
 const MAX_COMPLEXES = 400;
 
+type DongItem = { id: string; name: string; lat: number; lng: number; deals: number; medianPrice: number | null; perPyeong: number | null };
+const dongCache = new Map<string, { at: number; value: Promise<DongItem[]> }>();
+function dongItems(type: string): Promise<DongItem[]> {
+  const hit = dongCache.get(type);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.value;
+  const value = query<RowDataPacket>(
+    `SELECT s.lawd, s.dong, s.deals, s.median_price, s.median_per_pyeong, AVG(c.lat) AS lat, AVG(c.lng) AS lng
+     FROM area_stats s JOIN complexes c ON c.lawd = s.lawd AND c.dong = s.dong AND c.lat IS NOT NULL
+     WHERE s.kind = ? AND s.dong <> '' AND s.months = 3 AND s.deals > 0
+     GROUP BY s.lawd, s.dong, s.deals, s.median_price, s.median_per_pyeong`,
+    [type],
+  ).then((rows) => rows.map((r) => ({ id: `${r.lawd}-${r.dong}`, name: r.dong as string, lat: Number(r.lat), lng: Number(r.lng), deals: r.deals as number, medianPrice: r.median_price as number | null, perPyeong: r.median_per_pyeong as number | null })));
+  value.catch(() => dongCache.delete(type));
+  dongCache.set(type, { at: Date.now(), value });
+  return value;
+}
+
 export async function GET(req: Request) {
   if (!dbEnabled()) return Response.json({ error: 'no_db' }, { status: 503 });
   const p = new URL(req.url).searchParams;
@@ -37,15 +54,9 @@ export async function GET(req: Request) {
     }
     if (!hasBox) return Response.json({ error: 'bbox' }, { status: 400 });
     if (level === 'dong') {
-      const rows = await query<RowDataPacket>(
-        `SELECT s.lawd, s.dong, s.deals, s.median_price, s.median_per_pyeong, AVG(c.lat) AS lat, AVG(c.lng) AS lng
-         FROM area_stats s JOIN complexes c ON c.lawd = s.lawd AND c.dong = s.dong AND c.lat IS NOT NULL
-         WHERE s.kind = ? AND s.dong <> '' AND s.months = 3 AND s.deals > 0
-         GROUP BY s.lawd, s.dong, s.deals, s.median_price, s.median_per_pyeong
-         HAVING lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?`,
-        [type, s, n, w, e],
-      );
-      return ok(req, { level, items: rows.map((r) => ({ id: `${r.lawd}-${r.dong}`, name: r.dong, lat: Number(r.lat), lng: Number(r.lng), deals: r.deals, medianPrice: r.median_price, perPyeong: r.median_per_pyeong })) });
+      // 동 위치는 그 동 단지 좌표의 평균이라 표 전체를 묶어야 한다. 자료는 하루 한 번 바뀌니 묶은 결과를 10분 들고 화면 범위는 메모리에서 거른다
+      const all = await dongItems(type);
+      return ok(req, { level, items: all.filter((r) => r.lat >= s && r.lat <= n && r.lng >= w && r.lng <= e) });
     }
     if (level === 'complex') {
       if (type === 'villa') return ok(req, { level, items: [] }); // 빌라는 단지 좌표를 만들지 않는다

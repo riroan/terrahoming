@@ -6,3 +6,6 @@
 deploy
 *.md
 !README.md
+# 로컬에서 이미지를 만들 때 .env가 standalone 출력에 들어가지 않게
+**/.env*
+!**/.env.example

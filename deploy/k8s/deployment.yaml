@@ -23,10 +23,14 @@ spec:
     spec:
       imagePullSecrets:
         - name: gitlab-registry
+      # 쿠버네티스 API를 쓰지 않으니 서비스 계정 토큰을 넣지 않는다
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1001
         runAsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: homeready
           # Deploy 워크플로가 릴리스마다 태그를 바꾼다

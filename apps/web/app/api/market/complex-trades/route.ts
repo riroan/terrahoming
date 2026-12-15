@@ -1,5 +1,6 @@
 import { complexAreaStats, recentDealMonths, type Rent, type Trade } from '@terrahoming/engine';
-import { dbEnabled } from '@/lib/db';
+import type { RowDataPacket } from 'mysql2';
+import { dbEnabled, query } from '@/lib/db';
 import { MAP_AREAS } from '@/lib/ingest';
 import { readMonthFromDb } from '@/lib/molit';
 import { json } from '@/lib/json';
@@ -13,6 +14,9 @@ export async function GET(req: Request) {
   const [lawd, dong, jibun, name] = ['lawd', 'dong', 'jibun', 'name'].map((k) => p.get(k) ?? '');
   if (!MAP_AREAS.some((a) => a.code === lawd) || !dong || !jibun || !name) return Response.json({ error: 'bad_request' }, { status: 400 });
   try {
+    // 있는 단지만 (아무 이름으로나 불러 구 전체 달 자료를 매번 읽게 하지 못하게). 기본 키로 찾는 가벼운 조회
+    const known = await query<RowDataPacket>('SELECT 1 FROM complexes WHERE lawd = ? AND dong = ? AND jibun = ? AND name = ? LIMIT 1', [lawd, dong, jibun, name.slice(0, 100)]);
+    if (!known.length) return Response.json({ error: 'not_found' }, { status: 404, headers: { 'cache-control': 'public, max-age=600' } });
     const ymds = recentDealMonths(12);
     const mine = (t: Trade) => t.dong === dong && t.jibun === jibun && t.aptName.slice(0, 100) === name;
     // 관심 단지 목록: 마지막 거래 하나만. 최근 달부터 읽다가 찾으면 멈춘다 (구 전체 달 자료를 12개월치 다 읽지 않게)

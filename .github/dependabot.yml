@@ -1,0 +1,7 @@
+# GitHub Actions를 커밋 SHA로 고정해 두었으니, 새 버전은 Dependabot이 PR로 올린다
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
