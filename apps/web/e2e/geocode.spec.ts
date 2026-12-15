@@ -12,21 +12,16 @@ test('분양 주소: 정확한 주소를 못 찾을 때 도로명·동·시군�
   expect(areaForGeocode('세종특별자치시 나성동 835')).toBe('세종특별자치시 나성동');
 });
 
-// API 응답 압축 (Next가 라우트 핸들러 응답은 압축하지 않는다)
-test('API JSON: 1KB 넘고 gzip을 받으면 압축하고, 아니면 그대로', async ({}, info) => {
+// API 응답: 압축은 Next에 맡긴다 (Next 16.4부터 라우트 핸들러도 압축해, 여기서 또 gzip하면 두 번 압축돼 지도 자료가 깨졌다)
+test('API JSON: 직접 압축하지 않고 헤더만 붙인다', async ({}, info) => {
   test.skip(info.project.name !== 'desktop');
   const { json } = await import('../lib/json');
-  const { gunzipSync } = await import('node:zlib');
   const big = { items: Array.from({ length: 200 }, (_, i) => ({ id: i, name: `단지${i}` })) };
-  const gz = json(new Request('http://x', { headers: { 'accept-encoding': 'gzip, br' } }), big, { headers: { 'cache-control': 'public, max-age=600' } });
-  expect(gz.headers.get('content-encoding')).toBe('gzip');
-  expect(gz.headers.get('cache-control')).toBe('public, max-age=600');
-  expect(gz.headers.get('vary')).toContain('accept-encoding');
-  expect(JSON.parse(gunzipSync(Buffer.from(await gz.arrayBuffer())).toString())).toEqual(big);
-  const plain = json(new Request('http://x'), big);
-  expect(plain.headers.get('content-encoding')).toBeNull();
-  expect(await plain.json()).toEqual(big);
-  expect(json(new Request('http://x', { headers: { 'accept-encoding': 'gzip' } }), { ok: 1 }).headers.get('content-encoding')).toBeNull();
+  const r = json(new Request('http://x', { headers: { 'accept-encoding': 'gzip, br' } }), big, { headers: { 'cache-control': 'public, max-age=600' } });
+  expect(r.headers.get('content-encoding')).toBeNull();
+  expect(r.headers.get('content-type')).toBe('application/json');
+  expect(r.headers.get('cache-control')).toBe('public, max-age=600');
+  expect(await r.json()).toEqual(big);
 });
 
 test('청약홈 공고: 분양가상한제·투기과열·조정대상(Y만)을 규제로 읽는다', ({}, info) => {
