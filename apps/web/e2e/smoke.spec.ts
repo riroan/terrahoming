@@ -1114,3 +1114,32 @@ test('저축 로드맵: 소득의 %는 세전과 실수령 중 기준을 고르�
   await page.getByRole('button', { name: '세전 기준' }).click();
   await expect(page.getByText('세전 월소득 중 저축')).toBeVisible();
 });
+
+test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주고, 손익분기·민감도 표, 다시 열어도 기억한다', async ({ page }) => {
+  await openWithExample(page);
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
+  await page.getByRole('tab', { name: '매수 vs 주식' }).click();
+  // 예시 집값은 현금이 모자라 비교 대신 안내가 나온다
+  await expect(page.getByRole('status').filter({ hasText: /현금이 .+모자라요/ })).toBeVisible();
+  await page.getByRole('button', { name: '얼마짜리까지 되나' }).click();
+  await expect(page.getByText(/10년 뒤 순자산/)).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /쪽이 .+ 많아요/ })).toBeVisible();
+  // 주식이 많이 벌면 주식 쪽, 집값이 많이 오르고 주식이 못 벌면 매수 쪽
+  await page.locator('#bvi-stock').fill('15');
+  await page.locator('#bvi-growth').fill('0');
+  await page.locator('#bvi-growth').blur();
+  await expect(page.getByRole('status').filter({ hasText: '주식 쪽이' })).toBeVisible();
+  await page.locator('#bvi-stock').fill('1');
+  await page.locator('#bvi-growth').fill('8');
+  await page.locator('#bvi-growth').blur();
+  await expect(page.getByRole('status').filter({ hasText: '집을 사는 쪽이' })).toBeVisible();
+  await expect(page.getByRole('table', { name: /매수가 많으면/ })).toContainText('집값 \\ 주식');
+  await page.getByRole('group', { name: '비교 기간' }).getByRole('button', { name: '20년' }).click();
+  await expect(page.getByText(/20년 뒤 순자산/)).toBeVisible();
+  await page.reload();
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
+  await page.getByRole('tab', { name: '매수 vs 주식' }).click();
+  await expect(page.getByText(/20년 뒤 순자산/)).toBeVisible();
+  await expect(page.locator('#bvi-growth')).toHaveValue('8');
+});

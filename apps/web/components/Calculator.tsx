@@ -32,6 +32,7 @@ import {
   DEAL_RULES,
 } from '@terrahoming/engine';
 import { Help, MoneyInput, NumberInput, Select, districtOptions, panel } from './ui';
+import { BuyVsInvestPanel } from './panelInvest';
 import { ComparePanel, LeversPanel, RepaymentPanel, SAVINGS_ASSUME, SavingsPanel, SchedulePanel, type Scenario } from './panels';
 import { QuickStart } from './QuickStart';
 import { MarketPanel, PriceHint, scrollToOpenComplexOnReturn } from './MarketPanel';
@@ -41,7 +42,7 @@ import { CashLadder, ChecklistPanel, DEAL_DATES_EVENT, addDealDays, fmtDealDate,
 import { DEFAULT_HOUSEHOLD, DEFAULT_SALE, HoldingPanel, PolicyPanel, RentVsBuyPanel, SalePanel, type Household, type SaleState, singleAgeOf, eulReul } from './panels2';
 
 type Mode = 'forward' | 'reverse';
-type Tab = 'levers' | 'policy' | 'funding' | 'subscription' | 'sale' | 'schedule' | 'repay' | 'holding' | 'budget' | 'rent' | 'savings' | 'checklist' | 'visits' | 'compare' | 'market' | 'offers' | 'fundplan';
+type Tab = 'levers' | 'policy' | 'funding' | 'subscription' | 'sale' | 'schedule' | 'repay' | 'holding' | 'budget' | 'rent' | 'savings' | 'checklist' | 'visits' | 'compare' | 'market' | 'offers' | 'fundplan' | 'invest';
 
 interface State {
   input: PurchaseInput;
@@ -115,6 +116,7 @@ const TABS: Array<[Tab, string]> = [
   ['budget', '한 달 살림'],
   ['market', '실거래가'],
   ['rent', '전월세 vs 매수'],
+  ['invest', '매수 vs 주식'],
   ['savings', '저축 로드맵'],
   ['checklist', '매수 절차'],
   ['visits', '임장 노트'],
@@ -124,13 +126,13 @@ type Group = 'loan' | 'money' | 'decide' | 'ready';
 const GROUPS: Array<[Group, string, Tab[]]> = [
   ['loan', '대출', ['levers', 'policy', 'offers', 'repay']],
   ['money', '돈 마련', ['savings', 'funding', 'sale', 'schedule', 'fundplan']],
-  ['decide', '따져 보기', ['market', 'holding', 'budget', 'rent', 'compare']],
+  ['decide', '따져 보기', ['market', 'holding', 'budget', 'rent', 'invest', 'compare']],
   ['ready', '살 준비', ['subscription', 'checklist', 'visits']],
 ];
 /** 이보다 싼 최대 매매가는 살 집이 없다고 본다 (규제 수치가 아닌 화면 기준) */
 const MIN_REALISTIC_PRICE = 5_000;
 /** 집값(역산 결과)에 기대는 도구 */
-const PRICE_TABS: Tab[] = ['levers', 'policy', 'offers', 'funding', 'repay', 'schedule', 'fundplan', 'holding', 'budget', 'rent', 'savings'];
+const PRICE_TABS: Tab[] = ['levers', 'policy', 'offers', 'funding', 'repay', 'schedule', 'fundplan', 'holding', 'budget', 'rent', 'invest', 'savings'];
 const groupOf = (t: Tab): Group => GROUPS.find(([, , ts]) => ts.includes(t))![0];
 const LIMIT_NAME: Record<LimitKind, string> = { ltv: 'LTV', cap: '총액 한도', dsr: 'DSR', budget: '내 월 상환 상한' };
 /** 엘티브이가, 한도가, 디에스알이 */
@@ -1302,6 +1304,7 @@ export default function Calculator() {
               }}
             />
           )}
+          {activeTab === 'invest' && <BuyVsInvestPanel input={effectiveInput} result={result} prefill={rentPrefill ?? undefined} />}
           {activeTab === 'rent' && <RentVsBuyPanel key={rentPrefill?.n ?? 0} input={effectiveInput} result={result} district={district} prefill={rentPrefill ?? undefined} />}
           {activeTab === 'fundplan' && <FundingPlanPanel input={effectiveInput} result={result} saleCash={saleCash} leaseDeposit={leaseDeposit} />}
           {activeTab === 'schedule' && <SchedulePanel input={effectiveInput} result={result} lateCash={leaseDeposit} saleCash={saleCash} rulesEnd={rules.effectiveTo} rulesLabel={rules.label} />}

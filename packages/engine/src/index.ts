@@ -54,3 +54,6 @@ export {
   type DistrictOverview, type Complex, type ComplexTrade, type Rent, type JeonseSummary,
   type Trade, type ParsedTrades, type MarketSummary, type AreaBand,
 } from './market';
+
+export { buyVsInvest, buyVsInvestBreakEven, type BuyVsInvestInput, type BuyVsInvestResult, type BuyVsInvestPoint, type BuyVsInvestSide } from './buyVsInvest';
+export { INVEST_TAX, type InvestAccount } from './rules/invest';
