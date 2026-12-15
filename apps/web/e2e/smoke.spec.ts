@@ -150,21 +150,31 @@ test('설명 아이콘: 올리면 보이고 Esc로 닫힌다', async ({ page }) 
   await expect(page.getByRole('tooltip')).toBeHidden();
 });
 
-test('규칙 기한이 지나면 2027년 가정으로 계산하고 알린다', async ({ page }) => {
+test('2027년 상반기는 발표된 현행 규칙(지방 유예 연장)으로 계산한다', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2027-01-05T10:00:00+09:00'));
+  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', JSON.stringify({ province: 'other', district: '' })));
   await page.goto('/');
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await expect(page.getByText('2027년 규제가 아직 앱에 반영되지 않아')).toBeVisible();
-  await expect(page.getByText(/2027년 상반기 가정.*기준 \(발표 전 가정\)/)).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: /2027년 가정/ })).toHaveCount(0);
+  await expect(page.getByText('2027년 상반기 현행 규제 기준')).toBeVisible();
+  await expect(page.getByText('새 규제가 아직 앱에 반영되지 않아')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: /유예 종료 가정/ })).toBeVisible();
 });
 
-test('2026년 12월에는 현행 규칙과 2027년 가정 선택 (지방에서만)', async ({ page }) => {
+test('규칙 기한이 지나면 유예 종료 가정으로 계산하고 알린다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-07-05T10:00:00+09:00'));
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(page.getByText('새 규제가 아직 앱에 반영되지 않아')).toBeVisible();
+  await expect(page.getByText(/2027년 하반기 가정.*기준 \(발표 전 가정\)/)).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /유예 종료 가정/ })).toHaveCount(0);
+});
+
+test('2026년 12월에는 현행 규칙과 유예 종료 가정 선택 (지방에서만)', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-20T10:00:00+09:00'));
   await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', JSON.stringify({ province: 'other', district: '' })));
   await page.goto('/');
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await expect(page.getByRole('checkbox', { name: /2027년 가정/ })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /유예 종료 가정/ })).toBeVisible();
   await expect(page.getByText('2026년 하반기 현행 규제 기준')).toBeVisible();
 });
 
@@ -178,7 +188,8 @@ test('잔금일이 새 규칙 기간이면 그 규칙으로 본 대출 한도 �
   await page.locator('#ck-contract').fill('2026-12-21');
   await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
   await page.getByRole('tab', { name: '돈 내는 일정' }).click();
-  await expect(page.getByText(/2027년 상반기 가정.* 기준으로 계산(하면 대출 한도가 .+(늘어요|줄어요)|해도 대출 한도는 거의 같아요)/)).toBeVisible();
+  // 2027년 상반기도 지방 2단계 그대로라 한도는 같다
+  await expect(page.getByText('2027년 상반기 현행 규제 기준으로 계산해도 대출 한도는 거의 같아요')).toBeVisible();
 });
 
 test('전월세 vs 매수: 전세보증보험료를 전세 비용에 넣고 뺄 수 있다', async ({ page }) => {

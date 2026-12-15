@@ -13,6 +13,7 @@ import {
   LEASE_RULES,
   LAWD_CODES,
   getRuleSetById,
+  LOCAL_DEFERRAL_END_ID,
   maxAffordablePrice,
   purchaseSchedule,
   readiness,
@@ -819,7 +820,7 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
   onRemove: (id: string) => void;
 }) {
   const [name, setName] = useState('');
-  const rows = scenarios.map((s) => ({ s, r: calcPurchase(s.input, (s.scenario2027 && !rules.provisional ? getRuleSetById('2027H1-provisional') : rules)) }));
+  const rows = scenarios.map((s) => ({ s, r: calcPurchase(s.input, (s.scenario2027 && !rules.provisional ? getRuleSetById(LOCAL_DEFERRAL_END_ID) : rules)) }));
   const bestLoan = Math.max(0, ...rows.map((x) => x.r.loan));
   const bestCash = Math.min(...rows.map((x) => x.r.cashNeeded));
   const metrics: Array<[string, (x: (typeof rows)[number]) => React.ReactNode]> = [

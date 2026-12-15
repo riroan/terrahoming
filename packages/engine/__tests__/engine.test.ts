@@ -51,14 +51,22 @@ describe('규칙 선택', () => {
   test('2026년 12월은 현행 규칙', () => {
     expect(getRuleSet('2026-12-09').id).toBe('2026H2');
   });
-  test('2026년 12월에도 가정 규칙을 요청하면 현행 규칙 (가정 규칙은 2027년부터)', () => {
+  test('2026년 12월에도 가정 규칙을 요청하면 현행 규칙 (가정 규칙은 2027년 7월부터)', () => {
     expect(getRuleSet('2026-12-31', true).id).toBe('2026H2');
   });
+  test('2027년 상반기는 발표된 현행 규칙: 지방 주담대 2단계(1.5% × 50%) 유지 (2026.12.10 점검회의)', () => {
+    const r = getRuleSet('2027-01-01');
+    expect(r.id).toBe('2027H1');
+    expect(r.provisional).toBe(false);
+    expect(r.mortgageStress.local).toEqual({ ratePct: 1.5, basePct: 50 });
+    expect(r.mortgageStress.regulated).toEqual({ ratePct: 3.0, basePct: 100 });
+    expect(getRuleSet('2027-06-30', true).id).toBe('2027H1');
+  });
   test('현행 규칙 기한이 지났는데 새 확정 규칙이 없으면 가정 규칙', () => {
-    // 지난 규칙(2026H2, 12월 31일까지)을 계속 쓰지 않는다
-    expect(getRuleSet('2027-01-01').id).toBe('2027H1-provisional');
-    expect(getRuleSet('2027-02-01').provisional).toBe(true);
-    expect(getRuleSet('2027-02-01', true).id).toBe('2027H1-provisional');
+    // 지난 규칙(2027H1, 6월 30일까지)을 계속 쓰지 않는다
+    expect(getRuleSet('2027-07-01').id).toBe('2027H2-provisional');
+    expect(getRuleSet('2027-08-01').provisional).toBe(true);
+    expect(getRuleSet('2027-08-01', true).id).toBe('2027H2-provisional');
   });
   test('적용 규칙이 없는 날짜는 오류', () => {
     expect(() => getRuleSet('2020-01-01')).toThrow();
@@ -115,10 +123,11 @@ describe('대출 한도', () => {
     expect(calcLoanLimit({ ...seoul, region: 'local', termYears: 40 }, rules).termYears).toBe(40);
   });
 
-  test('지방 스트레스 가산: 현행 0.75% × 유형비율, 2027 가정은 두 배', () => {
+  test('지방 스트레스 가산: 현행 0.75% × 유형비율, 2027년 상반기도 같고, 유예 종료 가정은 두 배', () => {
     const local = { ...seoul, region: 'local' as const, rateType: 'variable' as const };
     expect(calcLoanLimit(local, rules).stressAddPct).toBeCloseTo(0.75, 10);
-    expect(calcLoanLimit(local, getRuleSetById('2027H1-provisional')).stressAddPct).toBeCloseTo(1.5, 10);
+    expect(calcLoanLimit(local, getRuleSetById('2027H1')).stressAddPct).toBeCloseTo(0.75, 10);
+    expect(calcLoanLimit(local, getRuleSetById('2027H2-provisional')).stressAddPct).toBeCloseTo(1.5, 10);
   });
 
   test('고정금리는 스트레스 가산이 없어 한도가 가장 크다', () => {

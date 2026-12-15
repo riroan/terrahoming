@@ -11,6 +11,7 @@ import {
   formatManwon as won,
   GYEONGGI_OTHER,
   getRuleSetById,
+  LOCAL_DEFERRAL_END_ID,
   getRuleSet,
   leaseTiming,
   type RuleSet,
@@ -440,7 +441,8 @@ export default function Calculator() {
   // 오늘 날짜의 규칙 (미리 그린 화면과 맞추려고 처음엔 2026년 하반기, 화면이 뜬 뒤 오늘 기준으로 바꾼다)
   const [current, setCurrent] = useState<RuleSet>(() => getRuleSetById('2026H2'));
   useEffect(() => setCurrent(getRuleSet()), []);
-  const rules = scenario2027 && !current.provisional ? getRuleSetById('2027H1-provisional') : current;
+  // '유예 종료 가정'을 켜면 지방 주담대 스트레스 DSR 유예가 끝났다고 보는 가정 규칙으로
+  const rules = scenario2027 && !current.provisional ? getRuleSetById(LOCAL_DEFERRAL_END_ID) : current;
   const switching = rawInput.owner === 'oneHomeDispose';
   // 넣지 않은 매도 칸이 있으면 양도차익 0(양도세 없음)으로 보고 계산한다 (화면에도 그렇게 알린다)
   const saleResult = useMemo(() => capitalGainsOnSale(sale.missing?.length ? { ...sale, acquisitionCost: sale.salePrice } : sale), [sale]);
@@ -589,7 +591,7 @@ export default function Calculator() {
       const atLimit = checkPolicyLoans({ ...policyInput, price: c.priceLimit }).find((x) => x.product.id === c.product.id);
       if (atLimit?.eligible) notes.push({ tone: 'tip', text: `협상 포인트: ${won(input.price - c.priceLimit)} 낮춰 ${won(c.priceLimit)} 이하로 맞추면 ${c.product.name} 대상이 돼요.`, go: ['policy', '조건 보기'] });
     }
-  if (input.region === 'local' && !scenario2027 && current.id === '2026H2') notes.push({ tone: 'ok', text: '지방 주담대는 12월 31일까지 스트레스 금리를 절반만 반영해요. 2027년 가정을 켜서 차이를 확인해 보세요.' });
+  if (input.region === 'local' && !scenario2027 && !current.provisional && current.mortgageStress.local.basePct < 100 && current.effectiveTo) notes.push({ tone: 'ok', text: `지방 주담대는 ${current.effectiveTo.slice(0, 4)}년 ${Number(current.effectiveTo.slice(5, 7))}월 ${Number(current.effectiveTo.slice(8, 10))}일까지 스트레스 금리를 절반만 반영해요. 유예 종료 가정을 켜서 차이를 확인해 보세요.` });
 
   /** 메신저로 보낼 때 링크 앞에 붙는 한 줄 요약 */
   const shareSummary = () =>
@@ -866,12 +868,12 @@ export default function Calculator() {
           {current.provisional ? (
             // 현행 규칙 기한이 지났는데 새 규칙이 아직 반영되지 않았을 때
             <p className="rounded-lg bg-warn/10 px-3 py-2 text-[13px] text-ink sm:col-span-2" role="note">
-              2027년 규제가 아직 앱에 반영되지 않아 지방 주담대 스트레스 금리 유예가 끝났다고 가정해 계산해요.
+              새 규제가 아직 앱에 반영되지 않아 지방 주담대 스트레스 금리 유예가 끝났다고 가정해 계산해요.
             </p>
           ) : input.region === 'local' && (
             <label className="flex min-h-11 items-center gap-2 text-[15px] sm:col-span-2">
               <input type="checkbox" className="h-5 w-5 shrink-0 accent-brick" checked={scenario2027} onChange={(e) => setState((s) => ({ ...s, scenario2027: e.target.checked }))} />
-              2027년 가정: 지방 주담대 유예 종료 (스트레스 0.75% → 1.5%)
+              유예 종료 가정: 지방 주담대 스트레스 0.75% → 1.5% (2027년 7월 이후 미정)
             </label>
           )}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:col-span-2">

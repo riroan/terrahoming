@@ -47,26 +47,44 @@ const H2_2026: RuleSet = {
 };
 
 /**
- * 2027년 상반기 가정 규칙 (미발표).
+ * 2027년 상반기 현행 규칙.
+ * 2026.12.10 가계부채 점검회의: 지방 주담대에 2027.1.1~6.30에도 2단계 스트레스 DSR(1.5% × 50%)을 적용한다 (유예 연장).
+ * 수도권·규제지역은 3단계(3.0% × 100%) 그대로. 상반기 스트레스 금리는 은행연합회가 12월 말 고시하므로 그때 다시 확인한다.
+ */
+const H1_2027: RuleSet = {
+  ...H2_2026,
+  id: '2027H1',
+  effectiveFrom: '2027-01-01',
+  effectiveTo: '2027-06-30',
+  provisional: false,
+  label: '2027년 상반기 현행 규제',
+  sources: [...H2_2026.sources, '금융위원회 관계기관 합동 가계부채 점검회의: 지방 주담대 2단계 스트레스 DSR 2027년 상반기까지 적용 (2026.12.10)'],
+  verify: [...H2_2026.verify, 'mortgageStress (2027 상반기 스트레스 금리 고시)'],
+};
+
+/**
+ * 2027년 하반기 가정 규칙 (미발표).
  * 지방 주담대 유예가 끝나 3단계(1.5% × 100%)가 적용된다고 가정한다.
  * 금융위 발표가 나오면 수치를 고치고 provisional을 false로 바꾼다.
  */
-const H1_2027_PROVISIONAL: RuleSet = {
-  ...H2_2026,
-  id: '2027H1-provisional',
-  effectiveFrom: '2027-01-01',
+const H2_2027_PROVISIONAL: RuleSet = {
+  ...H1_2027,
+  id: '2027H2-provisional',
+  effectiveFrom: '2027-07-01',
   effectiveTo: undefined,
   provisional: true,
-  label: '2027년 상반기 가정 (지방 유예 종료)',
-  sources: [...H2_2026.sources, '가정: 지방 주담대 스트레스 DSR 유예 종료'],
+  label: '2027년 하반기 가정 (지방 유예 종료)',
+  sources: [...H1_2027.sources, '가정: 지방 주담대 스트레스 DSR 유예 종료'],
   mortgageStress: {
-    ...H2_2026.mortgageStress,
+    ...H1_2027.mortgageStress,
     local: { ratePct: 1.5, basePct: 100 },
   },
-  verify: [...H2_2026.verify, 'mortgageStress.local'],
+  verify: [...H1_2027.verify, 'mortgageStress.local'],
 };
 
-export const RULE_SETS: readonly RuleSet[] = [H2_2026, H1_2027_PROVISIONAL];
+/** 지방 유예가 끝났다고 보는 가정 규칙 (화면의 '유예 종료 가정') */
+export const LOCAL_DEFERRAL_END_ID = H2_2027_PROVISIONAL.id;
+export const RULE_SETS: readonly RuleSet[] = [H2_2026, H1_2027, H2_2027_PROVISIONAL];
 
 /** YYYY-MM-DD 문자열을 로컬 날짜로 비교하기 위한 키 */
 function dateKey(d: Date | string): string {

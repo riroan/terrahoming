@@ -1,5 +1,5 @@
 export * from './types';
-export { RULE_SETS, getRuleSet, getRuleSetById } from './rules';
+export { RULE_SETS, getRuleSet, getRuleSetById, LOCAL_DEFERRAL_END_ID } from './rules';
 export {
   annualPayment,
   principalFromAnnual,
