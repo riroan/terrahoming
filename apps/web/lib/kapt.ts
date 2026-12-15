@@ -78,16 +78,29 @@ export function toKaptRow(code: string, lawd: string, b: Record<string, unknown>
   };
 }
 
-/** 키 미등록·권한 없음·한도 초과면 'K-apt 거절'로 throw (그 배치에서 K-apt를 멈춘다) */
-async function getJson(url: string): Promise<Record<string, unknown>> {
+/**
+ * 응답 본문. 게이트웨이 오류(OpenAPI_ServiceResponse: 키 미등록·한도 초과·HTTP_ERROR 등, HTTP 200으로 온다)나
+ * 실패 결과 코드면 'K-apt 거절'로 throw (그 배치에서 K-apt를 멈추고 다음 날 이어 받는다. 빈 단지를 저장하지 않게)
+ */
+export function kaptBody(j: unknown): Record<string, unknown> {
+  const o = (j ?? {}) as Record<string, any>;
+  const err = o.OpenAPI_ServiceResponse?.cmmMsgHeader;
+  if (err) throw new Error(`K-apt 거절: ${err.errMsg ?? '오류'}(${err.returnReasonCode ?? ''})`);
+  const code = o.response?.header?.resultCode;
+  if (!o.response?.body || (code != null && !/^0+$/.test(String(code)))) throw new Error(`K-apt 거절: ${o.response?.header?.resultMsg ?? '응답 형식'}`);
+  return o.response.body as Record<string, unknown>;
+}
+async function getBody(url: string): Promise<Record<string, unknown>> {
   const r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   const t = await r.text();
-  const refused = t.match(/SERVICE_KEY_IS_NOT_REGISTERED_ERROR|SERVICE_ACCESS_DENIED_ERROR|LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR|NO_OPENAPI_SERVICE_ERROR/);
-  if (refused) throw new Error(`K-apt 거절: ${refused[0]}`);
-  if (!r.ok) throw new Error(`K-apt ${r.status}`);
-  return JSON.parse(t) as Record<string, unknown>;
+  let j: unknown;
+  try {
+    j = JSON.parse(t);
+  } catch {
+    throw new Error(`K-apt 거절: ${t.match(/<errMsg>([^<]+)/)?.[1] ?? `HTTP ${r.status}`}`);
+  }
+  return kaptBody(j);
 }
-const body = (j: Record<string, unknown>) => ((j.response as { body?: Record<string, unknown> } | undefined)?.body ?? {}) as Record<string, unknown>;
 
 export interface KaptIngestResult { calls: number; fetched: number; matched: number; refused?: string }
 
@@ -96,7 +109,7 @@ export async function ingestKapt(lawds: string[], max: number, key = process.env
   const res: KaptIngestResult = { calls: 0, fetched: 0, matched: 0 };
   if (!key || max <= 0) return res;
   const fresh = new Set(
-    (await query<RowDataPacket>('SELECT kapt_code FROM kapt WHERE fetched_at > UTC_TIMESTAMP() - INTERVAL ? DAY', [REFRESH_DAYS])).map((r) => r.kapt_code as string),
+    (await query<RowDataPacket>('SELECT kapt_code FROM kapt WHERE fetched_at > UTC_TIMESTAMP() - INTERVAL ? DAY AND name <> kapt_code', [REFRESH_DAYS])).map((r) => r.kapt_code as string),
   );
   try {
     const todo: Array<[string, string]> = [];
@@ -104,7 +117,7 @@ export async function ingestKapt(lawds: string[], max: number, key = process.env
       if (todo.length >= max) break;
       for (let page = 1; page <= 5; page++) {
         res.calls++;
-        const b = body(await getJson(`${LIST}?${new URLSearchParams({ serviceKey: key, sigunguCode: lawd, numOfRows: '1000', pageNo: String(page) })}`));
+        const b = await getBody(`${LIST}?${new URLSearchParams({ serviceKey: key, sigunguCode: lawd, numOfRows: '1000', pageNo: String(page) })}`);
         for (const it of (b.items ?? []) as Array<{ kaptCode?: string }>) if (it.kaptCode && !fresh.has(it.kaptCode)) todo.push([it.kaptCode, lawd]);
         if (page * 1000 >= Number(b.totalCount ?? 0)) break;
       }
@@ -112,8 +125,9 @@ export async function ingestKapt(lawds: string[], max: number, key = process.env
     for (const [code, lawd] of todo.slice(0, max)) {
       const q = new URLSearchParams({ serviceKey: key, kaptCode: code });
       res.calls += 2;
-      const b = (body(await getJson(`${INFO}/getAphusBassInfoV6?${q}`)).item ?? {}) as Record<string, unknown>;
-      const d = (body(await getJson(`${INFO}/getAphusDtlInfoV6?${q}`)).item ?? {}) as Record<string, unknown>;
+      const b = (await getBody(`${INFO}/getAphusBassInfoV6?${q}`)).item as Record<string, unknown> | undefined;
+      const d = (await getBody(`${INFO}/getAphusDtlInfoV6?${q}`)).item as Record<string, unknown> | undefined;
+      if (!b?.kaptName || !d) continue; // 이 단지 정보가 비었으면 저장하지 않는다 (다음 배치에 다시)
       const r = toKaptRow(code, lawd, b, d);
       await exec(
         `INSERT INTO kapt (kapt_code, lawd, dong, jibun, name, households, buildings, hall, heat, parking, subway, subway_min, builder, fetched_at)
@@ -122,7 +136,7 @@ export async function ingestKapt(lawds: string[], max: number, key = process.env
         [r.code, r.lawd, r.dong, r.jibun, r.name, r.households, r.buildings, r.hall, r.heat, r.parking, r.subway, r.subwayMin, r.builder],
       );
       res.fetched++;
-      await new Promise((ok) => setTimeout(ok, 100));
+      await new Promise((ok) => setTimeout(ok, 300));
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

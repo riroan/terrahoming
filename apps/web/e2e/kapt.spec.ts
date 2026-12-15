@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { parseKaptAddr, subwayMinutes, toKaptRow } from '../lib/kapt';
+import { kaptBody, parseKaptAddr, subwayMinutes, toKaptRow } from '../lib/kapt';
 
 // 순수 함수라 브라우저 하나에서만
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop'));
@@ -33,4 +33,13 @@ test('K-apt 기본·상세 응답을 한 줄로 (실제 응답 모양)', () => {
   expect([r.subway, r.subwayMin, r.parking, r.builder]).toEqual(['3호선, 7호선', 10, null, null]);
   // 역 이름이 이미 '역'으로 끝나면 그대로
   expect(toKaptRow('X', '1', b, { ...d, subwayStation: '고속터미널역' }).subway).toBe('2호선, 4호선 고속터미널역');
+});
+
+test('K-apt 응답: 게이트웨이 오류(HTTP 200)·실패 코드·빈 응답은 거절로 멈추고, 정상은 본문', () => {
+  // 실제로 받은 오류 (K-apt 서버가 막히면 모든 호출이 이렇게 온다. 예전엔 빈 단지로 저장돼 180일 동안 다시 안 받았다)
+  expect(() => kaptBody({ OpenAPI_ServiceResponse: { cmmMsgHeader: { errMsg: 'HTTP_ERROR', returnAuthMsg: 'HTTP 에러', returnReasonCode: '04' } } })).toThrow('K-apt 거절: HTTP_ERROR(04)');
+  expect(() => kaptBody({ response: { header: { resultCode: '22', resultMsg: 'LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR' }, body: {} } })).toThrow(/^K-apt 거절: LIMITED/);
+  expect(() => kaptBody({})).toThrow('K-apt 거절: 응답 형식');
+  expect(kaptBody({ response: { header: { resultCode: '00', resultMsg: 'NORMAL SERVICE' }, body: { item: { kaptName: '가' } } } })).toEqual({ item: { kaptName: '가' } });
+  expect(kaptBody({ response: { body: { items: [], totalCount: 0 } } })).toEqual({ items: [], totalCount: 0 });
 });
