@@ -53,15 +53,15 @@ export function TopNav() {
       <button
         ref={button}
         type="button"
+        aria-label="메뉴"
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-11 items-center gap-2 rounded-xl border border-line bg-panel px-4 text-[15px] font-bold"
+        className="flex size-11 items-center justify-center rounded-xl hover:bg-panel"
       >
-        <svg aria-hidden width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <svg aria-hidden width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
           {open ? <path d="M4 4l10 10M14 4L4 14" /> : <path d="M3 5h12M3 9h12M3 13h12" />}
         </svg>
-        <span>메뉴</span>
       </button>
       {open && (
         <nav
