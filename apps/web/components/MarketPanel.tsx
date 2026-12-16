@@ -168,7 +168,7 @@ function WatchList({ items, maxPrice, onOpen, onRemove }: {
     <section className="border-t border-line pt-5" aria-labelledby="watch-h">
       <h3 id="watch-h" className="flex items-center gap-0.5 text-base font-bold">
         관심 단지
-        <Help term="관심 단지">단지 찾기에서 ☆를 누르면 여기 모여요. 최근 6개월 거래로 보여 주고, 이 기기에만 저장돼요.</Help>
+        <Help term="관심 단지">단지 찾기에서 ☆를 누르면 여기 모여요. 최근 6개월 거래로 보여 줘요.</Help>
       </h3>
       <ul className="mt-2 divide-y divide-line">
         {items.map((w) => <WatchRow key={`${watchType(w)}:${w.key}`} w={w} maxPrice={maxPrice} onOpen={onOpen} onRemove={onRemove} />)}
@@ -257,14 +257,6 @@ type DetailData = { months: number; asOf?: string | null; summary: MarketSummary
 const BINS = 5;
 const CAPITAL_SEOUL_LABEL = { x: 404, y: 300 };
 /** 최근 3개월 평균 ÷ 그 앞 3개월 평균 − 1 (월별 거래가 6달 이상일 때) */
-function recentChange(monthly: MarketSummary['monthly']): number | null {
-  const m = monthly.filter((x) => x.count > 0);
-  if (m.length < 6) return null;
-  const avg = (xs: typeof m) => xs.reduce((a, x) => a + x.medianPerPyeong, 0) / xs.length;
-  const prev = avg(m.slice(-6, -3));
-  return prev > 0 ? avg(m.slice(-3)) / prev - 1 : null;
-}
-
 type RentKind = 'all' | 'jeonse' | 'wolse';
 /** 같은 단지·같은 면적(소수점 버림)의 매매 중앙값 (없으면 null) */
 function saleMedianFor(r: Rent, complexes: Complex[] | undefined): number | null {
@@ -360,7 +352,7 @@ function VolumeBars({ monthly: given, months }: { monthly: MarketSummary['monthl
     <div className="mt-3">
       <p className="flex items-center gap-0.5 text-sm font-bold">
         월별 거래량
-        <Help term="거래량">거래 신고 기한이 계약 후 30일이라 이번 달 거래량은 아직 덜 잡혀 있어요. 거래량이 줄면서 가격이 버티면 매도자가 호가를 안 내리는 상황일 수 있어요.</Help>
+        <Help term="거래량">거래 신고 기한이 계약 후 30일이라 이번 달(연한 막대)은 아직 덜 잡혀 있어요.</Help>
       </p>
       <ol className="mt-1 flex h-16 items-end gap-1" aria-label="월별 거래량">
         {monthly.map((m) => {
@@ -508,7 +500,7 @@ function PriceHist({ hist, maxPrice }: { hist: PriceHistogram; maxPrice: number 
       <p className="flex items-center gap-0.5 text-sm font-bold">
         매매가 분포
         <Help term="매매가 분포">
-          {`이 기간 매매 ${total}건을 가격대별로 셌어요. 맨 앞·맨 뒤 칸은 그보다 싸거나 비싼 거래를 함께 세어요. 초록 칸은 지금 최대 매매가(${won(maxPrice)}) 안에 드는 가격대, 세로선은 최대 매매가 자리예요.`}
+          {`초록 칸이 지금 최대 매매가(${won(maxPrice)}) 안의 가격대예요. 맨 앞·맨 뒤 칸은 그보다 싸거나 비싼 거래까지 세요.`}
         </Help>
       </p>
       <p className="num mt-0.5 h-5 text-[13px] text-mute" aria-live="polite">
@@ -823,7 +815,7 @@ export function MarketPanel({ province, district, maxPrice, annualIncome, evalua
           <p className="mt-1 flex items-center gap-0.5 text-sm text-mute">
             같은 단지·같은 면적의 첫 달과 그 뒤 거래를 비교한 변화 (면적 선택과 상관없음)
             <Help term="최근 가격 변화">
-              {`최근 3개월 중 첫 달 거래와 그 뒤 두 달 거래를 같은 단지·같은 면적끼리 짝지어 중앙값 변화율을 구하고, 그 변화율들의 중앙값을 보여 줘요. 비싼 단지 거래가 한 달에 몰려도 값이 튀지 않게 하려는 거예요. 짝이 ${CHANGE_MIN_PAIRS}곳 미만인 지역은 비워 둬요. 이번 달은 신고가 덜 들어와 있어 거래가 적어요.`}
+              {`같은 단지·같은 면적끼리 비교해서, 비싼 단지 거래가 한 달에 몰려도 덜 튀어요. 비교한 곳이 ${CHANGE_MIN_PAIRS}곳 미만인 지역은 비워 둬요.`}
             </Help>
           </p>
         )}
@@ -1021,6 +1013,7 @@ export function MarketPanel({ province, district, maxPrice, annualIncome, evalua
         lawd={lawd}
         key={houseType}
         load={detail}
+        change={lawd ? byCode.get(lawd)?.change : undefined}
         houseLabel={houseLabel}
         months={months}
         onMonths={setMonths}
@@ -1049,11 +1042,13 @@ export function MarketPanel({ province, district, maxPrice, annualIncome, evalua
   );
 }
 
-function DistrictDetail({ name, province, lawd, load, houseLabel, months, onMonths, annualIncome, evaluate, maxPrice, onUsePrice, onUseRent, focus, openSeq, onFocus, onPick, watch, onToggleWatch }: {
+function DistrictDetail({ name, province, lawd, load, change, houseLabel, months, onMonths, annualIncome, evaluate, maxPrice, onUsePrice, onUseRent, focus, openSeq, onFocus, onPick, watch, onToggleWatch }: {
   name: string;
   province: Province;
   lawd: string | undefined;
   load: Load<DetailData> | null;
+  /** 지도 '최근 가격 변화'와 같은 값 (같은 단지·면적끼리 비교, 최근 3개월) */
+  change?: { pct: number; pairs: number };
   houseLabel: string;
   months: 6 | 12;
   onMonths: (m: 6 | 12) => void;
@@ -1090,7 +1085,6 @@ function DistrictDetail({ name, province, lawd, load, houseLabel, months, onMont
   const s = load.data.summary;
   const j = load.data.jeonse ?? null;
   const unit = houseLabel === '아파트' ? '단지' : '건물';
-  const change = recentChange(s.monthly);
   const recent = s.recent.filter((t) => band === 'all' || (t.areaM2 > AREA_BANDS[band].min && t.areaM2 <= AREA_BANDS[band].max));
   const shown = more ? recent : recent.slice(0, 5);
   const affordable = s.recent.length ? s.recent.filter((t) => t.price <= maxPrice).length / s.recent.length : 0;
@@ -1101,7 +1095,7 @@ function DistrictDetail({ name, province, lawd, load, houseLabel, months, onMont
       <h3 id="market-detail" className="flex items-center gap-0.5 text-base font-bold">
         {name} {houseLabel === '아파트' ? '' : '빌라 '}최근 {load.data.months === 12 ? '1년' : `${load.data.months}개월`}
         <Help term="시세 요약">
-          가격은 거래 금액의 중앙값이에요. 거래 신고 기한이 30일이라 이번 달은 거래가 덜 잡혀 있어요. 전용 60㎡는 보통 24평형, 85㎡는 34평형 정도예요. 평당 가격은 전용면적 기준이라 분양 광고의 공급 평당가보다 높게 나와요.
+          가격은 거래 금액의 중앙값이에요. 전용 60㎡는 보통 24평형, 85㎡는 34평형 정도예요. 평당 가격은 전용면적 기준이라 분양 광고의 공급 평당가보다 높게 나와요.
         </Help>
       </h3>
       <div className="flex gap-1 rounded-lg bg-stone p-1" role="group" aria-label="기간">
@@ -1155,10 +1149,9 @@ function DistrictDetail({ name, province, lawd, load, houseLabel, months, onMont
           <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm text-mute">
             <li className="whitespace-nowrap">거래 <b className="num text-ink">{s.count}</b>건</li>
             <li className="whitespace-nowrap">평당 <b className="num text-ink">{won(s.medianPerPyeong)}</b></li>
-            {change !== null && (
-              <li className="inline-flex items-center whitespace-nowrap">
-                평당가 직전 3개월보다&nbsp;<b className={`num ${change >= 0 ? 'text-brick' : 'text-ok'}`}>{change >= 0 ? '+' : ''}{(change * 100).toFixed(1)}%</b>
-                <Help term="가격 변화">최근 3개월 월별 평당 중앙값의 평균을 그 앞 3개월과 비교했어요. 지도의 '최근 가격 변화'(같은 단지·면적끼리 비교)와 계산 방식이 달라 값이 다를 수 있어요. 거래가 적으면 크게 흔들려요.</Help>
+            {change && change.pairs >= CHANGE_MIN_PAIRS && (
+              <li>
+                최근 3개월 가격 변화 <b className={`num whitespace-nowrap ${change.pct >= 0 ? 'text-brick' : 'text-ok'}`}>{signedPct(change.pct)}</b> <span className="whitespace-nowrap">(같은 단지·면적 {change.pairs}곳)</span>
               </li>
             )}
             {j && j.pairs > 0 && (
@@ -1183,7 +1176,7 @@ function DistrictDetail({ name, province, lawd, load, houseLabel, months, onMont
             <div className="mt-3 border-l-[3px] border-brick bg-brick-soft px-3 py-2 text-sm" role="note">
               <p className="flex items-center gap-0.5 font-bold">
                 눈에 띄는 변화
-                <Help term="눈에 띄는 변화">{`같은 단지·같은 면적끼리 이번 달 가격이 직전 ${SIGNAL_RULES.priorMonths}개월보다 ${SIGNAL_RULES.jumpPct}% 넘게 달라진 동(비교한 곳이 ${SIGNAL_RULES.minSamples}곳 이상), 지난달 거래량이 평소보다 크게 많을 때 보여 줘요. 이번 달 거래는 신고가 덜 들어와 건수가 적을 수 있어요.`}</Help>
+                <Help term="눈에 띄는 변화">{`같은 단지·같은 면적끼리 이번 달 가격이 직전 ${SIGNAL_RULES.priorMonths}개월보다 ${SIGNAL_RULES.jumpPct}% 넘게 달라진 동(비교한 곳이 ${SIGNAL_RULES.minSamples}곳 이상), 지난달 거래량이 평소보다 크게 많을 때 보여 줘요.`}</Help>
               </p>
               <ul className="mt-1 grid gap-0.5">
                 {load.data.signals.volume && (
@@ -1476,7 +1469,7 @@ function AffordableList({ unit = '단지', complexes, maxPrice, evaluate, onOpen
       <p className="flex items-center gap-0.5 text-sm font-bold">
         예산 안의 {unit}
         <Help term={`예산 안의 ${unit}`}>
-          {`같은 면적 거래가 2건 이상이고 중앙값이 최대 매매가(${won(maxPrice)}) 이하인 ${unit}${unit === '건물' ? '이에요' : '예요'}. 예산에 가까운 순이고, ${unit}마다 가장 넓은 면적 하나만 보여 줘요. 빨간 표시는 신혼·출산 우대 없이 지금 소득·현금으로 자격이 되는 정책대출이에요.`}
+          빨간 표시는 신혼·출산 우대 없이 지금 소득·현금으로 자격이 되는 정책대출이에요.
         </Help>
       </p>
       {units.length === 0 ? (

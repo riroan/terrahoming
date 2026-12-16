@@ -14,7 +14,6 @@ import {
   subscriptionScoreIn,
   type PurchaseInput,
   type PurchaseResult,
-  TAX_2026,
 } from '@terrahoming/engine';
 import { Help, MoneyInput, NumberInput } from './ui';
 
@@ -325,7 +324,7 @@ export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {
         {married && <NumberInput id="sub-sacc" label="배우자 청약통장 기간 (선택)" unit="년" step={1} placeholder="없으면 비워 두세요" {...num('spouseAccount', false)} />}
       </div>
       <div>
-        <p className="flex items-center gap-0.5 text-sm text-mute">민영주택 청약 가점<Help term="청약 가점 기준">무주택 기간은 만 30세(그 전에 혼인했으면 혼인신고일)부터 세며, 집을 판 적이 있으면 판 날부터 다시 세어요. 신혼부부·생애최초·신생아 특별공급은 가점이 아니라 소득·자산 기준과 추첨으로 뽑아요. 실제 점수는 청약홈에서 확인하세요.</Help></p>
+        <p className="flex items-center gap-0.5 text-sm text-mute">민영주택 청약 가점<Help term="청약 가점 기준">신혼부부·생애최초·신생아 특별공급은 가점이 아니라 소득·자산 기준과 추첨으로 뽑아요. 실제 점수는 청약홈에서 확인하세요.</Help></p>
         {!s ? (
           <p className="mt-2 rounded-lg bg-stone px-3 py-3 text-[15px]" role="status">
             * 표시한 칸을 채우면 가점을 계산해요. 남은 칸: <b>{missing.join(', ')}</b>
@@ -450,36 +449,3 @@ export function RefinancePanel({ input, result }: { input: PurchaseInput; result
   );
 }
 
-/* ───────── 알아 두면 좋은 것 ───────── */
-const GUIDE: Array<[string, string]> = [
-  ['대출 한도는 셋 중 가장 낮은 값', 'LTV(집값 대비), 총액 한도(수도권·규제지역 시가 구간별), DSR(소득 대비 원리금) 세 가지를 각각 계산해 가장 낮은 금액이 한도예요. 무엇이 막는지에 따라 한도를 늘리는 방법이 달라요. LTV가 막으면 현금이, DSR이 막으면 소득이나 기존 대출 정리가 답이에요.'],
-  ['스트레스 DSR은 한도 계산에만 쓰는 가상의 금리', '앞으로 금리가 오를 수 있다고 보고 심사할 때만 금리를 더해 계산해요. 실제로 내는 이자는 그대로예요. 고정금리 기간이 긴 상품(주기형·고정형)일수록 덜 더해서 한도가 커져요.'],
-  ['취득세는 집값 구간마다 달라요', '1주택이 되는 경우 6억 이하 1%, 6억~9억은 1%에서 3%까지 금액에 비례해 오르고, 9억 초과는 3%예요. 여기에 지방교육세가 붙고, 전용 85㎡를 넘으면 농어촌특별세도 붙어요. 생애최초는 12억 이하에서 최대 200만 원(비규제 인구감소지역은 300만 원) 감면돼요.'],
-  ['잔금일은 6월 1일 뒤로 잡기', '재산세·종부세는 6월 1일에 집을 가진 사람이 그해 몫을 다 내요. 사는 쪽이라면 잔금을 6월 2일 이후로 잡으면 그해 보유세를 매도인이 내요.'],
-  ['계약서 특약에 "대출이 안 나오면 해제"', '계약 후 대출이 생각보다 적게 나오면 계약금을 잃을 수 있어요. 은행 사전 상담을 먼저 하고, 특약에 대출 불가 시 계약을 해제하고 계약금을 돌려받는다는 조항을 넣으세요.'],
-  ['토지거래허가구역은 전세 끼고 못 사요', '허가구역 아파트는 계약 전에 구청 허가를 받아야 하고, 산 사람이 2년 동안 직접 살아야 해요. 세입자가 있는 집은 허가가 어려워요. 관심 지역이 해당되는지 먼저 확인하세요.'],
-  ['1주택 양도세 비과세 요건', `${TAX_2026.capitalGains.minHoldYears}년 이상 보유하면 팔 때 ${won(TAX_2026.capitalGains.exemptPriceLimit)}까지 양도세가 없어요. 살 때 조정대상지역이었다면 ${TAX_2026.capitalGains.minResideYearsIfAdjusted}년 이상 거주도 해야 해요. ${won(TAX_2026.capitalGains.exemptPriceLimit)}을 넘는 부분만 비율대로 세금을 매기고, 오래 보유·거주할수록 장기보유특별공제로 최대 80%까지 줄어들어요.`],
-  ['갈아타기는 기한이 생명', '기존 집을 팔기로 하고 대출을 받았다면 약정한 기한(보통 6개월) 안에 팔아야 하고, 규제지역이면 새 집에 6개월 안에 전입해야 해요. 시장이 얼어붙으면 급하게 싸게 팔아야 할 수 있으니, 기존 집을 먼저 내놓고 새 집을 보는 순서가 안전해요.'],
-];
-
-export function GuideSection() {
-  return (
-    <section aria-labelledby="guide-h" className="rounded-2xl border border-line bg-panel p-5 print:hidden">
-      {/* 용어 사전처럼 접어 둔다 (도구 아래가 길어지지 않게) */}
-      <details>
-      <summary id="guide-h" className="flex min-h-11 cursor-pointer items-center text-lg font-bold">알아 두면 좋은 것 ({GUIDE.length}개)</summary>
-      <div className="mt-2 grid gap-x-8 lg:grid-cols-2">
-        {GUIDE.map(([q, a]) => (
-          <details key={q} className="group border-b border-line">
-            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-2 text-[15px] font-bold [&::-webkit-details-marker]:hidden">
-              {q}
-              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden className="shrink-0 text-mute transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3.5 6l4.5 4.5L12.5 6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </summary>
-            <p className="pb-3 text-[15px] leading-relaxed text-mute">{a}</p>
-          </details>
-        ))}
-      </div>
-      </details>
-    </section>
-  );
-}

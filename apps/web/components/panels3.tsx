@@ -346,7 +346,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
         </div>
         <NumberInput id="ck-days" label="잔금까지" unit="일" value={balanceDays} step={5} onChange={(v) => setBalanceDays(Math.max(30, Math.min(180, Math.round(v))))} />
         <p className="text-sm">
-          <b className="num">{count}/{items.length}</b> <span className="text-mute">완료</span> <Help term="체크리스트">체크 상태는 이 기기에만 저장돼요. 기한은 일반적인 기준이니 계약서·대출 약정서를 우선하세요.</Help>
+          <b className="num">{count}/{items.length}</b> <span className="text-mute">완료</span> <Help term="체크리스트">기한은 일반적인 기준이니 계약서·대출 약정서를 우선하세요.</Help>
         </p>
         <div className="h-2 overflow-hidden rounded-full bg-line" aria-hidden>
           <div className="h-full rounded-full bg-ok transition-[width]" style={{ width: `${(count / items.length) * 100}%` }} />
@@ -502,7 +502,7 @@ export function ProgressLog({ cash, needed, stage }: { cash: number; needed: num
     <div className="mt-8 border-t border-line pt-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="flex items-center gap-0.5 text-base font-bold">매달 진행 기록<Help term="진행 기록">한 달에 한 번 보유 현금을 기록하면 실제로 얼마나 모으고 있는지 보여 줘요. 이 기기에만 저장돼요.</Help></h3>
+          <h3 className="flex items-center gap-0.5 text-base font-bold">매달 진행 기록<Help term="진행 기록">한 달에 한 번 보유 현금을 기록하면 실제로 얼마나 모으고 있는지 보여 줘요.</Help></h3>
         </div>
         <button type="button" onClick={record} className="min-h-11 rounded-lg border border-ink px-4 text-sm font-bold hover:bg-ink hover:text-stone">
           {recordedThisMonth ? `${month} 기록 고치기` : `${month} 기록하기`} ({won(cash)})
@@ -516,7 +516,7 @@ export function ProgressLog({ cash, needed, stage }: { cash: number; needed: num
               <>
                 {' '}· 이 속도면 <b className="num text-brick">{Math.floor(eta / 12) > 0 ? `${Math.floor(eta / 12)}년 ` : ''}{eta % 12}개월</b> 뒤 필요 현금에 닿아요
                 {/* 위 저축 로드맵은 넣은 월 저축과 집값·소득 상승을 따지므로 날짜가 다를 수 있다 */}
-                <span className="block text-[13px] text-mute">기록한 실제 속도로 지금 집값 기준을 셈한 값이라, 집값 상승을 넣은 위 로드맵과 날짜가 다를 수 있어요.</span>
+                <span className="block text-[13px] text-mute">기록한 실제 속도로, 지금 집값 기준이에요.</span>
               </>
             ) : gap <= 0 ? (
               ' · 필요 현금을 모았어요'
@@ -573,7 +573,7 @@ export function CashLadder({ input, rules, extraNote }: { input: PurchaseInput; 
     <section aria-label="보유 현금별로 살 수 있는 집값" className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
       <h2 className="flex items-center gap-0.5 text-base font-bold">
         보유 현금별로 살 수 있는 집값
-        <Help term="보유 현금별 집값">소득·금리·만기·지역은 지금 조건 그대로 두고 보유 현금만 바꿔, 대출 한도(LTV·총액 한도·DSR)와 세금·중개보수를 모두 따진 최대 매매가예요.</Help>
+        <Help term="보유 현금별 집값">보유 현금만 바꿨을 때 살 수 있는 최대 매매가예요. 나머지 조건은 그대로예요.</Help>
       </h2>
       {extraNote && <p className="mt-0.5 text-[13px] text-mute">{extraNote}</p>}
       <div className="mt-2 overflow-x-auto">

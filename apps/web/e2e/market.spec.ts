@@ -196,7 +196,8 @@ test('실거래가: 예산 안의 단지에 필요 현금, 연소득 배수, 가
   await expect(list.getByText(/^현금 .+ (부족|남음)$/).first()).toBeVisible();
   await expect(list.getByText(/^· 월 \d/).first()).toBeVisible();
   await expect(page.getByText(/연소득 \d+\.\d년치/).first()).toBeVisible();
-  await expect(page.getByText(/직전 3개월보다\s[+-]\d/)).toBeVisible();
+  // 지도 '최근 가격 변화'와 같은 값 (같은 단지·면적끼리 비교)
+  await expect(page.getByText(/^최근 3개월 가격 변화 [+−]?\d+\.\d%/)).toBeVisible();
 });
 
 test('실거래가: 예산 안의 단지에 정책대출 표시', async ({ page }) => {

@@ -105,7 +105,7 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
         <div className="grid grid-cols-2 items-end gap-2">
           <NumberInput id="bvi-growth" label="집값 연 상승" unit="%" value={v.growth} step={0.5} onChange={(n) => set('growth', n)} />
           <NumberInput id="bvi-stock" label="주식 연 수익률" unit="%" value={v.stock} step={0.5} onChange={(n) => set('stock', n)}
-            help={<Help term="주식 수익률">배당을 다시 넣는다고 보는 연평균 수익률이에요. 주식은 해마다 크게 출렁여서, 평균이 같아도 언제 사고파느냐에 따라 결과가 달라져요.</Help>} />
+            help={<Help term="주식 수익률">배당을 다시 넣는다고 보는 연평균 수익률이에요.</Help>} />
         </div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="주식 수익률 예시">
           {PRESETS.map(([label, p]) => (
