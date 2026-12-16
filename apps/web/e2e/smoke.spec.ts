@@ -1,6 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockMarket } from './fixtures/market';
 
+/** 맨 위 '살까 말까' 탭으로 가서 그 안의 도구 탭을 연다 (전월세 vs 매수, 매수 vs 주식) */
+async function openDecide(page: import('@playwright/test').Page, tab: '전월세 vs 매수' | '매수 vs 주식') {
+  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '살까 말까' }).click();
+  await page.waitForURL(/\/decide$/);
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.getByRole('tab', { name: tab }).click();
+}
+
+
 // 첫 방문이 아닌 상태(예시값)로 시작
 async function openWithExample(page: Page) {
   await page.addInitScript(() => {
@@ -197,8 +206,7 @@ test('잔금일이 새 규칙 기간이면 그 규칙으로 본 대출 한도 �
 
 test('전월세 vs 매수: 전세보증보험료를 전세 비용에 넣고 뺄 수 있다', async ({ page }) => {
   await openWithExample(page);
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '전월세 vs 매수' }).click();
+  await openDecide(page, '전월세 vs 매수');
   const row = page.getByRole('row', { name: /전세보증보험/ });
   await expect(row).toBeVisible();
   await page.getByRole('checkbox', { name: /전세보증보험 가입/ }).uncheck();
@@ -396,8 +404,7 @@ test('한 달 상환 상한을 넣으면 그 상한이 대출을 정한다', asy
 
 test('전월세 vs 매수: 전세 쪽에도 중개보수가 들어간다', async ({ page }) => {
   await openWithExample(page);
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '전월세 vs 매수' }).click();
+  await openDecide(page, '전월세 vs 매수');
   await expect(page.getByRole('row', { name: /^중개보수/ })).toBeVisible();
 });
 
@@ -648,8 +655,7 @@ test('공유 링크: 내 조건을 덮어쓴 뒤 되돌릴 수 있고, 주소에
 
 test('전월세 vs 매수: 집값 상승률에 음수(하락)를 넣을 수 있다', async ({ page }) => {
   await openWithExample(page);
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '전월세 vs 매수' }).click();
+  await openDecide(page, '전월세 vs 매수');
   await page.locator('#rvb-growth').fill('-3');
   await page.locator('#rvb-growth').blur();
   await expect(page.locator('#rvb-growth')).toHaveValue('-3');
@@ -660,8 +666,7 @@ test('전월세 vs 매수: 사기에 현금이 모자라거나 전세대출이 �
   await openWithExample(page);
   await page.locator('#cash').fill('5000');
   await page.locator('#income').focus();
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '전월세 vs 매수' }).click();
+  await openDecide(page, '전월세 vs 매수');
   await expect(page.getByText(/지금 현금으로는 이 집\(9억\)을 사기에 .+ 모자라요/)).toBeVisible();
   await expect(page.getByText(/전세대출은 보통 보증금의 80%까지라/)).toBeVisible();
 });
@@ -1117,11 +1122,10 @@ test('저축 로드맵: 소득의 %는 세전과 실수령 중 기준을 고르�
 
 test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주고, 손익분기·민감도 표, 다시 열어도 기억한다', async ({ page }) => {
   await openWithExample(page);
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '매수 vs 주식' }).click();
+  await openDecide(page, '매수 vs 주식');
   // 예시 집값은 현금이 모자라 비교 대신 안내가 나온다
   await expect(page.getByRole('status').filter({ hasText: /현금이 .+모자라요/ })).toBeVisible();
-  await page.getByRole('button', { name: '얼마짜리까지 되나' }).click();
+  await page.getByRole('button', { name: '살 수 있는 최대 매매가로 비교' }).click();
   await expect(page.getByText(/10년 뒤 순자산/)).toBeVisible();
   // 두 쪽 다 같은 '매달 쓸 수 있는 돈'에서 주거비를 내고 남는 돈을 주식에 (처음 값은 첫 달 주거비 중 큰 쪽)
   await expect(page.getByText(/첫 달: 집을 사면 원리금·보유세 .+ → 주식 .+ · 전세면 이자 .+ → 주식/)).toBeVisible();
@@ -1144,8 +1148,7 @@ test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주�
   await expect(page.getByText(/20년 뒤 순자산/)).toBeVisible();
   await page.reload();
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '매수 vs 주식' }).click();
+  await openDecide(page, '매수 vs 주식');
   await expect(page.getByText(/20년 뒤 순자산/)).toBeVisible();
   await expect(page.locator('#bvi-growth')).toHaveValue('8');
   await expect(page.locator('#bvi-budget')).toHaveValue('1000');
@@ -1155,4 +1158,24 @@ test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주�
   await page.getByRole('option', { name: 'ISA' }).click();
   await page.getByText('어떻게 계산했나').click();
   await expect(page.getByText('ISA 한도 넘어 일반 계좌로')).toBeVisible();
+});
+
+test('맨 위 살까 말까 탭: 계산기 조건을 이어받고, 여기서 바꾼 매매가는 계산기에도 남는다. 계산기에서는 두 비교 탭이 빠지고 안내 링크만', async ({ page }) => {
+  await openWithExample(page);
+  await page.locator('#price').fill('70000');
+  await page.locator('#price').blur();
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
+  await expect(page.getByRole('tab', { name: '전월세 vs 매수' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: '매수 vs 주식' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '살까 말까' }).last()).toBeVisible();
+  await openDecide(page, '전월세 vs 매수');
+  await expect(page.getByRole('heading', { name: '살까, 빌려 살까', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: '살까 말까' }).first()).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#price')).toHaveValue('70000');
+  await expect(page.getByRole('tablist').getByRole('tab')).toHaveCount(2);
+  await page.locator('#price').fill('80000');
+  await page.locator('#price').blur();
+  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '계산기' }).click();
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(page.locator('#price')).toHaveValue('80000');
 });

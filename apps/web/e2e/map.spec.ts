@@ -1,6 +1,15 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
+/** 맨 위 '살까 말까' 탭으로 가서 그 안의 도구 탭을 연다 (전월세 vs 매수, 매수 vs 주식) */
+async function openDecide(page: import('@playwright/test').Page, tab: '전월세 vs 매수' | '매수 vs 주식') {
+  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '살까 말까' }).click();
+  await page.waitForURL(/\/decide$/);
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.getByRole('tab', { name: tab }).click();
+}
+
+
 // 카카오 SDK 대신 쓰는 가짜. 실제처럼 핀을 폭 0인 층 안의 position:absolute 자리에 붙이고, setLevel 하면 idle을 다시 부른다
 const FAKE_SDK = `
 window.kakao = { maps: {
@@ -133,11 +142,13 @@ test('시세 지도: 계산기에 다녀와도 보던 확대 단계로 돌아온
   // 단지가 있는 구로 지역을 맞춘다
   await expect(page.locator('#district')).toContainText('강남구');
   // 같은 면적(84㎡) 전세 중앙값을 전월세 vs 매수 탭에 넣어 둔다
-  await expect(page.getByRole('status').filter({ hasText: "'전월세 vs 매수' 탭에 이 단지 전세 6억 1,000만을 넣어 뒀어요." })).toBeVisible();
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '전월세 vs 매수' }).click();
+  await expect(page.getByRole('status').filter({ hasText: "'살까 말까' 탭의 전월세 vs 매수에 이 단지 전세 6억 1,000만을 넣어 뒀어요." })).toBeVisible();
+  await openDecide(page, '전월세 vs 매수');
   await expect(page.locator('#rvb-deposit')).toHaveValue('61000');
   await expect(page.getByText('실거래로 채웠어요: 가단지 전용 84㎡ 최근 12개월 전세 중앙값')).toBeVisible();
+  // 살까 말까 → 계산기 → 지도
+  await page.goBack();
+  await page.waitForURL((u) => u.pathname === '/');
   await page.goBack();
   await expect(page.getByRole('button', { name: /^가단지 .*최근 거래/ })).toBeVisible();
 });

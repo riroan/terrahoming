@@ -1,6 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { detail, mockMarket } from './fixtures/market';
 
+/** 맨 위 '살까 말까' 탭으로 가서 그 안의 도구 탭을 연다 (전월세 vs 매수, 매수 vs 주식) */
+async function openDecide(page: import('@playwright/test').Page, tab: '전월세 vs 매수' | '매수 vs 주식') {
+  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '살까 말까' }).click();
+  await page.waitForURL(/\/decide$/);
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.getByRole('tab', { name: tab }).click();
+}
+
+
 async function openMarket(page: Page) {
   await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
   await page.goto('/');
@@ -78,8 +87,7 @@ test('전월세 vs 매수: 지역 전세가율로 보증금 채우기', async ({
   await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
   await page.goto('/');
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '전월세 vs 매수' }).click();
+  await openDecide(page, '전월세 vs 매수');
   await page.getByRole('button', { name: '노원구 전세가율 55%로 채우기' }).click();
   // 예시 매매가 9억 × 55% = 4억 9,500만 → 천만 단위 반올림
   await expect(page.locator('#rvb-deposit')).toHaveValue('50000');
@@ -299,9 +307,11 @@ test('실거래가: 전월세 거래로 매수와 비교', async ({ page }) => {
   await expect(page.locator('#rvb-rent')).toHaveValue('120');
   await expect(page.getByText(/실거래로 채웠어요: 전세단지2 월세 1억\/120만 \(같은 단지 매매가 없어 지금 매매가 9억 기준\)/)).toBeVisible();
   await expect(page.locator('#price')).toHaveValue('90000');
+  // '살까 말까' 탭으로 옮겼다: 알림의 '실거래가로'로 계산기 실거래가 탭에 돌아간다
+  await expect(page).toHaveURL(/\/decide$/);
+  await page.getByRole('status').getByRole('button', { name: '실거래가로' }).click();
+  await expect(page.getByRole('tab', { name: '실거래가', selected: true })).toBeVisible();
   // 같은 단지 매매가 있으면 그 중앙값으로 사는 경우와 비교
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '실거래가' }).click();
   await page.getByRole('button', { name: /^매수와 비교: 푸른숲마을 월세/ }).click();
   await expect(page.getByText(/실거래로 채웠어요: 푸른숲마을 월세 1억\/120만, 같은 단지 매매 중앙값 /)).toBeVisible();
   await expect(page.locator('#price')).not.toHaveValue('90000');

@@ -162,7 +162,7 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
       <div>
         {x.shortfall > 0 ? (
           <p className="rounded-lg bg-stone px-3 py-3 text-[15px]" role="status">
-            이 집을 사려면 현금이 <b className="num">{won(x.shortfall)}</b> 모자라요. 위에서 &lsquo;얼마짜리까지 되나&rsquo;를 고르면 살 수 있는 최대 매매가로 비교해요.
+            이 집을 사려면 현금이 <b className="num">{won(x.shortfall)}</b> 모자라요. 매매가를 낮추거나 &lsquo;살 수 있는 최대 매매가로 비교&rsquo;를 누르면 비교해요.
           </p>
         ) : (
           <>

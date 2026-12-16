@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { PanelBoundary } from './ErrorBoundary';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -210,7 +212,17 @@ function placeName(p: Province, d: string) {
   return p === 'seoul' || p === 'gyeonggi' ? `${prov} ${d}` : prov;
 }
 
-export default function Calculator() {
+/** '살까 말까' 탭(/decide)으로 넘기는 것: 채울 전월세, 띄울 알림과 되돌릴 상태 (sessionStorage, 한 번 읽으면 지운다) */
+const DECIDE_HANDOFF_KEY = 'homeready.decide.handoff.v1';
+type DecideHandoff = { prefill?: { deposit: number; monthlyRent: number; label: string; type?: 'apt' | 'villa' }; toast?: string; undo?: Partial<State> | null; /** 알림에 '실거래가로' (계산기 실거래가 탭으로 돌아가기) */ back?: 'market' };
+/** 계산기를 열 때 고를 도구 탭 (다른 화면에서 돌아올 때, 한 번만) */
+const CALC_TAB_KEY = 'homeready.calc.openTab.v1';
+/** 계산기에서 옮겨 '살까 말까' 탭에서만 보이는 도구 */
+const DECIDE_TABS: Tab[] = ['rent', 'invest'];
+
+/** view='decide': '살까 말까' 탭. 계산기와 같은 조건(저장값)을 쓰되 매매가·현금·소득만 보이고 두 비교 도구만 그린다 */
+export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide' } = {}) {
+  const router = useRouter();
   const [state, setState] = useState<State>(DEFAULT_STATE);
   // 비운 필수 칸. 칸을 비워도 계산 값은 그대로라, 그 값이 어떤 경로로든(입력·되돌리기·불러오기·적용) 바뀌면 빈칸 표시를 푼다
   const [blank, setBlank] = useState<Partial<Record<ReqField, true>>>({});
@@ -338,13 +350,51 @@ export default function Calculator() {
         // 그 단지 같은 면적 전세 중앙값이 오면 전월세 vs 매수 탭을 그 값으로 채운다
         const jeonse = Number(fromMap[6] ?? 0);
         const withJeonse = jeonse > 0 && jeonse < price;
-        if (withJeonse) setRentPrefill({ deposit: jeonse, monthlyRent: 0, label: `${name ? `${name} ` : ''}${area > 0 ? `전용 ${Math.floor(area)}㎡ ` : ''}최근 12개월 전세 중앙값`, type: 'apt', n: 1 });
-        setToast(`${name ? `${name} ` : ''}${won(price)}짜리 집을 살 수 있는지 ${pl ? `${placeName(next.province, next.district)} 기준으로 ` : ''}계산했어요.${withJeonse ? ` '전월세 vs 매수' 탭에 이 단지 전세 ${won(jeonse)}을 넣어 뒀어요.` : ''}`, first ? undefined : before);
+        if (withJeonse) {
+          const pf = { deposit: jeonse, monthlyRent: 0, label: `${name ? `${name} ` : ''}${area > 0 ? `전용 ${Math.floor(area)}㎡ ` : ''}최근 12개월 전세 중앙값`, type: 'apt' as const };
+          setRentPrefill({ ...pf, n: 1 });
+          try {
+            sessionStorage.setItem(DECIDE_HANDOFF_KEY, JSON.stringify({ prefill: pf } satisfies DecideHandoff));
+          } catch {
+            /* 무시 */
+          }
+        }
+        setToast(`${name ? `${name} ` : ''}${won(price)}짜리 집을 살 수 있는지 ${pl ? `${placeName(next.province, next.district)} 기준으로 ` : ''}계산했어요.${withJeonse ? ` '살까 말까' 탭의 전월세 vs 매수에 이 단지 전세 ${won(jeonse)}을 넣어 뒀어요.` : ''}`, first ? undefined : before);
       }
     }
     setState(next);
     // 불러온 값을 바뀐 값으로 보고 빈칸 표시를 지우지 않게 한다
     setPrevInput(next.input);
+    if (view === 'calc') {
+      try {
+        const t = sessionStorage.getItem(CALC_TAB_KEY);
+        sessionStorage.removeItem(CALC_TAB_KEY);
+        if (t && TABS.some(([k]) => k === t)) setTab(t as Tab);
+      } catch {
+        /* 무시 */
+      }
+    }
+    if (view === 'decide') {
+      // 계산기·지도에서 넘겨준 전월세와 알림 (한 번만)
+      try {
+        const h = JSON.parse(sessionStorage.getItem(DECIDE_HANDOFF_KEY) ?? 'null') as DecideHandoff | null;
+        sessionStorage.removeItem(DECIDE_HANDOFF_KEY);
+        if (h?.prefill && typeof h.prefill.deposit === 'number') {
+          setRentPrefill({ ...h.prefill, monthlyRent: Number(h.prefill.monthlyRent) || 0, n: 1 });
+          setTab('rent');
+        }
+        if (h?.toast)
+          setToast(
+            h.toast,
+            h.undo ? merge(h.undo) : undefined,
+            h.back === 'market'
+              ? { label: '실거래가로', run: () => { sessionStorage.setItem(CALC_TAB_KEY, 'market'); scrollToOpenComplexOnReturn(); router.push('/'); } }
+              : undefined,
+          );
+      } catch {
+        /* 무시 */
+      }
+    }
     try {
       const raw = localStorage.getItem(SCENARIO_KEY);
       const list = JSON.parse(raw ?? '[]') as unknown;
@@ -460,9 +510,9 @@ export default function Calculator() {
     }
     return calcPurchase(input, rules);
   }, [input, mode, rules]);
-  const hidden = (t: Tab) => (t === 'sale' && !switching) || (t === 'subscription' && switching);
+  const hidden = (t: Tab) => (view === 'decide' ? !DECIDE_TABS.includes(t) : DECIDE_TABS.includes(t) || (t === 'sale' && !switching) || (t === 'subscription' && switching));
   const visibleTabs = TABS.filter(([t]) => !hidden(t));
-  const activeTab: Tab = hidden(tab) ? 'levers' : tab;
+  const activeTab: Tab = hidden(tab) ? (view === 'decide' ? 'rent' : 'levers') : tab;
   lastInGroup.current[groupOf(activeTab)] = activeTab;
   // 아래 탭은 역산 모드에서는 찾은 최대 매매가를 기준으로 계산
   // 매 렌더마다 새 객체면 아래 탭들의 계산(useMemo)이 매번 다시 돈다
@@ -654,11 +704,42 @@ export default function Calculator() {
           ],
     );
 
+  // '살까 말까' 탭 위: 비교할 집과 내 돈 (나머지 조건은 계산기에 저장된 값)
+  const decideHeader = (
+    <section className={`${panel} grid gap-3`} aria-label="비교할 집과 내 돈">
+      <div className="grid grid-cols-1 gap-x-3.5 gap-y-3 sm:grid-cols-3">
+        {mode === 'reverse' ? (
+          <div className="sm:col-span-1">
+            <span className="mb-1 block text-sm text-mute">매매가</span>
+            <p className="num text-lg font-bold">{won(result.price)}</p>
+            <button type="button" onClick={() => setState((s) => ({ ...s, mode: 'forward', input: { ...s.input, price: Math.round(result.price) } }))} className="min-h-9 text-left text-[13px] text-mute underline">
+              &apos;얼마짜리까지 되나&apos;의 최대 매매가예요. 다른 가격으로 비교하기
+            </button>
+          </div>
+        ) : (
+          <MoneyInput id="price" label="매매가" value={shownValue('price')} onChange={(v) => set('price', v)} {...req('price')} noSteps />
+        )}
+        <MoneyInput id="cash" label="보유 현금" value={shownValue('cash')} onChange={(v) => set('cash', v)} {...req('cash')} noSteps />
+        <MoneyInput id="income" label="세전 연소득" value={shownValue('annualIncome')} onChange={(v) => set('annualIncome', v)} {...req('annualIncome')} noSteps />
+      </div>
+      {mode === 'forward' && !blocked && (
+        <button type="button" onClick={() => setState((s) => ({ ...s, mode: 'reverse' }))} className="min-h-9 justify-self-start text-[13px] font-bold underline underline-offset-2">
+          살 수 있는 최대 매매가로 비교
+        </button>
+      )}
+      <p className="text-[13px] text-mute">
+        {placeName(province, district)} · {OWNERS.find(([o]) => o === input.owner)?.[1]} · 주담대 금리 {input.ratePct}%{!blocked && ` · 대출 ${won(result.loan)}`}
+        {' '}
+        <Link href="/" className="font-bold text-ink underline underline-offset-2">계산기에서 조건 바꾸기</Link>
+      </p>
+    </section>
+  );
+
   return (
     // data-ready: 저장된 조건을 불러온 뒤 (테스트가 입력 전에 기다린다)
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5" data-ready={loaded ? 'true' : undefined}>
       {loaded && <p className="hidden text-xs text-mute print:block">{new Date().toLocaleDateString('ko-KR')} 출력 · {rules.label} · 참고용 추정치</p>}
-      {firstVisit && (
+      {view === 'calc' && firstVisit && (
         <div data-quickstart>
         <QuickStart
           onSkip={() => { setFirstVisit(false); resultRef.current?.focus({ preventScroll: true }); }}
@@ -692,9 +773,11 @@ export default function Calculator() {
         </div>
       )}
       {/* 빠른 시작을 마치기 전 아래 결과는 예시 (돌아온 사람은 빠른 시작과 함께 숨는다) */}
-      {firstVisit && (
+      {view === 'calc' && firstVisit && (
         <p data-quickstart className="-mb-2 text-sm font-bold text-mute">아래는 예시 조건(서울 9억)으로 계산한 결과예요. 위에 내 조건을 넣으면 바뀌어요.</p>
       )}
+      {view === 'decide' ? decideHeader : (
+      <>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         {/* 입력 */}
         <section key={formKey} className={`${panel} grid grid-cols-1 content-start gap-x-3.5 gap-y-3 sm:grid-cols-2`}>
@@ -1186,9 +1269,12 @@ export default function Calculator() {
       {!cashTooLow && <ReadinessStrip r={ready} saveHint={saveHint} policyRelevant={policyAny} maxPrice={mode === 'reverse' && result.price > 0 ? result.price : undefined} onForward={() => { setState((s) => ({ ...s, mode: 'forward' })); setTimeout(() => { const el = document.getElementById('price'); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }, 0); }} onGo={(t) => { setTab(t); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />}
       </>
       )}
+      </>
+      )}
 
       {/* 계획 도구 */}
       <section ref={toolsRef} tabIndex={-1} aria-label="도구" className={`${panel} scroll-mt-4 focus:outline-none`}>
+        {view === 'calc' && (
         <div className="mb-2 grid grid-cols-4 gap-1 rounded-xl bg-stone p-1 print:hidden" role="group" aria-label="도구 묶음">
           {GROUPS.map(([g, label, ts]) => {
             const on = groupOf(activeTab) === g;
@@ -1208,6 +1294,7 @@ export default function Calculator() {
             );
           })}
         </div>
+        )}
         <div
           role="tablist"
           aria-label="계획 도구"
@@ -1240,6 +1327,11 @@ export default function Calculator() {
             </button>
           ))}
         </div>
+        {view === 'calc' && groupOf(activeTab) === 'decide' && (
+          <p className="-mt-3 mb-4 text-[13px] text-mute print:hidden">
+            전월세 vs 매수, 매수 vs 주식은 맨 위 <Link href="/decide" className="font-bold text-ink underline underline-offset-2">살까 말까</Link> 탭에 있어요.
+          </p>
+        )}
         <div role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`}>
           {blocked ? (
             <p className="rounded-lg bg-stone px-4 py-6 text-[15px]" role="note">
@@ -1285,22 +1377,28 @@ export default function Calculator() {
               onUseRent={(r, salePrice, type, estRatio) => {
                 const rent = `${r.aptName} ${r.monthlyRent > 0 ? `월세 ${won(r.deposit)}/${won(r.monthlyRent)}` : `전세 ${won(r.deposit)}`}`;
                 // 같은 단지·면적 매매 중앙값이 있으면 그 가격으로 사는 경우와 비교한다
-                if (salePrice) setState((st) => ({ ...st, mode: 'forward', input: { ...st.input, price: salePrice, over85: r.areaM2 > 85 } }));
+                const next: State = salePrice ? { ...state, mode: 'forward', input: { ...state.input, price: salePrice, over85: r.areaM2 > 85 } } : state;
                 const label = salePrice
                   ? estRatio
                     ? `${rent}, 같은 단지 매매가가 없어 구 전세가율 ${Math.round(estRatio * 100)}%로 어림한 매매가 ${won(salePrice)}`
                     : `${rent}, 같은 단지 매매 중앙값 ${won(salePrice)}`
                   : `${rent} (같은 단지 매매가 없어 지금 매매가 ${won(input.price)} 기준)`;
-                setRentPrefill((p) => ({ deposit: r.deposit, monthlyRent: r.monthlyRent, label, type, n: (p?.n ?? 0) + 1 }));
-                setTab('rent');
-                toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                // 매매가를 바꿨으면 알리고 되돌릴 수 있게 한다 ('이 값으로'와 같게)
-                setToast(
-                  salePrice && salePrice !== input.price ? `매매가를 ${won(salePrice)}으로 바꿔 전월세 vs 매수에서 비교했어요.` : salePrice && mode !== 'forward' ? "'이 집 살 수 있나'로 바꿔 전월세 vs 매수에서 비교했어요." : '전월세 vs 매수 탭으로 옮겨 비교했어요.',
-                  // 매매가·모드·면적 중 하나라도 바뀌면 되돌릴 수 있게
-                  salePrice && (salePrice !== input.price || mode !== 'forward' || input.over85 !== r.areaM2 > 85) ? state : undefined,
-                  { label: '실거래가로', run: () => { scrollToOpenComplexOnReturn(); setTab('market'); } },
-                );
+                // 매매가를 바꿨으면 알리고 되돌릴 수 있게 한다 ('이 값으로'와 같게): 매매가·모드·면적 중 하나라도 바뀌면
+                const changed = Boolean(salePrice && (salePrice !== input.price || mode !== 'forward' || input.over85 !== r.areaM2 > 85));
+                const handoff: DecideHandoff = {
+                  prefill: { deposit: r.deposit, monthlyRent: r.monthlyRent, label, type },
+                  toast: salePrice && salePrice !== input.price ? `매매가를 ${won(salePrice)}으로 바꿔 전월세 vs 매수에서 비교했어요.` : salePrice && mode !== 'forward' ? "'이 집 살 수 있나'로 바꿔 전월세 vs 매수에서 비교했어요." : '전월세 vs 매수에서 비교했어요.',
+                  undo: changed ? state : null,
+                  back: 'market',
+                };
+                // '살까 말까' 탭으로: 바뀐 조건을 먼저 저장해 그 탭이 같은 조건으로 연다
+                try {
+                  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+                  sessionStorage.setItem(DECIDE_HANDOFF_KEY, JSON.stringify(handoff));
+                } catch {
+                  /* 무시 */
+                }
+                router.push('/decide');
               }}
             />
           )}
