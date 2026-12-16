@@ -13,7 +13,7 @@ const PAGES: Array<{ href: string; label: string; hint: string }> = [
 
 const isOn = (href: string, path: string) => (href === '/' ? path === '/' : path.startsWith(href));
 
-/** 맨 위 메뉴: 지금 화면 이름과 햄버거 버튼. 누르면 화면 목록이 펼쳐진다 */
+/** 맨 위 메뉴: 왼쪽에 지금 화면 이름, 오른쪽에 햄버거 버튼. 누르면 화면 목록이 펼쳐진다 */
 export function TopNav() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -53,16 +53,15 @@ export function TopNav() {
       <button
         ref={button}
         type="button"
-        aria-label={current ? `${current.label} 메뉴` : '메뉴'}
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-11 items-center gap-2 rounded-xl bg-stone px-4 text-[15px] hover:text-ink"
+        className="flex min-h-11 items-center gap-2 rounded-xl border border-line bg-panel px-4 text-[15px] font-bold"
       >
         <svg aria-hidden width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
           {open ? <path d="M4 4l10 10M14 4L4 14" /> : <path d="M3 5h12M3 9h12M3 13h12" />}
         </svg>
-        <span>{current?.label ?? '메뉴'}</span>
+        <span>메뉴</span>
       </button>
       {open && (
         <nav

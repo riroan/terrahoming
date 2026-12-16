@@ -885,9 +885,9 @@ test('맨 위 탭: 시세 지도는 입력 없이 바로 열리고, 지도에서
   await expect(page.getByRole('heading', { name: '시세 지도', level: 1 })).toBeVisible();
   // 테스트 서버에는 DB·카카오 키가 없어 준비 중 안내가 나온다
   await expect(page.getByText(/시세 지도는 아직 준비 중이에요/)).toBeVisible();
-  // 메뉴 버튼에 지금 화면 이름이 나오고, 펼치면 지금 화면이 표시된다. Esc로 닫는다
+  // 메뉴 줄 왼쪽에 지금 화면 이름이 나오고, 펼치면 지금 화면이 표시된다. Esc로 닫는다
   const menu = page.getByRole('button', { name: '메뉴' });
-  await expect(menu).toContainText('시세 지도');
+  await expect(page.getByRole('link', { name: '테라호밍 · 시세 지도' })).toBeVisible();
   await menu.click();
   await expect(menu).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '시세 지도', exact: true })).toHaveAttribute('aria-current', 'page');
@@ -1184,7 +1184,7 @@ test('맨 위 살까 말까 탭: 계산기 조건을 이어받고, 여기서 바
   await expect(page.getByRole('link', { name: '살까 말까' })).toBeVisible();
   await openDecide(page, '전월세 vs 매수');
   await expect(page.getByRole('heading', { name: '살까, 빌려 살까', level: 1 })).toBeVisible();
-  await expect(page.getByRole('button', { name: '메뉴' })).toContainText('살까 말까');
+  await expect(page.getByRole('link', { name: '테라호밍 · 살까 말까' })).toBeVisible();
   await expect(page.locator('#price')).toHaveValue('70000');
   await expect(page.getByRole('tablist').getByRole('tab')).toHaveCount(2);
   await page.locator('#price').fill('80000');
