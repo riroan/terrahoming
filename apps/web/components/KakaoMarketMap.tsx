@@ -424,7 +424,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
         </details>
       )}
       <div className={tall ? 'relative -mx-4 sm:mx-0' : 'relative'}>
-        <div ref={box} className={`w-full overflow-hidden border-line ${tall ? 'h-[max(480px,calc(100dvh-180px))] border-y sm:rounded-xl sm:border' : 'h-[460px] rounded-xl border sm:h-[560px]'}`} aria-label="실거래 가격 지도" role="region" />
+        <div ref={box} className={`isolate w-full overflow-hidden border-line ${tall ? 'h-[max(480px,calc(100dvh-180px))] border-y sm:rounded-xl sm:border' : 'h-[460px] rounded-xl border sm:h-[560px]'}`} aria-label="실거래 가격 지도" role="region" />
         {state === 'loading' && <p className="absolute inset-0 grid place-items-center text-sm text-mute">지도를 불러오는 중…</p>}
         {state === 'error' && (
           <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-mute">지도를 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.</p>

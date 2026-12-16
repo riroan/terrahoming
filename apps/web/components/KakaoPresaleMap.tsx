@@ -307,7 +307,7 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
         </details>
       )}
       <div className="relative -mx-4 sm:mx-0">
-        <div ref={box} className="h-[max(480px,calc(100dvh-180px))] w-full overflow-hidden border-y border-line sm:rounded-xl sm:border" aria-label="분양 공고 지도" role="region" />
+        <div ref={box} className="isolate h-[max(480px,calc(100dvh-180px))] w-full overflow-hidden border-y border-line sm:rounded-xl sm:border" aria-label="분양 공고 지도" role="region" />
         {state === 'loading' && <p className="absolute inset-0 grid place-items-center text-sm text-mute">지도를 불러오는 중…</p>}
         {state === 'error' && <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-mute">분양 지도를 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.</p>}
         {state === 'ok' && (
