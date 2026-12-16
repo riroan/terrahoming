@@ -419,7 +419,6 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
             ))}
             <Select id="map-built" label="건축연도" value={built} options={BUILT} onChange={setBuilt} />
           </div>
-          {f.band !== 'all' && <p className="pb-2 text-[13px] text-mute">평형을 고르면 핀·목록·살 수 있는 곳만이 그 평형의 마지막 거래가로 바뀌어요.</p>}
           {on.some((x) => x.kapt) && <p className="pb-3 text-[13px] text-mute">세대수·역·주차·복도·난방은 공동주택관리정보(K-apt)에 등록된 단지(주로 150세대 이상)만 있어, 걸면 등록 안 된 작은 단지는 빠져요.</p>}
         </details>
       )}

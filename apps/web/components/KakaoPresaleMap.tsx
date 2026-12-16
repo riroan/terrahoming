@@ -300,10 +300,12 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
             <Select id="presale-units" label="세대수" value={filter.units} onChange={set('units')} options={[['0', '전체'], ['100', '100세대 이상'], ['300', '300세대 이상'], ['1000', '1000세대 이상']]} />
             <Select id="presale-movein" label="입주 시기" value={filter.moveIn} onChange={set('moveIn')} options={[['all', '전체'], ['2', '2년 안'], ['4', '2~4년'], ['later', '4년 넘게']]} />
           </div>
-          <p className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 pb-2 text-[12px] text-mute">
-            무순위·잔여세대는 남은 세대 수라 세대수 필터에 대부분 빠져요.
-            {applied > 0 && <button type="button" onClick={() => setFilter(NO_FILTER)} className="min-h-9 text-sm text-ink underline">필터 지우기</button>}
-          </p>
+          {applied > 0 && (
+            <p className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 pb-2 text-[12px] text-mute">
+              {filter.units !== '0' && <span>무순위·잔여세대는 남은 세대 수라 세대수 필터에 대부분 빠져요.</span>}
+              <button type="button" onClick={() => setFilter(NO_FILTER)} className="min-h-9 text-sm text-ink underline">필터 지우기</button>
+            </p>
+          )}
         </details>
       )}
       <div className="relative -mx-4 sm:mx-0">
@@ -373,7 +375,7 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
                     </li>
                   ))}
                 </ul>
-                <p className="mt-1 text-[12px] text-mute">주택형별 최고 분양가예요. 누르면 그 값으로 계산기에서 살 수 있는지 봐요.</p>
+                <p className="mt-1 text-[12px] text-mute">주택형별 최고 분양가예요.</p>
                 {picked.minPrice != null && (() => {
                   // 분양은 계약 때 계약금만 먼저 낸다 (중도금은 보통 집단대출)
                   const dep = Math.round((picked.minPrice * DEAL_RULES.presaleDepositPct) / 100);
@@ -406,7 +408,7 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
                 </ul>
                 <p className="mt-1 text-[12px] text-mute">
                   {myScore != null ? `내 청약 가점 ${myScore}점 (계산기 '청약 가점' 탭). ` : "계산기 '청약 가점' 탭을 채우면 내 점수와 견줘 봐요. "}
-                  가점은 당첨자 중 최저~최고예요. 비슷한 동네 다음 공고를 가늠하는 데 쓰세요.
+                  가점은 당첨자 중 최저~최고예요.
                 </p>
               </section>
             )}

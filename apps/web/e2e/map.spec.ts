@@ -294,7 +294,6 @@ test('시세 지도: 평형·최근 거래가·12개월 거래 수 필터를 단
   await page.getByRole('option', { name: '6~9억' }).click();
   await page.locator('#map-deals').click();
   await page.getByRole('option', { name: '10건 이상' }).click();
-  await expect(page.getByText('평형을 고르면 핀·목록·살 수 있는 곳만이 그 평형의 마지막 거래가로 바뀌어요.')).toBeVisible();
   await expect(page.getByRole('status')).toContainText('단지가 보일 만큼 확대하면');
   await page.getByRole('button', { name: /^강남 / }).click();
   await page.getByRole('button', { name: /^역삼동/ }).click();

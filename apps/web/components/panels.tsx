@@ -93,7 +93,6 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
   }
   return (
     <div>
-      <p className="mb-4 text-mute">하나씩 바꿨을 때 늘어나는 한도</p>
       <ul className="grid gap-3">
         {levers.map((l) => (
           <li key={l.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-line p-3">
@@ -655,7 +654,6 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-[12px] text-mute">시세 지도에서 담을 때 본 최근 거래가예요.</p>
           </div>
         )}
         <div>
@@ -786,7 +784,6 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
                 );
               })}
             </ul>
-            <p className="mt-1 text-[12px] text-mute">{incomeName} 기준이에요. 누르면 그 비율로 계산해요.</p>
           </div>
         )}
         {plan.months !== 0 && (
@@ -816,7 +813,6 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
                 );
               })}
             </ul>
-            <p className="mt-1 text-[12px] text-mute">위 수익률·집값 상승·소득 증가를 그대로 넣고 거꾸로 계산했어요. 누르면 그 금액으로 맞춰요.</p>
           </div>
         )}
       </div>

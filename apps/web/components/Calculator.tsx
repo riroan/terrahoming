@@ -1327,11 +1327,6 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             </button>
           ))}
         </div>
-        {view === 'calc' && groupOf(activeTab) === 'decide' && (
-          <p className="-mt-3 mb-4 text-[13px] text-mute print:hidden">
-            전월세 vs 매수, 매수 vs 주식은 맨 위 <Link href="/decide" className="font-bold text-ink underline underline-offset-2">살까 말까</Link> 탭에 있어요.
-          </p>
-        )}
         <div role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`}>
           {blocked ? (
             <p className="rounded-lg bg-stone px-4 py-6 text-[15px]" role="note">

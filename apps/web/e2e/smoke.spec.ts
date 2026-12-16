@@ -1174,14 +1174,13 @@ test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주�
   await expect(page.getByText('ISA 한도 넘어 일반 계좌로')).toBeVisible();
 });
 
-test('맨 위 살까 말까 탭: 계산기 조건을 이어받고, 여기서 바꾼 매매가는 계산기에도 남는다. 계산기에서는 두 비교 탭이 빠지고 안내 링크만', async ({ page }) => {
+test('맨 위 살까 말까 탭: 계산기 조건을 이어받고, 여기서 바꾼 매매가는 계산기에도 남는다. 계산기에서는 두 비교 탭이 빠진다', async ({ page }) => {
   await openWithExample(page);
   await page.locator('#price').fill('70000');
   await page.locator('#price').blur();
   await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
   await expect(page.getByRole('tab', { name: '전월세 vs 매수' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: '매수 vs 주식' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: '살까 말까' })).toBeVisible();
   await openDecide(page, '전월세 vs 매수');
   await expect(page.getByRole('heading', { name: '살까, 빌려 살까', level: 1 })).toBeVisible();
   await expect(page.getByRole('link', { name: '테라호밍 · 살까 말까' })).toBeVisible();

@@ -142,7 +142,13 @@ export function BudgetPanel({ input, result, rules }: { input: PurchaseInput; re
         />
       </div>
       <div>
-        <p className="text-sm text-mute">{living === null ? '집·대출에 쓰고 매달 남는 돈 (생활비 빼기 전)' : '생활비까지 쓰고 매달 남는 돈'}</p>
+        <p className="flex items-center gap-0.5 text-sm text-mute">
+          {living === null ? '집·대출에 쓰고 매달 남는 돈 (생활비 빼기 전)' : '생활비까지 쓰고 매달 남는 돈'}
+          <Help term="한 달 살림 계산 기준">
+            보유세는 1년치를 12로 나눴어요. 재산세는 7월·9월, 종부세는 12월에 한꺼번에 나가요.
+            {input.creditBalance > 0 && ` 다른 대출은 신용대출 이자만 낸다고 봤어요. 대출 심사(DSR)에서는 원금도 나눠 갚는다고 보아 매달 ${won(dsrOther)}으로 계산해요.`}
+          </Help>
+        </p>
         <p className={`num text-[clamp(30px,4vw,44px)] font-extrabold leading-tight ${(living === null ? beforeLiving : b.left) < 0 ? 'text-brick' : ''}`}>
           {(living === null ? beforeLiving : b.left) < 0 ? '−' : ''}
           {won(Math.abs(living === null ? beforeLiving : b.left))}원
@@ -224,10 +230,6 @@ export function BudgetPanel({ input, result, rules }: { input: PurchaseInput; re
             </ul>
           </div>
         )}
-        {input.creditBalance > 0 && (
-          <p className="mt-3 text-[13px] text-mute">다른 대출은 신용대출 이자만 낸다고 봤어요. 대출 심사(DSR)에서는 원금도 나눠 갚는다고 보아 매달 {won(dsrOther)}으로 계산해요.</p>
-        )}
-        <p className="mt-3 text-[13px] text-mute">보유세는 1년치를 12로 나눴어요. 재산세는 7월·9월, 종부세는 12월에 한꺼번에 나가요.</p>
       </div>
     </div>
   );
@@ -334,7 +336,7 @@ export function VisitNotesPanel({ maxPrice, onUsePrice, cliffsFor }: { maxPrice?
         </button>
       </form>
       {visits.length === 0 ? (
-        <p className="text-mute">집을 보러 가면 노트를 추가해 항목마다 좋음·보통·아쉬움을 표시하세요. 여러 집을 본 뒤 나란히 비교할 수 있어요. 이 기기에만 저장돼요.</p>
+        <p className="text-mute">본 집을 추가하면 여기에 쌓이고, 두 집 이상이면 나란히 비교해요.</p>
       ) : (
         <ul className="grid gap-3">
           {visits.map((v) => {
@@ -794,7 +796,7 @@ export function FundingPlanPanel({ input, result, saleCash, leaseDeposit }: { in
           <p className="mt-2 text-sm text-ok">합계가 매매가와 같아요.</p>
         )}
         <p className="mt-3 text-[13px] text-mute">
-          계획서에는 매매가만 적어요. 부대비용 {won(result.costs.total)}은 따로 현금이 있어야 해요. 지급 방식·입주 계획·증빙은 거래 신고 시스템에서 확인하세요.
+          계획서에는 매매가만 적어요. 부대비용 {won(result.costs.total)}은 따로 현금이 있어야 해요.
         </p>
       </div>
     </div>

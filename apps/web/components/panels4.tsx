@@ -184,7 +184,7 @@ function RecentCutoffs({ score, later }: { score: number; /** 5년 뒤 점수 (�
           </li>
         ))}
       </ul>
-      <p className="mt-1 text-[12px] text-mute">1순위 해당지역 당첨자 중 가장 낮은 가점이에요. 지역 거주 요건과 추첨 물량은 따로 확인하세요.</p>
+      <p className="mt-1 text-[12px] text-mute">1순위 해당지역 당첨자 중 가장 낮은 가점이에요.</p>
     </section>
   );
 }
@@ -408,7 +408,6 @@ export function RefinancePanel({ input, result }: { input: PurchaseInput; result
   return (
     <div>
       <h3 className="flex items-center gap-0.5 text-base font-bold">갈아타면<Help term="대환대출">지금 대출을 남은 기간 그대로 더 낮은 금리 대출로 바꿀 때예요. 은행 앱의 대환대출 서비스로 비교할 수 있어요.</Help></h3>
-      <p className="mt-1 text-[13px] text-mute">처음 값은 위에서 계산한 대출을 3년 갚은 뒤 금리가 0.7%p 내렸다고 본 예시예요. 실제 대출이 있으면 잔액과 금리를 바꿔 넣으세요.</p>
       <div className="mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div className="grid content-start gap-3">
           <MoneyInput id="rf-bal" label="남은 대출" value={balance} onChange={setBalance} steps={[1_000, 5_000]} help={<Help term="남은 대출">처음엔 지금 계산한 대출을 3년 갚았을 때 남는 돈으로 채워 두었어요. 이미 대출이 있으면 실제 잔액으로 바꾸세요.</Help>} />
