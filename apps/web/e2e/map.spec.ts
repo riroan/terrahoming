@@ -1,9 +1,15 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
+/** 맨 위 메뉴(햄버거)를 열고 그 화면으로 간다 */
+async function goNav(page: import('@playwright/test').Page, name: '계산기' | '시세 지도' | '살까 말까') {
+  await page.getByRole('button', { name: '메뉴' }).click();
+  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name, exact: true }).click();
+}
+
 /** 맨 위 '살까 말까' 탭으로 가서 그 안의 도구 탭을 연다 (전월세 vs 매수, 매수 vs 주식) */
 async function openDecide(page: import('@playwright/test').Page, tab: '전월세 vs 매수' | '매수 vs 주식') {
-  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '살까 말까' }).click();
+  await goNav(page, '살까 말까');
   await page.waitForURL(/\/decide$/);
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
   await page.getByRole('tab', { name: tab }).click();
@@ -113,7 +119,7 @@ test('시세 지도: 계산기 조건이 있으면 초록색 기준 금액을 �
   await page.locator('#qs-income').fill('8000');
   await page.getByRole('button', { name: '얼마까지 되는지 보기' }).click();
   await expect(page.getByText('살 수 있는 최대 매매가', { exact: true })).toBeVisible();
-  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '시세 지도' }).click();
+  await goNav(page, '시세 지도');
   // 단지 카드는 최근 거래가를 내 최대 매매가와 바로 비교해 준다 (가단지 9.5억)
   await page.getByRole('button', { name: /^강남 / }).click();
   await page.getByRole('button', { name: /^역삼동/ }).click();

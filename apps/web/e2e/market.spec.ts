@@ -1,9 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { detail, mockMarket } from './fixtures/market';
 
+/** 맨 위 메뉴(햄버거)를 열고 그 화면으로 간다 */
+async function goNav(page: import('@playwright/test').Page, name: '계산기' | '시세 지도' | '살까 말까') {
+  await page.getByRole('button', { name: '메뉴' }).click();
+  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name, exact: true }).click();
+}
+
 /** 맨 위 '살까 말까' 탭으로 가서 그 안의 도구 탭을 연다 (전월세 vs 매수, 매수 vs 주식) */
 async function openDecide(page: import('@playwright/test').Page, tab: '전월세 vs 매수' | '매수 vs 주식') {
-  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '살까 말까' }).click();
+  await goNav(page, '살까 말까');
   await page.waitForURL(/\/decide$/);
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
   await page.getByRole('tab', { name: tab }).click();

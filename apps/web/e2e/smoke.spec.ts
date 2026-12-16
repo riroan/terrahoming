@@ -1,9 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockMarket } from './fixtures/market';
 
+/** 맨 위 메뉴(햄버거)를 열고 그 화면으로 간다 */
+async function goNav(page: import('@playwright/test').Page, name: '계산기' | '시세 지도' | '살까 말까') {
+  await page.getByRole('button', { name: '메뉴' }).click();
+  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name, exact: true }).click();
+}
+
 /** 맨 위 '살까 말까' 탭으로 가서 그 안의 도구 탭을 연다 (전월세 vs 매수, 매수 vs 주식) */
 async function openDecide(page: import('@playwright/test').Page, tab: '전월세 vs 매수' | '매수 vs 주식') {
-  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '살까 말까' }).click();
+  await goNav(page, '살까 말까');
   await page.waitForURL(/\/decide$/);
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
   await page.getByRole('tab', { name: tab }).click();
@@ -874,12 +880,20 @@ test('협상 포인트: 정책대출 집값 상한을 조금 넘으면 그 값�
 
 test('맨 위 탭: 시세 지도는 입력 없이 바로 열리고, 지도에서 고른 값은 계산기로 넘어간다', async ({ page }) => {
   await openWithExample(page);
-  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '시세 지도' }).click();
+  await goNav(page, '시세 지도');
   await expect(page).toHaveURL(/\/map$/);
   await expect(page.getByRole('heading', { name: '시세 지도', level: 1 })).toBeVisible();
   // 테스트 서버에는 DB·카카오 키가 없어 준비 중 안내가 나온다
   await expect(page.getByText(/시세 지도는 아직 준비 중이에요/)).toBeVisible();
-  await expect(page.getByRole('link', { name: '시세 지도' })).toHaveAttribute('aria-current', 'page');
+  // 메뉴 버튼에 지금 화면 이름이 나오고, 펼치면 지금 화면이 표시된다. Esc로 닫는다
+  const menu = page.getByRole('button', { name: '메뉴' });
+  await expect(menu).toContainText('시세 지도');
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '시세 지도', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('navigation', { name: '화면' })).toBeHidden();
+  await expect(menu).toBeFocused();
   // 지도에서 '이 값으로 살 수 있나 보기'를 누르면 이 주소로 온다
   await page.goto('/#price=62000&area=84.9&name=%EA%B0%80%EB%8B%A8%EC%A7%80');
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
@@ -1167,15 +1181,15 @@ test('맨 위 살까 말까 탭: 계산기 조건을 이어받고, 여기서 바
   await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
   await expect(page.getByRole('tab', { name: '전월세 vs 매수' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: '매수 vs 주식' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: '살까 말까' }).last()).toBeVisible();
+  await expect(page.getByRole('link', { name: '살까 말까' })).toBeVisible();
   await openDecide(page, '전월세 vs 매수');
   await expect(page.getByRole('heading', { name: '살까, 빌려 살까', level: 1 })).toBeVisible();
-  await expect(page.getByRole('link', { name: '살까 말까' }).first()).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: '메뉴' })).toContainText('살까 말까');
   await expect(page.locator('#price')).toHaveValue('70000');
   await expect(page.getByRole('tablist').getByRole('tab')).toHaveCount(2);
   await page.locator('#price').fill('80000');
   await page.locator('#price').blur();
-  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '계산기' }).click();
+  await goNav(page, '계산기');
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
   await expect(page.locator('#price')).toHaveValue('80000');
 });
