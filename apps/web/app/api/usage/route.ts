@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { RowDataPacket } from 'mysql2/promise';
 import { dbEnabled, exec, query } from '@/lib/db';
+import { allow, clientIp } from '@/lib/rateLimit';
 import { USAGE_DAILY_LABELS, errorLabel, usageDay, usagePage, viewLabel } from '@/lib/usage';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +11,8 @@ const done = () => new Response(null, { status: 204, headers: { 'cache-control':
 /** 화면·도구 열람 1번 또는 화면 오류 1번을 날짜별 합계에 더한다. DB가 없으면 버린다 */
 export async function POST(req: Request) {
   const text = await req.text().catch(() => '');
-  if (!dbEnabled() || text.length > 1_000) return done();
+  // 한 곳에서 10분에 200번까지 (그 이상은 조용히 버린다)
+  if (!dbEnabled() || text.length > 1_000 || !allow('usage', clientIp(req), 200, 600_000)) return done();
   let body: { kind?: unknown; page?: unknown; label?: unknown };
   try {
     body = JSON.parse(text);
