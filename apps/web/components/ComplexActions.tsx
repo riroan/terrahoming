@@ -23,9 +23,6 @@ export function ComplexActions({ item }: { item: Item }) {
   };
   return (
     <div className="flex flex-wrap gap-2">
-      <button type="button" onClick={share} className="min-h-11 rounded-lg border border-line px-3 text-sm">
-        {copied ? '링크를 복사했어요' : '링크 공유'}
-      </button>
       <button
         type="button"
         aria-pressed={watching}
@@ -51,6 +48,9 @@ export function ComplexActions({ item }: { item: Item }) {
         className="min-h-11 rounded-lg border border-line px-3 text-sm"
       >
         시세 지도에서 보기
+      </button>
+      <button type="button" onClick={share} className="min-h-11 rounded-lg border border-line px-3 text-sm">
+        {copied ? '링크를 복사했어요' : '링크 공유'}
       </button>
     </div>
   );
