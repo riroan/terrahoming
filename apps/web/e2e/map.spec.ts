@@ -12,7 +12,8 @@ async function openDecide(page: import('@playwright/test').Page, tab: '전월세
   await goNav(page, '살까 말까');
   await page.waitForURL(/\/decide$/);
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await page.getByRole('tab', { name: tab }).click();
+  // 탭 없이 두 비교가 위아래로 있다: 그 비교로 내려간다
+  await page.getByRole('heading', { name: tab, exact: true }).scrollIntoViewIfNeeded();
 }
 
 
@@ -44,6 +45,8 @@ const pins = (page: Page) => page.getByRole('region', { name: '분양 공고 지
 
 async function mockMap(page: Page, { villa = false } = {}) {
   await page.route('https://dapi.kakao.com/**', (r) => r.fulfill({ contentType: 'application/javascript', body: FAKE_SDK }));
+  // 지도 아래 구 시세는 이 테스트들에서 다루지 않는다 (market.spec)
+  await page.route(/\/api\/market\/(overview|\d{5})(\?|$)/, (r) => r.fulfill({ status: 503, json: { error: 'no_key' } }));
   await page.route('**/api/market/status', (r) => r.fulfill({ json: { available: true, kakaoJsKey: 'test' } }));
   await page.route('**/api/market/map?**', (r) => {
     const u = new URL(r.request().url());
@@ -646,7 +649,7 @@ test('시세 지도: 관심 단지에 담으면 지도 아래 목록에 남고, 
   await card.getByRole('button', { name: '☆ 관심 단지에 담기' }).click();
   await expect(card.getByRole('button', { name: '★ 관심 단지' })).toHaveAttribute('aria-pressed', 'true');
   const list = page.getByRole('region', { name: '관심 단지 1곳' });
-  await expect(list.getByRole('button', { name: /가단지/ })).toContainText('9억 5,000만');
+  await expect(list.getByRole('button', { name: /^가단지/ })).toContainText('9억 5,000만');
   await expect(list).not.toContainText('새 거래');
   // 마지막으로 본 날짜보다 새 거래가 있으면 (본 날짜를 예전으로 돌려 흉내 낸다)
   await page.evaluate(() => {
@@ -657,7 +660,7 @@ test('시세 지도: 관심 단지에 담으면 지도 아래 목록에 남고, 
   await page.reload();
   await expect(list).toContainText('새 거래');
   // 눌러서 카드를 열면 본 것으로
-  await list.getByRole('button', { name: /가단지/ }).click();
+  await list.getByRole('button', { name: /^가단지/ }).click();
   await expect(card).toBeVisible();
   await expect(list).not.toContainText('새 거래');
   // 빼면 목록도 사라진다

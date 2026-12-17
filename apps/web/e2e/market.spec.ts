@@ -12,19 +12,29 @@ async function openDecide(page: import('@playwright/test').Page, tab: '전월세
   await goNav(page, '살까 말까');
   await page.waitForURL(/\/decide$/);
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await page.getByRole('tab', { name: tab }).click();
+  // 탭 없이 두 비교가 위아래로 있다: 그 비교로 내려간다
+  await page.getByRole('heading', { name: tab, exact: true }).scrollIntoViewIfNeeded();
 }
 
 
-async function openMarket(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
-  await page.goto('/');
-  await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '실거래가' }).click();
+/**
+ * 계산기 조건(예시값: 서울 노원구, 현금 3.5억, 연소득 9천)을 저장해 두고 시세 지도를 연다.
+ * 테스트에는 카카오 키가 없어 구별 색칠 지도가 나온다. 저장은 처음 한 번만 (다른 화면에 다녀와도 그대로)
+ */
+async function openMarket(page: Page, input: Record<string, unknown> = {}) {
+  await page.addInitScript((inp) => {
+    if (sessionStorage.getItem('e2e.market')) return;
+    sessionStorage.setItem('e2e.market', '1');
+    localStorage.setItem(
+      'homeready.calculator.v2',
+      JSON.stringify({ province: 'seoul', district: '노원구', mode: 'forward', input: { region: 'regulated', owner: 'firstTime', price: 90000, cash: 35000, annualIncome: 9000, ratePct: 4, termYears: 30, rateType: 'mixed', lender: 'bank', creditBalance: 3000, creditRatePct: 5.5, otherAnnualDebt: 0, over85: false, ...inp } }),
+    );
+  }, input);
+  await page.goto('/map');
+  await page.getByRole('region', { name: '구 시세' }).waitFor();
 }
 
-test('실거래가: 지도에서 구를 고르면 지역과 시세가 바뀐다', async ({ page }) => {
+test('시세 지도: 구별 색칠 지도에서 구를 고르면 구 시세가 바뀐다', async ({ page }) => {
   await mockMarket(page);
   await openMarket(page);
   // 기본 지역(노원구) 시세
@@ -32,14 +42,14 @@ test('실거래가: 지도에서 구를 고르면 지역과 시세가 바뀐다'
   await expect(page.getByText('국토교통부 자료 12월 9일 13:05에 받음')).toBeVisible();
   await page.locator('svg[aria-label="서울 구 지도"]').getByRole('button', { name: /^강남구/ }).click();
   await expect(page.getByRole('heading', { name: /강남구 최근 6개월/ })).toBeVisible();
-  await expect(page.locator('#district')).toContainText('강남구');
+  await expect(page.locator('#market-gu')).toContainText('강남구');
   // 키보드로도 고를 수 있다
   await page.locator('svg[aria-label="서울 구 지도"]').getByRole('button', { name: /^마포구/ }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#district')).toContainText('마포구');
+  await expect(page.locator('#market-gu')).toContainText('마포구');
   // 순위 목록에서 고르기
   await page.getByRole('button', { name: /^1\s*도봉구/ }).click();
-  await expect(page.locator('#district')).toContainText('도봉구');
+  await expect(page.locator('#market-gu')).toContainText('도봉구');
 });
 
 test('실거래가: 거래 가격으로 다시 계산', async ({ page }) => {
@@ -48,7 +58,8 @@ test('실거래가: 거래 가격으로 다시 계산', async ({ page }) => {
   const first = page.getByRole('button', { name: /^이 값으로/ }).first();
   const label = (await first.getAttribute('aria-label'))!;
   await first.click();
-  await expect(page.getByRole('status').filter({ hasText: '살 수 있는지 계산했어요' })).toBeVisible();
+  // 시세 지도에서 계산기로 넘어가며 그 구로 지역을 맞춘다
+  await expect(page.getByRole('status').filter({ hasText: /살 수 있는지 서울 노원구 기준으로 계산했어요/ })).toBeVisible();
   // 지금 매매가 입력이 그 거래 가격이 된다 (테스트단지1 49.9㎡, 노원 수준)
   expect(label).toContain('테스트단지1');
   await expect(page.locator('#price')).not.toHaveValue('90000');
@@ -59,22 +70,20 @@ test('실거래가: 키가 없으면 지도로 지역만 고른다', async ({ pa
   await openMarket(page);
   await expect(page.getByText('실거래가 데이터는 아직 준비 중이에요')).toBeVisible();
   await page.locator('svg[aria-label="서울 구 지도"]').getByRole('button', { name: '송파구' }).click();
-  await expect(page.locator('#district')).toContainText('송파구');
+  await expect(page.locator('#market-gu')).toContainText('송파구');
 });
 
 test('실거래가: 단지 찾아서 면적별 시세로 계산', async ({ page }) => {
   await mockMarket(page);
-  await openMarket(page);
+  // 분양으로 보던 계산기 조건이어도 실거래(되파는 집) 값을 쓰면 중개보수를 다시 넣는다
+  await openMarket(page, { presale: true });
   await page.getByRole('searchbox', { name: '단지 찾기', exact: true }).fill('푸른 숲');
   await page.getByRole('list', { name: '찾은 단지' }).getByRole('button', { name: /푸른숲마을/ }).click();
   await expect(page.getByRole('cell', { name: /^59㎡/ })).toBeVisible();
   await expect(page.getByRole('cell', { name: /전세/ }).first()).toBeVisible();
-  // 분양으로 보던 중이어도 실거래(되파는 집) 값을 쓰면 중개보수를 다시 넣는다
-  const presale = page.getByRole('checkbox', { name: /분양\(청약\)으로 사요/ });
-  await presale.check();
   await page.getByRole('button', { name: /^이 값으로: 푸른숲마을 84㎡/ }).click();
   await expect(page.getByRole('status').filter({ hasText: '푸른숲마을' })).toBeVisible();
-  await expect(presale).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: /분양\(청약\)으로 사요/ })).not.toBeChecked();
 });
 
 test('실거래가: 역산 결과에서 바로 지도로', async ({ page }) => {
@@ -84,7 +93,7 @@ test('실거래가: 역산 결과에서 바로 지도로', async ({ page }) => {
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
   await page.getByRole('button', { name: '얼마짜리까지 되나' }).click();
   await page.getByRole('button', { name: '이 가격으로 살 수 있는 동네 보기' }).click();
-  await expect(page.getByRole('tab', { name: '실거래가' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/\/map$/);
   await expect(page.getByText('살 수 있는 비율이 높은 구')).toBeVisible();
 });
 
@@ -117,8 +126,7 @@ test('실거래가: 경기 규제지역 순위에서 고르기', async ({ page }
   await expect(page.locator('svg[aria-label="서울 구 지도"]')).toBeHidden();
   await expect(page.locator('svg[aria-label="경기 규제지역 지도"]')).toBeVisible();
   await page.locator('svg[aria-label="경기 규제지역 지도"]').getByRole('button', { name: /^성남시 분당구/ }).click();
-  await expect(page.locator('#province')).toContainText('경기');
-  await expect(page.locator('#district')).toContainText('성남시 분당구');
+  await expect(page.locator('#market-gu')).toContainText('경기 성남시 분당구');
   await expect(page.getByRole('heading', { name: /성남시 분당구 최근 6개월/ })).toBeVisible();
 });
 
@@ -132,10 +140,8 @@ test('실거래가: 관심 단지 저장, 다시 열기, 빼기', async ({ page 
   // 다른 구로 옮겼다가 관심 단지에서 다시 열기
   await page.locator('svg[aria-label="서울 구 지도"]').getByRole('button', { name: /^강남구/ }).click();
   await page.reload();
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '실거래가' }).click();
   await page.getByRole('region', { name: '관심 단지' }).getByRole('button', { name: /^푸른숲마을/ }).click();
-  await expect(page.locator('#district')).toContainText('노원구');
+  await expect(page.locator('#market-gu')).toContainText('노원구');
   await expect(page.getByRole('button', { name: '★ 관심 단지' })).toBeVisible();
   await page.getByRole('button', { name: '관심 단지에서 빼기: 푸른숲마을' }).click();
   await expect(page.getByRole('heading', { name: '관심 단지' })).toBeHidden();
@@ -203,13 +209,7 @@ test('실거래가: 예산 안의 단지에 필요 현금, 연소득 배수, 가
 test('실거래가: 예산 안의 단지에 정책대출 표시', async ({ page }) => {
   await mockMarket(page);
   // 소득 6천, 생애최초: 5억 이하 85㎡ 이하면 디딤돌 대상
-  await page.addInitScript(() =>
-    localStorage.setItem('homeready.calculator.v2', JSON.stringify({ input: { annualIncome: 6000, cash: 20000, creditBalance: 0 } })),
-  );
-  await page.goto('/');
-  await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '실거래가' }).click();
+  await openMarket(page, { annualIncome: 6000, cash: 20000, creditBalance: 0 });
   await page.locator('svg[aria-label="서울 구 지도"]').getByRole('button', { name: /^도봉구/ }).click();
   await expect(page.getByRole('list', { name: '예산 안의 단지' }).getByText(/디딤돌|보금자리론/).first()).toBeVisible();
 });
@@ -256,11 +256,13 @@ test('정책대출 가구 조건이 실거래가 예산 단지에도 반영되�
   await mockMarket(page);
   await openMarket(page);
   await expect(page.getByText(/^신생아 특례 디딤돌/)).toHaveCount(0);
+  // 계산기 정책대출에서 가구 조건을 바꾸고 시세 지도로 돌아온다
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
   await page.getByLabel('도구 묶음').getByRole('button', { name: '대출' }).click();
   await page.getByRole('tab', { name: '정책대출' }).click();
   await page.getByLabel('2년 안에 출산(입양)').check();
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '실거래가' }).click();
+  await page.goto('/map');
   await expect(page.getByText(/^신생아 특례 디딤돌/).first()).toBeVisible();
   // 계산기 상태와 함께 저장된다
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? '{}'));
@@ -309,15 +311,14 @@ test('실거래가: 전월세 거래로 매수와 비교', async ({ page }) => {
   await mockMarket(page);
   await openMarket(page);
   await page.getByRole('button', { name: /^매수와 비교: 전세단지2 월세 1억\/120만/ }).click();
-  await expect(page.getByRole('tab', { name: '전월세 vs 매수', selected: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/decide$/);
   await expect(page.locator('#rvb-deposit')).toHaveValue('10000');
   await expect(page.locator('#rvb-rent')).toHaveValue('120');
   await expect(page.getByText(/실거래로 채웠어요: 전세단지2 월세 1억\/120만 \(같은 단지 매매가 없어 지금 매매가 9억 기준\)/)).toBeVisible();
   await expect(page.locator('#price')).toHaveValue('90000');
-  // '살까 말까' 탭으로 옮겼다: 알림의 '실거래가로'로 계산기 실거래가 탭에 돌아간다
-  await expect(page).toHaveURL(/\/decide$/);
-  await page.getByRole('status').getByRole('button', { name: '실거래가로' }).click();
-  await expect(page.getByRole('tab', { name: '실거래가', selected: true })).toBeVisible();
+  // 알림의 '시세 지도로'로 보던 구 시세에 돌아간다
+  await page.getByRole('status').getByRole('button', { name: '시세 지도로' }).click();
+  await expect(page).toHaveURL(/\/map$/);
   // 같은 단지 매매가 있으면 그 중앙값으로 사는 경우와 비교
   await page.getByRole('button', { name: /^매수와 비교: 푸른숲마을 월세/ }).click();
   await expect(page.getByText(/실거래로 채웠어요: 푸른숲마을 월세 1억\/120만, 같은 단지 매매 중앙값 /)).toBeVisible();
@@ -371,7 +372,7 @@ test('실거래가: 빌라 전월세로 비교하면 빌라 시세로 채운다'
   await openMarket(page);
   await page.getByRole('group', { name: '주택 종류' }).getByRole('button', { name: '빌라' }).click();
   await page.getByRole('button', { name: /^매수와 비교: 전세단지2 월세/ }).click();
-  await expect(page.getByRole('tab', { name: '전월세 vs 매수', selected: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/decide$/);
   await expect(page.getByRole('button', { name: /노원구 빌라 전환율 연 \d+%로 월세 채우기/ })).toBeVisible();
 });
 
@@ -380,8 +381,6 @@ test('실거래가: 빌라 선택은 다시 열어도 기억한다', async ({ pa
   await openMarket(page);
   await page.getByRole('group', { name: '주택 종류' }).getByRole('button', { name: '빌라' }).click();
   await page.reload();
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '실거래가' }).click();
   await expect(page.getByRole('group', { name: '주택 종류' }).getByRole('button', { name: '빌라' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#market-detail')).toContainText('빌라');
 });
@@ -433,7 +432,7 @@ test('실거래가: 단지 이름으로 전체에서 찾아 열기', async ({ pa
   const list = page.getByRole('list', { name: '전체에서 찾은 단지' });
   await expect(list.getByRole('button')).toHaveCount(2); // 노원구·강남구
   await list.getByRole('button', { name: /강남구/ }).click();
-  await expect(page.locator('#district')).toContainText('강남구');
+  await expect(page.locator('#market-gu')).toContainText('강남구');
   await expect(page.getByRole('button', { name: '☆ 관심 단지' })).toBeVisible();
   await expect(page.locator('#complex-q').locator('xpath=ancestor::section[1]')).toContainText('테스트단지3');
   // 찾는 말이 없으면 안내
@@ -441,15 +440,15 @@ test('실거래가: 단지 이름으로 전체에서 찾아 열기', async ({ pa
   await expect(page.getByText(/거래된 ‘없는단지’ 단지가 없어요/)).toBeVisible();
 });
 
-test('실거래가: 매수와 비교로 탭을 옮기면 알림에서 돌아가고, 열어 둔 단지가 다시 열린다', async ({ page }) => {
+test('시세 지도: 매수와 비교로 살까 말까에 갔다가 알림에서 돌아오면, 열어 둔 단지가 다시 열린다', async ({ page }) => {
   await mockMarket(page);
   await openMarket(page);
   await page.getByRole('list', { name: '예산 안의 단지' }).getByRole('button').first().click();
   await expect(page.locator('#complex-card')).toBeInViewport();
   await page.getByRole('button', { name: /^매수와 비교: 전세단지2/ }).click();
-  await expect(page.getByRole('tab', { name: '전월세 vs 매수', selected: true })).toBeVisible();
-  await page.getByRole('status').getByRole('button', { name: '실거래가로' }).click();
-  await expect(page.getByRole('tab', { name: '실거래가', selected: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/decide$/);
+  await page.getByRole('status').getByRole('button', { name: '시세 지도로' }).click();
+  await expect(page).toHaveURL(/\/map$/);
   await expect(page.locator('#complex-card')).toBeInViewport();
 });
 
@@ -457,7 +456,7 @@ test('실거래가: 설명 말풍선이 화면 밖으로 나가지 않는다', a
   await mockMarket(page);
   await openMarket(page);
   await page.getByRole('heading', { name: /최근 6개월/ }).waitFor();
-  const helps = page.getByRole('tabpanel').getByRole('button', { name: / 설명$/ });
+  const helps = page.getByRole('region', { name: '구 시세' }).getByRole('button', { name: / 설명$/ });
   const n = await helps.count();
   const vw = page.viewportSize()!.width;
   for (let i = 0; i < n; i++) {
@@ -503,11 +502,7 @@ test('카카오 지도를 못 불러오면 구별 색칠 지도로 바꾼다', a
   await mockMarket(page);
   await page.route('**/api/market/status', (r) => r.fulfill({ json: { available: true, kakaoJsKey: 'test' } }));
   await page.route('https://dapi.kakao.com/**', (r) => r.abort());
-  await page.addInitScript(() => { if (!localStorage.getItem('homeready.calculator.v2')) localStorage.setItem('homeready.calculator.v2', '{}'); });
-  await page.goto('/');
-  await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '실거래가' }).click();
+  await openMarket(page);
   await expect(page.getByRole('group', { name: '지도 종류' }).getByRole('button', { name: '구별 색칠' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('지도를 불러오지 못했어요')).toBeHidden();
 });

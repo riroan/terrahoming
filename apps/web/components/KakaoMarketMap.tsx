@@ -55,7 +55,7 @@ export function loadSdk(key: string): Promise<Kakao> {
 }
 
 type Level = 'gu' | 'dong' | 'complex';
-interface Item {
+export interface Item {
   id: string;
   name: string;
   lat: number;
@@ -150,8 +150,8 @@ function kaptLine(k: NonNullable<Item['kapt']>): string {
 
 const LIST_STEP = 20;
 /** 관심 단지는 이만큼까지 (목록을 열 때 단지마다 거래를 한 번씩 받는다) */
-const WATCH_MAX = 20;
-type Watched = Item & { /** 마지막으로 본 거래 날짜 (이보다 새 거래가 있으면 '새 거래') */ seen?: string };
+export const WATCH_MAX = 20;
+export type Watched = Item & { /** 마지막으로 본 거래 날짜 (이보다 새 거래가 있으면 '새 거래') */ seen?: string };
 type Latest = { date: string; price: number; areaM2: number };
 
 const memo = new Map<string, Promise<{ items: Item[]; truncated?: boolean; updatedAt?: string | null }>>();
@@ -166,7 +166,27 @@ export function getItems(url: string) {
   return p;
 }
 
-export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false, search = false, onSdkError, leading }: { jsKey: string; type: 'apt' | 'villa'; maxPrice: number; onUsePrice: (t: Trade, place?: string, /** 같은 면적 전세 중앙값 (계산기 전세 vs 매매에 넣는다) */ jeonse?: number) => void; /** 지도 탭: 화면 높이에 맞춘다 */ tall?: boolean; /** 단지 이름 검색 칸 (계산기 실거래가 탭에는 따로 있다) */ search?: boolean; /** 카카오 SDK를 못 불러왔을 때 (도메인 미등록·차단 등) */ onSdkError?: () => void; /** 검색 칸 앞에 놓을 것 (지도 탭의 집 종류 토글) */ leading?: React.ReactNode }) {
+export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false, search = false, onSdkError, leading, watch, setWatch, focus, onGu }: {
+  jsKey: string;
+  type: 'apt' | 'villa';
+  maxPrice: number;
+  onUsePrice: (t: Trade, place?: string, /** 같은 면적 전세 중앙값 (계산기 전세 vs 매매에 넣는다) */ jeonse?: number) => void;
+  /** 지도 탭: 화면 높이에 맞춘다 */
+  tall?: boolean;
+  /** 단지 이름·동 검색 칸 */
+  search?: boolean;
+  /** 카카오 SDK를 못 불러왔을 때 (도메인 미등록·차단 등) */
+  onSdkError?: () => void;
+  /** 검색 칸 앞에 놓을 것 (집 종류·지도 종류 토글) */
+  leading?: React.ReactNode;
+  /** 관심 단지 (목록은 지도 밖에서 그린다) */
+  watch: Watched[];
+  setWatch: (w: Watched[]) => void;
+  /** 이 단지로 옮겨 카드를 연다 (seq가 바뀔 때마다) */
+  focus?: { item: Item; seq: number } | null;
+  /** 구를 누르거나 단지를 열면 그 구 코드 (지도 아래 구 시세가 따라간다) */
+  onGu?: (lawd: string) => void;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KMap | null>(null);
   const overlays = useRef<KOverlay[]>([]);
@@ -197,23 +217,12 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   // 고른 단지의 최근 거래 (카드에 최근 순으로)
   const [deals, setDeals] = useState<Array<{ date: string; price: number; areaM2: number; floor: number }>>([]);
   const [areas, setAreas] = useState<ComplexAreaStat[]>([]);
-  // 관심 단지 (아파트만, 이 브라우저에만 저장)
-  const [watch, setWatch] = useStored<Watched[]>('homeready.apt.watch.v1', []);
   const watching = picked ? watch.some((w) => w.id === picked.id) : false;
-  const [lastDeal, setLastDeal] = useState<Record<string, Latest | null>>({});
-  const watchKey = watch.map((w) => w.id).join(',');
+  const onGuRef = useRef(onGu);
+  onGuRef.current = onGu;
   useEffect(() => {
-    if (!watchKey) return;
-    const ctl = new AbortController();
-    for (const w of watch) {
-      if (!w.lawd || !w.dong || !w.jibun) continue;
-      fetch(`/api/market/complex-trades?${new URLSearchParams({ lawd: w.lawd, dong: w.dong, jibun: w.jibun, name: w.name, latest: '1' })}`, { signal: ctl.signal })
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-        .then((d: { trades: Latest[] }) => setLastDeal((m) => ({ ...m, [w.id]: d.trades[0] ?? null })), () => {});
-    }
-    return () => ctl.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watchKey]);
+    if (picked?.lawd) onGuRef.current?.(picked.lawd);
+  }, [picked]);
   useEffect(() => {
     setDeals([]);
     setAreas([]);
@@ -260,6 +269,16 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
     setPicked(it);
     setQ('');
   };
+  // 지도 밖(관심 단지 목록)에서 고른 단지로 옮긴다. 지도를 아직 불러오는 중이면 불러온 뒤에
+  const pendingFocus = useRef<Item | null>(null);
+  const goToRef = useRef(goTo);
+  goToRef.current = goTo;
+  useEffect(() => {
+    if (!focus) return;
+    if (mapRef.current) goTo(focus.item);
+    else pendingFocus.current = focus.item;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.seq]);
   // 키가 작은 휴대폰에서는 지도 아래쪽이 화면 밖일 수 있어, 카드를 열면 화면 안으로 당긴다
   useEffect(() => {
     if (picked) card.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -275,6 +294,10 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
         // 휠·핀치 말고도 버튼으로 확대·축소할 수 있게
         map.addControl(new k.maps.ZoomControl(), k.maps.ControlPosition.RIGHT);
         mapRef.current = map;
+        if (pendingFocus.current) {
+          goToRef.current(pendingFocus.current);
+          pendingFocus.current = null;
+        }
         let seq = 0;
         refresh.current = () => {
           const zoom = map.getLevel();
@@ -340,7 +363,11 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
                 el.setAttribute('aria-label', `${nm.textContent} ${pr.textContent}, ${lv === 'complex' ? `최근 거래 ${price != null ? won(price) : '없음'}` : `${nm.textContent !== it.name ? `${it.name} ` : ''}중위 평당가`}`);
                 el.onclick = () => {
                   if (lv === 'complex') setPicked(it);
-                  else map.setLevel(lv === 'gu' ? 7 : 5, { anchor: new k.maps.LatLng(it.lat, it.lng) });
+                  else {
+                    // 구 핀은 id가 구 코드, 동 핀은 '구코드-동'
+                    onGuRef.current?.(it.id.split('-')[0]!);
+                    map.setLevel(lv === 'gu' ? 7 : 5, { anchor: new k.maps.LatLng(it.lat, it.lng) });
+                  }
                 };
                 const o = new k.maps.CustomOverlay({ position: new k.maps.LatLng(it.lat, it.lng), content: el, yAnchor: 1, clickable: true });
                 o.setMap(map);
@@ -384,7 +411,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
           <input
             type="search"
             aria-label="단지 이름으로 찾기"
-            placeholder="단지 이름 검색"
+            placeholder="단지 이름·동 검색"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             className="min-h-11 w-full rounded-lg border border-line bg-panel px-3 text-[15px]"
@@ -550,37 +577,6 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
           </div>
         )}
       </div>
-      {state === 'ok' && type === 'apt' && watch.length > 0 && (
-        <section className="mt-3" aria-label={`관심 단지 ${watch.length}곳`}>
-          <h2 className="text-base font-bold">관심 단지 <span className="text-sm font-normal text-mute">{watch.length}곳 · 최근 12개월 마지막 거래</span></h2>
-          <ul className="mt-1 divide-y divide-line lg:grid lg:grid-cols-2 lg:gap-x-10 lg:divide-y-0">
-            {watch.map((w) => {
-              const l = lastDeal[w.id];
-              const fresh = l && w.seen && l.date > w.seen;
-              return (
-                <li key={w.id} className="lg:border-b lg:border-line">
-                  <button type="button" onClick={() => goTo(w)} className="flex min-h-14 w-full items-center justify-between gap-3 py-2 text-left hover:bg-stone/60">
-                    <span className="min-w-0">
-                      <b className="block truncate">{w.name}</b>
-                      <span className="block truncate text-[13px] text-mute">
-                        {w.dong}
-                        {l ? ` · ${l.date}` : ''}
-                        {fresh && <b className="ml-1 text-brick">새 거래</b>}
-                      </span>
-                    </span>
-                    {l && (
-                      <span className="num flex-none text-right text-sm">
-                        <b className={`block ${maxPrice > 0 && l.price <= maxPrice ? 'text-ok' : ''}`}>{won(l.price)}</b>
-                        <span className="text-[13px] text-mute">{+l.areaM2.toFixed(1)}㎡</span>
-                      </span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
       {state === 'ok' && list.length > 0 && (
         <section className="mt-3" aria-label={`이 화면의 단지 ${list.length}곳`}>
           <h2 className="text-base font-bold">이 화면의 단지 <span className="text-sm font-normal text-mute">{list.length}곳 · 거래 많은 순</span></h2>
@@ -611,5 +607,42 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
         </section>
       )}
     </div>
+  );
+}
+
+/** 관심 단지 한 줄: 최근 12개월 마지막 거래, 본 뒤 새 거래 */
+export function MapWatchRow({ w, maxPrice, onOpen, onRemove }: { w: Watched; maxPrice: number; onOpen: () => void; onRemove: () => void }) {
+  const [l, setL] = useState<Latest | null | undefined>(undefined);
+  useEffect(() => {
+    if (!w.lawd || !w.dong || !w.jibun) return;
+    const ctl = new AbortController();
+    fetch(`/api/market/complex-trades?${new URLSearchParams({ lawd: w.lawd, dong: w.dong, jibun: w.jibun, name: w.name, latest: '1' })}`, { signal: ctl.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: { trades: Latest[] }) => setL(d.trades[0] ?? null), () => {});
+    return () => ctl.abort();
+  }, [w.lawd, w.dong, w.jibun, w.name]);
+  const fresh = l && w.seen && l.date > w.seen;
+  return (
+    <li className="flex items-center gap-3">
+      <button type="button" onClick={onOpen} className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-3 py-2 text-left hover:bg-stone/60">
+        <span className="min-w-0">
+          <b className="block truncate">{w.name}</b>
+          <span className="block truncate text-[13px] text-mute">
+            {w.dong}
+            {l ? ` · ${l.date}` : ''}
+            {fresh && <b className="ml-1 text-brick">새 거래</b>}
+          </span>
+        </span>
+        {l && (
+          <span className="num flex-none text-right text-sm">
+            <b className={`block ${maxPrice > 0 && l.price <= maxPrice ? 'text-ok' : ''}`}>{won(l.price)}</b>
+            <span className="text-[13px] text-mute">{+l.areaM2.toFixed(1)}㎡</span>
+          </span>
+        )}
+      </button>
+      <button type="button" onClick={onRemove} aria-label={`관심 단지에서 빼기: ${w.name}`} className="min-h-11 min-w-11 flex-none text-mute hover:text-ink">
+        ✕
+      </button>
+    </li>
   );
 }

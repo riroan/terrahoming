@@ -38,7 +38,7 @@ const Stat = ({ k, v, strong }: { k: string; v: string; strong?: boolean }) => (
 );
 
 /* ───────── 정책대출 ───────── */
-/** 정책대출 가구 조건 (계산기 상태에 저장, 실거래가 탭에서도 쓴다). netAssets가 null이면 보유 현금으로 본다 */
+/** 정책대출 가구 조건 (계산기 상태에 저장, 시세 지도 구 시세에서도 쓴다). netAssets가 null이면 보유 현금으로 본다 */
 export interface Household {
   newlywed: boolean;
   newborn: boolean;
@@ -468,7 +468,7 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
   input: PurchaseInput;
   result: PurchaseResult;
   district?: string;
-  /** 실거래가 탭에서 고른 전월세 거래 (바뀌면 key로 다시 그린다) */
+  /** 시세 지도 구 시세에서 고른 전월세 거래 (바뀌면 key로 다시 그린다) */
   prefill?: { deposit: number; monthlyRent: number; label: string; type?: 'apt' | 'villa' };
 }) {
   // 빌라 전월세에서 왔으면 빌라 전세가율·전환율로 채운다

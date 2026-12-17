@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * 시세 지도의 단지 이름 검색 (DB에서만 읽는다. 국토부를 부르는 /api/market/search 와 달리 좌표가 있는 단지만). 좌표가 있는 단지 중 거래가 많은 순으로 10개.
- * q: 2~30자. LIKE 와일드카드(%, _)는 글자 그대로 찾는다.
+ * q: 2~30자. 단지 이름이나 동 이름. LIKE 와일드카드(%, _)는 글자 그대로 찾는다.
  */
 export async function GET(req: Request) {
   if (!dbEnabled()) return Response.json({ error: 'no_db' }, { status: 503 });
@@ -17,9 +17,9 @@ export async function GET(req: Request) {
   try {
     const rows = await query<RowDataPacket>(
       `SELECT lawd, dong, jibun, name, lat, lng, last_price, last_area, last_date, deals_12m, median_per_pyeong
-       FROM complexes WHERE name LIKE ? AND lat IS NOT NULL AND deals_12m > 0
+       FROM complexes WHERE (name LIKE ? OR dong LIKE ?) AND lat IS NOT NULL AND deals_12m > 0
        ORDER BY deals_12m DESC LIMIT 10`,
-      [like],
+      [like, like],
     );
     const gu = new Map(MAP_AREAS.map((a) => [a.code, a.name.replace(/^(서울특별시|경기도) /, '')]));
     // 계산기로 넘길 때 지역 규제를 맞추게 시군구 전체 이름

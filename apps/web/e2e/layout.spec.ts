@@ -41,12 +41,6 @@ test('좁은 화면(320px)에서 모든 탭이 가로로 넘치지 않는다', a
     const tabs = page.getByRole('tab');
     for (let t = 0; t < (await tabs.count()); t++) {
       await tabs.nth(t).click();
-      if ((await tabs.nth(t).innerText()).includes('실거래가')) {
-        await page.getByRole('heading', { name: /최근 6개월/ }).waitFor();
-        // 단지 하나를 열고 월세만 보기로 바꾼 상태까지 본다
-        await page.getByRole('list', { name: '찾은 단지' }).getByRole('button').first().click();
-        await page.getByRole('group', { name: '전월세 종류' }).getByRole('button', { name: '월세' }).click();
-      }
       const over = await findOverflow(page);
       if (over.length) problems.push(`${await tabs.nth(t).innerText()}: ${over.slice(0, 3).join(', ')}`);
     }
@@ -54,25 +48,29 @@ test('좁은 화면(320px)에서 모든 탭이 가로로 넘치지 않는다', a
   // 맨 위 '살까 말까' 탭도 같은 기준
   await page.goto('/decide');
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  const decideTabs = page.getByRole('tab');
-  for (let t = 0; t < (await decideTabs.count()); t++) {
-    await decideTabs.nth(t).click();
+  {
     const over = await findOverflow(page);
-    if (over.length) problems.push(`살까 말까 ${await decideTabs.nth(t).innerText()}: ${over.slice(0, 3).join(', ')}`);
+    if (over.length) problems.push(`살까 말까: ${over.slice(0, 3).join(', ')}`);
+  }
+  // 시세 지도 (테스트에는 카카오 키가 없어 구별 색칠 지도): 구 시세에서 단지 하나를 열고 월세만 보기로 바꾼 상태까지
+  await page.goto('/map');
+  await page.getByRole('heading', { name: /최근 6개월/ }).waitFor();
+  await page.getByRole('list', { name: '찾은 단지' }).getByRole('button').first().click();
+  await page.getByRole('group', { name: '전월세 종류' }).getByRole('button', { name: '월세' }).click();
+  {
+    const over = await findOverflow(page);
+    if (over.length) problems.push(`시세 지도: ${over.slice(0, 3).join(', ')}`);
   }
   expect(problems).toEqual([]);
 });
 
-test('실거래가 탭: 좁은 휴대폰(320px)에서도 집 종류·지도 종류 토글이 한 줄', async ({ page }) => {
+test('시세 지도: 좁은 휴대폰(320px)에서 집 종류·지도 종류·지역 토글이 넘치지 않는다', async ({ page }) => {
+  // 카카오 키는 있지만 SDK를 못 불러와 구별 색칠 지도로 (지도 종류 토글도 보인다)
   await page.route('**/api/market/status', (r) => r.fulfill({ json: { available: true, kakaoJsKey: 'test' } }));
-  await page.route('https://dapi.kakao.com/**', (r) => r.fulfill({ contentType: 'application/javascript', body: '' }));
+  await page.route('https://dapi.kakao.com/**', (r) => r.abort());
   await page.setViewportSize({ width: 320, height: 700 });
-  await page.addInitScript(() => { if (!localStorage.getItem('homeready.calculator.v2')) localStorage.setItem('homeready.calculator.v2', '{}'); });
-  await page.goto('/');
-  await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '실거래가' }).click();
-  const a = (await page.getByRole('group', { name: '주택 종류' }).boundingBox())!;
-  const b = (await page.getByRole('group', { name: '지도 종류' }).boundingBox())!;
-  expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+  await page.goto('/map');
+  await expect(page.getByRole('group', { name: '지도 종류' }).getByRole('button', { name: '구별 색칠' })).toHaveAttribute('aria-pressed', 'true');
+  const over = await findOverflow(page);
+  expect(over).toEqual([]);
 });

@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getRuleSet, maxAffordablePrice, type PurchaseInput } from '@terrahoming/engine';
-import { KakaoMarketMap, useStored } from './KakaoMarketMap';
+import { useRouter } from 'next/navigation';
+import { calcPurchase, checkPolicyLoans, getRuleSet, maxAffordablePrice, type PurchaseInput } from '@terrahoming/engine';
+import { useStored } from './KakaoMarketMap';
 import { KakaoPresaleMap } from './KakaoPresaleMap';
+import { MarketPanel, type Evaluate } from './MarketPanel';
+import { DECIDE_HANDOFF_KEY, type DecideHandoff } from '@/lib/handoff';
 
 /** 계산기에 저장된 조건이 있으면 그 조건으로 살 수 있는 최대 매매가 (없으면 0: 색칠 안 함). 분양은 중개보수가 없어 따로 */
 /** 계산기에 저장된 보유 현금 (없으면 0) */
@@ -32,17 +35,48 @@ function savedMaxPrice(presale: boolean): number {
   }
 }
 
+type SavedHousehold = { newlywed?: boolean; newborn?: boolean; dualIncome?: boolean; netAssets?: number; single?: boolean; age?: number };
+/** 구 시세 '예산 안의 단지'의 필요 현금·월 상환·정책대출 (계산기에 저장된 조건으로) */
+function savedEvaluate(): { evaluate: Evaluate; annualIncome: number } {
+  const none: Evaluate = () => ({ cashGap: 0, monthly: 0, policy: [] });
+  try {
+    const s = JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? 'null') as { input?: PurchaseInput; household?: SavedHousehold } | null;
+    const input = s?.input;
+    if (!input || !(input.cash > 0) || !(input.annualIncome > 0)) return { evaluate: none, annualIncome: 0 };
+    const h = s?.household ?? {};
+    const rules = getRuleSet(new Date());
+    return {
+      annualIncome: input.annualIncome,
+      evaluate: (price, areaM2) => {
+        // 실거래(되파는 집)라 중개보수가 있다
+        const r = calcPurchase({ ...input, price, over85: areaM2 > 85, presale: undefined }, rules);
+        const policy = checkPolicyLoans({
+          owner: input.owner, region: input.region, price, householdIncome: input.annualIncome,
+          newlywed: Boolean(h.newlywed), newborn: Boolean(h.newborn), dualIncome: Boolean(h.dualIncome),
+          netAssets: h.netAssets ?? Math.max(0, input.cash), areaM2, singleAge: h.single && !h.newlywed ? (h.age ?? 0) : undefined,
+        }).filter((p) => p.eligible).map((p) => p.product.name);
+        return { cashGap: r.cashGap, monthly: r.monthlyPayment, policy };
+      },
+    };
+  } catch {
+    return { evaluate: none, annualIncome: 0 };
+  }
+}
+
 export function MapView() {
-  const [status, setStatus] = useState<{ kakaoJsKey?: string | null } | 'loading' | 'error'>('loading');
+  const router = useRouter();
+  const [status, setStatus] = useState<{ available?: boolean; kakaoJsKey?: string | null } | 'loading' | 'error'>('loading');
   // 마지막에 본 종류로 다시 연다
   const [stored, setType] = useStored<string>('homeready.map.type.v1', 'apt');
   const type = stored === 'villa' || stored === 'presale' ? stored : 'apt';
   const [maxPrice, setMaxPrice] = useState({ resale: 0, presale: 0, cash: 0 });
+  const [saved, setSaved] = useState<{ evaluate: Evaluate; annualIncome: number }>({ evaluate: () => ({ cashGap: 0, monthly: 0, policy: [] }), annualIncome: 0 });
   useEffect(() => {
     setMaxPrice({ resale: savedMaxPrice(false), presale: savedMaxPrice(true), cash: savedCash() });
+    setSaved(savedEvaluate());
     fetch('/api/market/status')
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d: { kakaoJsKey?: string | null }) => setStatus(d), () => setStatus('error'));
+      .then((d: { available?: boolean; kakaoJsKey?: string | null }) => setStatus(d), () => setStatus('error'));
   }, []);
   // 계산기로 넘어가 그 값으로 살 수 있는지 본다
   const usePrice = (t: { price: number; areaM2: number; aptName: string }, place: string | undefined, presale = false, jeonse?: number) => {
@@ -57,7 +91,7 @@ export function MapView() {
               type="button"
               aria-pressed={type === k}
               onClick={() => setType(k)}
-              className={`min-h-10 rounded-md px-3 text-sm ${type === k ? 'bg-panel font-bold shadow-sm' : 'text-mute hover:text-ink'}`}
+              className={`min-h-10 rounded-md px-2 text-sm min-[360px]:px-3 ${type === k ? 'bg-panel font-bold shadow-sm' : 'text-mute hover:text-ink'}`}
             >
               {label}
             </button>
@@ -66,22 +100,38 @@ export function MapView() {
   );
   return (
     <section aria-label="시세 지도">
-      {!jsKey && <div className="flex">{toggle}</div>}
       {status === 'loading' && <p className="py-20 text-center text-sm text-mute">불러오는 중…</p>}
       {status === 'error' && <p className="py-20 text-center text-sm text-mute">시세 지도를 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.</p>}
-      {typeof status === 'object' && !jsKey && (
-        <p className="py-20 text-center text-sm text-mute">시세 지도는 아직 준비 중이에요. 구별 시세는 계산기 &rarr; &lsquo;따져 보기&rsquo; &rarr; &lsquo;실거래가&rsquo;에서 볼 수 있어요.</p>
+      {typeof status === 'object' && type === 'presale' && !jsKey && (
+        <>
+          <div className="flex">{toggle}</div>
+          <p className="py-20 text-center text-sm text-mute">분양 지도는 아직 준비 중이에요.</p>
+        </>
       )}
       {jsKey && type === 'presale' && <KakaoPresaleMap jsKey={jsKey} maxPrice={maxPrice.presale} cash={maxPrice.cash} leading={toggle} onUsePrice={(t, place) => usePrice(t, place, true)} onNearby={() => setType('apt')} />}
-      {jsKey && type !== 'presale' && (
-        <KakaoMarketMap
-          jsKey={jsKey}
+      {typeof status === 'object' && type !== 'presale' && (
+        <MarketPanel
           type={type}
-          maxPrice={maxPrice.resale}
-          tall
-          search
+          onType={setType}
           leading={toggle}
+          available={Boolean(status.available)}
+          kakaoJsKey={jsKey ?? null}
+          maxPrice={maxPrice.resale}
+          annualIncome={saved.annualIncome}
+          evaluate={saved.evaluate}
           onUsePrice={(t, place, jeonse) => usePrice(t, place, false, jeonse)}
+          onUseRent={(r, salePrice, houseType, est, place) => {
+            const handoff: DecideHandoff = {
+              rent: { aptName: r.aptName, deposit: r.deposit, monthlyRent: r.monthlyRent, areaM2: r.areaM2, type: houseType, salePrice, estimatedFromRatio: est, place },
+              back: 'map',
+            };
+            try {
+              sessionStorage.setItem(DECIDE_HANDOFF_KEY, JSON.stringify(handoff));
+            } catch {
+              /* 무시 */
+            }
+            router.push('/decide');
+          }}
         />
       )}
     </section>

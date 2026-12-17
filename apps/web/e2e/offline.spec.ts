@@ -16,6 +16,6 @@ test('PWA: 한 번 연 뒤에는 오프라인에서도 계산기가 열린다', 
   await expect(page.getByRole('heading', { name: /이 집, 내가 살 수 있을까/ })).toBeVisible();
   // 계산은 브라우저에서 하므로 오프라인에서도 바뀐다
   await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await expect(page.getByRole('tab', { name: '실거래가' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '보유 비용' })).toBeVisible();
   await context.setOffline(false);
 });

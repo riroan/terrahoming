@@ -15,15 +15,12 @@ test('깨진 시세 자료는 오류로 보여 주고 화면은 멀쩡하다', a
   await page.route(/\/api\/market\/\d{5}/, (route) => route.fulfill({ json: { months: 6, summary: { count: 3 }, complexes: 'x' } }));
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
-  await page.goto('/');
-  await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '실거래가' }).click();
+  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', JSON.stringify({ province: 'seoul', district: '노원구' })));
+  await page.goto('/map');
   await expect(page.getByText('노원구 실거래가를 불러오지 못했어요.')).toBeVisible();
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '대출' }).click();
-  await page.getByRole('tab', { name: '정책대출' }).click();
-  await expect(page.getByRole('tabpanel')).toBeVisible();
+  // 다른 구로 옮겨도 화면은 그대로 쓸 수 있다
+  await page.locator('svg[aria-label="서울 구 지도"]').getByRole('button', { name: /^강남구/ }).click();
+  await expect(page.getByText('강남구 실거래가를 불러오지 못했어요.')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -34,10 +31,6 @@ test('일부 지역만 받은 개요는 안내', async ({ page }) => {
     const o = overview('seoul');
     return route.fulfill({ json: { ...o, districts: o.districts.slice(3), partial: true } });
   });
-  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
-  await page.goto('/');
-  await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
-  await page.getByRole('tab', { name: '실거래가' }).click();
+  await page.goto('/map');
   await expect(page.getByText('일부 지역 자료를 받지 못해 빈칸으로 보여요.', { exact: false })).toBeVisible();
 });

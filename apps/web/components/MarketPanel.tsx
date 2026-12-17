@@ -33,7 +33,7 @@ import {
   type Trade,
 } from '@terrahoming/engine';
 import { SEOUL_DISTRICTS, SEOUL_MAP } from '@/lib/seoulMap';
-import { KakaoMarketMap, shortName } from './KakaoMarketMap';
+import { KakaoMarketMap, MapWatchRow, shortName, useStored, type Item, type Watched } from './KakaoMarketMap';
 import { CAPITAL_CONTEXT, CAPITAL_MAP, CAPITAL_SEOUL, GYEONGGI_DISTRICTS } from '@/lib/capitalMap';
 import { Help, LineChart, Select, field, labelCls } from './ui';
 
@@ -130,7 +130,6 @@ interface Watch {
 /** 거래가 가장 많은 면적 (같으면 작은 면적) */
 const topArea = (c: Complex) => [...complexAreas(c)].sort((a, b) => b.count - a.count)[0];
 const WATCH_KEY = 'homeready.watch.v1';
-const MARKET_KEY = 'homeready.market.v1';
 /** 관심 단지 목록은 최근 6개월 자료로 보므로, 기준도 6개월 거래로 잡는다 (상세를 1년으로 보고 있어도) */
 const baseOf = (c: Complex): Watch['base'] => {
   const from = recentDealMonths(6)[0]!;
@@ -156,25 +155,6 @@ function useWatchlist(): [Watch[], (w: Watch[]) => void] {
     }
   };
   return [list, save];
-}
-
-function WatchList({ items, maxPrice, onOpen, onRemove }: {
-  items: Watch[];
-  maxPrice: number;
-  onOpen: (w: Watch) => void;
-  onRemove: (w: Watch) => void;
-}) {
-  return (
-    <section className="border-t border-line pt-5" aria-labelledby="watch-h">
-      <h3 id="watch-h" className="flex items-center gap-0.5 text-base font-bold">
-        관심 단지
-        <Help term="관심 단지">단지 찾기에서 ☆를 누르면 여기 모여요. 최근 6개월 거래로 보여 줘요.</Help>
-      </h3>
-      <ul className="mt-2 divide-y divide-line">
-        {items.map((w) => <WatchRow key={`${watchType(w)}:${w.key}`} w={w} maxPrice={maxPrice} onOpen={onOpen} onRemove={onRemove} />)}
-      </ul>
-    </section>
-  );
 }
 
 function WatchRow({ w, maxPrice, onOpen, onRemove }: { w: Watch; maxPrice: number; onOpen: (w: Watch) => void; onRemove: (w: Watch) => void }) {
@@ -579,23 +559,79 @@ export function scrollToOpenComplexOnReturn() {
   pendingScroll = true;
 }
 
-export function MarketPanel({ province, district, maxPrice, annualIncome, evaluate, onPickDistrict, onUsePrice, onUseRent }: {
-  province: Province;
-  district: string;
+type Place = { province: 'seoul' | 'gyeonggi'; district: string };
+const GU_OPTIONS: Array<[string, string]> = [
+  ...SEOUL_DISTRICTS.map((d) => [`seoul|${d.name}`, `서울 ${d.name}`] as [string, string]),
+  ...GYEONGGI_DISTRICTS.map((d) => [`gyeonggi|${d.name}`, `경기 ${d.name}`] as [string, string]),
+];
+/** 구 코드로 지도에 있는 구 찾기 */
+const placeOfCode = (code: string): Place | null => {
+  const s = SEOUL_DISTRICTS.find((d) => d.code === code);
+  if (s) return { province: 'seoul', district: s.name };
+  const g = GYEONGGI_DISTRICTS.find((d) => d.code === code);
+  return g ? { province: 'gyeonggi', district: g.name } : null;
+};
+/** 처음 볼 구: 계산기에 넣어 둔 지역 (서울·경기 지도에 있는 곳이면), 없으면 강남구 */
+function calcPlace(): Place {
+  try {
+    const s = JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? 'null') as { province?: string; district?: string } | null;
+    const p = s?.province === 'seoul' || s?.province === 'gyeonggi' ? s.province : null;
+    const list = p === 'seoul' ? SEOUL_DISTRICTS : GYEONGGI_DISTRICTS;
+    if (p && s?.district && list.some((d) => d.name === s.district)) return { province: p, district: s.district };
+  } catch {
+    /* 무시 */
+  }
+  return { province: 'seoul', district: '강남구' };
+}
+const PLACE_KEY = 'homeready.map.gu.v1';
+/** 기억해 둔 구, 없으면 계산기 지역 */
+function storedPlace(): Place {
+  try {
+    const s = JSON.parse(localStorage.getItem(PLACE_KEY) ?? 'null') as Partial<Place> | null;
+    if (s && (s.province === 'seoul' || s.province === 'gyeonggi') && (s.province === 'seoul' ? SEOUL_DISTRICTS : GYEONGGI_DISTRICTS).some((d) => d.name === s.district))
+      return { province: s.province, district: s.district! };
+  } catch {
+    /* 무시 */
+  }
+  return calcPlace();
+}
+/** 계산기 지역을 맞추는 시군구 전체 이름 */
+const fullPlace = (p: Place) => `${p.province === 'seoul' ? '서울특별시' : '경기도'} ${p.district}`;
+
+/** 시세 지도의 아파트·빌라: 카카오 지도(또는 구별 색칠 지도), 관심 단지, 전체 찾기, 구 시세 */
+export function MarketPanel({ type: houseType, onType, leading, available, kakaoJsKey, maxPrice, annualIncome, evaluate, onUsePrice, onUseRent }: {
+  type: HouseType;
+  onType: (t: HouseType) => void;
+  /** 집 종류 토글 (아파트·빌라·분양) */
+  leading: React.ReactNode;
+  /** 실거래가 자료(DB·API 키)가 있는지 */
+  available: boolean;
+  kakaoJsKey: string | null;
   annualIncome: number;
   evaluate: Evaluate;
-  /** 지금 조건으로 살 수 있는 최대 매매가 */
+  /** 계산기에 저장된 조건으로 살 수 있는 최대 매매가 (없으면 0) */
   maxPrice: number;
-  onPickDistrict: (province: 'seoul' | 'gyeonggi', name: string) => void;
-  onUsePrice: (t: Trade, place?: string) => void;
-  /** 전월세 거래로 전세(월세) vs 매수 비교 */
-  /** estimatedFromRatio: 같은 단지 매매가가 없어 구 전세가율로 매매가를 추정했으면 그 비율 */
-  onUseRent?: (r: Rent, salePrice: number | null, type: HouseType, estimatedFromRatio?: number) => void;
+  onUsePrice: (t: Trade, place?: string, jeonse?: number) => void;
+  /** 전월세 거래로 전세(월세) vs 매수 비교. estimatedFromRatio: 같은 단지 매매가가 없어 구 전세가율로 매매가를 어림했으면 그 비율 */
+  onUseRent: (r: Rent, salePrice: number | null, type: HouseType, estimatedFromRatio: number | undefined, place: string) => void;
 }) {
   const [colorByPicked, setColorBy] = useState<ColorBy>('share');
   const [mapBand, setMapBand] = useState<AreaBand | 'all'>('all');
   const [months, setMonths] = useState<6 | 12>(6);
-  // 다른 탭에 갔다 와도 열어 둔 단지를 다시 연다 (같은 구일 때)
+  // 볼 구: 기기에 기억하고, 처음이면 계산기 지역. 시세 지도는 상태를 받은 뒤 브라우저에서만 그려 처음부터 저장값을 읽는다
+  // (처음 그릴 때 다른 구였다가 바뀌면 돌아왔을 때 다시 열 단지를 잃는다)
+  const [sel, setSel] = useState<Place>(storedPlace);
+  const { province, district } = sel;
+  const setPlace = (p: Place) => {
+    if (p.province === province && p.district === district) return;
+    setSel(p);
+    try {
+      localStorage.setItem(PLACE_KEY, JSON.stringify(p));
+    } catch {
+      /* 저장 공간이 없으면 이번 화면에서만 */
+    }
+  };
+  // 다른 화면에 갔다 와도 열어 둔 단지를 다시 연다 (같은 구일 때)
   const [focus, setFocusRaw] = useState<string | null>(() => (lastFocus?.district === district ? lastFocus.key : null));
   const setFocus = (key: string | null, inDistrict = district) => {
     lastFocus = key ? { district: inDistrict, key } : null;
@@ -608,58 +644,42 @@ export function MarketPanel({ province, district, maxPrice, annualIncome, evalua
     pendingScroll = true;
     setOpenSeq((n) => n + 1);
   };
-  // 지도·지역 선택으로 구가 바뀌면 전에 연 단지는 닫는다
+  // 구가 바뀌면 전에 연 단지는 닫는다
   useEffect(() => {
     if (lastFocus && lastFocus.district !== district) setFocus(null);
   }, [district]); // 구가 바뀔 때만
   const [watch, setWatch] = useWatchlist();
-  const [area, setArea] = useState<'seoul' | 'gyeonggi'>(province === 'gyeonggi' ? 'gyeonggi' : 'seoul');
-  const [houseType, setHouseTypeState] = useState<HouseType>('apt');
-  // 아파트/빌라 선택은 기기에 기억한다
-  useEffect(() => {
-    try {
-      if (JSON.parse(localStorage.getItem(MARKET_KEY) ?? '{}').houseType === 'villa') setHouseTypeState('villa');
-    } catch {
-      /* 깨진 값은 무시 */
-    }
-  }, []);
-  const setHouseType = (t: HouseType) => {
-    setHouseTypeState(t);
-    try {
-      localStorage.setItem(MARKET_KEY, JSON.stringify({ houseType: t }));
-    } catch {
-      /* 저장 공간이 없으면 이번 화면에서만 */
-    }
-  };
+  // 지도 단지 카드에서 담은 관심 단지 (아파트)
+  const [mapWatch, setMapWatch] = useStored<Watched[]>('homeready.apt.watch.v1', []);
+  const [mapFocus, setMapFocus] = useState<{ item: Item; seq: number } | null>(null);
+  const [area, setArea] = useState<'seoul' | 'gyeonggi'>(province);
+  useEffect(() => setArea(province), [province]);
   const houseLabel = houseType === 'villa' ? '빌라(연립·다세대)' : '아파트';
-  // 위 입력에서 시·도를 바꾸면 지도도 따라간다
-  useEffect(() => {
-    if (province === 'seoul' || province === 'gyeonggi') setArea(province);
-  }, [province]);
   const places = area === 'seoul' ? SEOUL_DISTRICTS : GYEONGGI_DISTRICTS;
   const mapSize = area === 'seoul' ? SEOUL_MAP : CAPITAL_MAP;
   const lawd = LAWD_CODES[district];
-  const status = useJson<{ available: boolean; kakaoJsKey?: string | null }>('/api/market/status');
-  const available = status?.state === 'ok' && status.data.available;
-  // 카카오 키와 DB가 있으면 카카오 지도(구→동→단지)를 먼저 보여 주고, 예전 구 색칠 지도로 바꿀 수 있다
-  const kakaoJsKey = status?.state === 'ok' ? status.data.kakaoJsKey ?? null : null;
-  const [viewPicked, setView] = useState<'kakao' | 'svg'>('kakao');
-  const view = kakaoJsKey ? viewPicked : 'svg';
+  // 카카오 키가 있으면 카카오 지도(구→동→단지)를 먼저 보여 주고, 구별 색칠 지도로 바꿀 수 있다
+  const [viewPicked, setView] = useStored<'kakao' | 'svg'>('homeready.map.mode.v1', 'kakao');
+  const [sdkFailed, setSdkFailed] = useState(false);
+  const view = kakaoJsKey && !sdkFailed ? viewPicked : 'svg';
   const overview = useJson<{ months: number; districts: DistrictOverview[]; partial?: boolean }>(available ? `/api/market/overview?months=3&region=${area}${typeQ(houseType)}` : null);
   const detail = useJson<DetailData>(lawd && available ? `/api/market/${lawd}?months=${months}${typeQ(houseType)}` : null);
   const watchHere = watch.filter((w) => watchType(w) === houseType);
-  const noKey = (status?.state === 'ok' && !available) || overview?.state === 'no_key' || detail?.state === 'no_key';
+  const noKey = !available || overview?.state === 'no_key' || detail?.state === 'no_key';
   const byCode = useMemo(
     () => new Map(overview?.state === 'ok' ? overview.data.districts.map((d) => [d.code, d] as const) : []),
     [overview],
   );
 
-  // 전월세 자료가 없는 지역으로 바꾸면 전세 색칠은 '살 수 있는 비율'로 돌린다
+  // 전월세 자료가 없는 지역으로 바꾸면 전세 색칠은 다른 값으로 돌린다. 계산기 조건이 없으면 '살 수 있는 비율'은 못 쓴다
+  const hasShare = maxPrice > 0;
   const hasJeonse = [...byCode.values()].some((d) => d.jeonse && d.jeonse.count > 0);
   const hasRatio = [...byCode.values()].some((d) => d.jeonse && d.jeonse.pairs >= 3);
   const hasChange = [...byCode.values()].some((d) => d.change && d.change.pairs >= CHANGE_MIN_PAIRS);
   const colorBy: ColorBy =
-    (colorByPicked === 'jeonse' && !hasJeonse) || (colorByPicked === 'jeonseRatio' && !hasRatio) || (colorByPicked === 'change' && !hasChange) ? 'share' : colorByPicked;
+    (colorByPicked === 'share' && !hasShare) || (colorByPicked === 'jeonse' && !hasJeonse) || (colorByPicked === 'jeonseRatio' && !hasRatio) || (colorByPicked === 'change' && !hasChange)
+      ? hasShare ? 'share' : 'perPyeong'
+      : colorByPicked;
   const values = useMemo(() => {
     const out = new Map<string, number>();
     for (const [code, d] of byCode) {
@@ -710,88 +730,98 @@ export function MarketPanel({ province, district, maxPrice, annualIncome, evalua
     .sort((a, b) => b.v - a.v);
   const rankMax = Math.max(1e-9, ...ranking.map((r) => Math.abs(r.v)));
   const selected = places.find((d) => d.name === district && province === area);
-  const pickedPlace = selected;
-  const pick = (name: string) => {
-    onPickDistrict(area, name);
-    // 휴대폰처럼 자세한 시세가 화면 아래에 있으면 그쪽으로 내려 준다
+  const toDetail = () =>
+    // 휴대폰처럼 구 시세가 화면 아래에 있으면 그쪽으로 내려 준다
     requestAnimationFrame(() => {
       const el = document.getElementById('market-detail-anchor');
       if (el && el.getBoundingClientRect().top > window.innerHeight * 0.8) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+  const pick = (name: string) => {
+    setPlace({ province: area, district: name });
+    toDetail();
   };
+  // 지도 핀(구·동)이나 단지를 고르면 아래 구 시세도 그 구로
+  const onGu = (code: string) => {
+    const p = placeOfCode(code);
+    if (p) setPlace(p);
+  };
+  const place = fullPlace(sel);
+
+  // 관심 단지: 지도 카드에서 담은 것(아파트)과 구 시세 단지 찾기에서 담은 것(빌라 포함)을 한 목록으로
+  const sameAsMap = (w: Watch) => mapWatch.some((m) => m.lawd === w.lawd && m.dong === w.dong && m.name === w.aptName);
+  const listWatch = watch.filter((w) => !sameAsMap(w));
+  const watchCount = mapWatch.length + listWatch.length;
+  const openMapWatch = (w: Watched) => {
+    if (houseType !== 'apt') onType('apt');
+    if (w.lawd) onGu(w.lawd);
+    if (kakaoJsKey && !sdkFailed) {
+      setView('kakao');
+      setMapFocus({ item: w, seq: (mapFocus?.seq ?? 0) + 1 });
+    } else if (w.lawd) {
+      // 카카오 지도가 없으면 구 시세의 단지 카드로
+      const p = placeOfCode(w.lawd);
+      if (p) openComplex(`${w.dong}|${w.name}`, p.district);
+    }
+  };
+
+  const toggle = (group: string, items: ReadonlyArray<readonly [string, string]>, value: string, onPick: (k: string) => void) => (
+    <div className="mb-2 flex flex-none gap-1 rounded-lg bg-stone p-1" role="group" aria-label={group}>
+      {items.map(([k, label]) => (
+        <button
+          key={k}
+          type="button"
+          aria-pressed={value === k}
+          onClick={() => onPick(k)}
+          className={`min-h-10 rounded-md px-2 text-sm min-[360px]:px-3 ${value === k ? 'bg-panel font-bold shadow-sm' : 'text-mute hover:text-ink'}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  // 카카오 지도를 못 불러왔으면 구별 색칠로 보여 주고, '지도'를 누르면 다시 불러 본다
+  const viewToggle = kakaoJsKey
+    ? toggle('지도 종류', [['kakao', '지도'], ['svg', '구별 색칠']], view, (k) => {
+        if (k === 'kakao') setSdkFailed(false);
+        setView(k as 'kakao' | 'svg');
+      })
+    : null;
 
   return (
     <div className="grid gap-6">
       <div>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <h3 className="flex items-center gap-0.5 text-base font-bold">
-            실거래가 지도
-            <Help term="실거래가 지도">
-              국토교통부 {houseLabel} 매매 실거래가(최근 3개월, 해제된 거래 제외)예요. 구를 누르면 위 지역이 바뀌고 아래에 자세한 시세가 나와요. 빌라는 같은 건물 거래가 적어서 단지별 시세보다 지역 흐름을 보는 데 알맞아요.
-            </Help>
-          </h3>
-          <div className="flex flex-wrap gap-2">
-          <div className="flex gap-1 rounded-lg bg-stone p-1" role="group" aria-label="주택 종류">
-            {([['apt', '아파트'], ['villa', '빌라']] as const).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={houseType === k}
-                onClick={() => { setHouseType(k); setFocus(null); }}
-                className={`min-h-10 rounded-md px-2 text-sm sm:px-3 ${houseType === k ? 'bg-panel font-bold shadow-sm' : 'text-mute hover:text-ink'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {kakaoJsKey && (
-            <div className="flex gap-1 rounded-lg bg-stone p-1" role="group" aria-label="지도 종류">
-              {([['kakao', '지도'], ['svg', '구별 색칠']] as const).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  aria-pressed={view === k}
-                  onClick={() => setView(k)}
-                  className={`min-h-10 rounded-md px-2 text-sm sm:px-3 ${view === k ? 'bg-panel font-bold shadow-sm' : 'text-mute hover:text-ink'}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-          {view === 'svg' && (
-          <div className="flex gap-1 rounded-lg bg-stone p-1" role="group" aria-label="지역">
-            {([['seoul', '서울'], ['gyeonggi', '경기 규제지역']] as const).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={area === k}
-                onClick={() => { setArea(k); setAllRanks(false); }}
-                className={`min-h-10 rounded-md px-2 text-sm sm:px-3 ${area === k ? 'bg-panel font-bold shadow-sm' : 'text-mute hover:text-ink'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          )}
-          </div>
-        </div>
         {view === 'kakao' && kakaoJsKey ? (
-          <div className="mt-3">
-            {/* 카카오 지도를 못 불러오면 구별 색칠 지도로 바꾼다 */}
-            <KakaoMarketMap jsKey={kakaoJsKey} type={houseType} maxPrice={maxPrice} onUsePrice={onUsePrice} onSdkError={() => setView('svg')} />
-          </div>
+          // 카카오 지도를 못 불러오면 구별 색칠 지도로 바꾼다
+          <KakaoMarketMap
+            jsKey={kakaoJsKey}
+            type={houseType}
+            maxPrice={maxPrice}
+            tall
+            search
+            leading={<>{leading}{viewToggle}</>}
+            onUsePrice={onUsePrice}
+            onSdkError={() => setSdkFailed(true)}
+            watch={mapWatch}
+            setWatch={setMapWatch}
+            focus={mapFocus}
+            onGu={onGu}
+          />
         ) : (
         <>
+        <div className="flex flex-wrap items-start gap-x-3">
+          {leading}
+          {viewToggle}
+          {toggle('지역', [['seoul', '서울'], ['gyeonggi', '경기 규제지역']], area, (k) => { setArea(k as 'seoul' | 'gyeonggi'); setAllRanks(false); })}
+        </div>
         {overview?.state === 'ok' && (
-          <div className="mt-3 flex flex-wrap gap-3">
+          <div className="mt-1 flex flex-wrap gap-3">
             <div className="w-44">
               <Select
                 id="market-color"
                 label="색으로 보기"
                 value={colorBy}
                 options={[
-                  ['share', '살 수 있는 비율'],
+                  ...(hasShare ? ([['share', '살 수 있는 비율']] as Array<[ColorBy, string]>) : []),
                   ['perPyeong', '평당 가격'],
                   ...(hasJeonse ? ([['jeonse', '전세 중앙값']] as Array<[ColorBy, string]>) : []),
                   ...(hasRatio ? ([['jeonseRatio', '전세가율']] as Array<[ColorBy, string]>) : []),
@@ -824,7 +854,6 @@ export function MarketPanel({ province, district, maxPrice, annualIncome, evalua
             최근 3개월 {mapBand === 'all' ? '' : `${AREA_BANDS[mapBand].short} `}거래 중 내 최대 매매가(<b className="num text-ink">{won(maxPrice)}</b>) 이하인 비율
           </p>
         )}
-
         <div className="mt-3 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div>
         <svg
@@ -928,8 +957,8 @@ export function MarketPanel({ province, district, maxPrice, annualIncome, evalua
                   <button
                     type="button"
                     onClick={() => pick(d.name)}
-                    aria-current={d === pickedPlace ? 'true' : undefined}
-                    className={`flex min-h-11 w-full items-center gap-2 rounded-md px-1.5 text-left text-sm hover:bg-stone ${d === pickedPlace ? 'font-bold' : ''}`}
+                    aria-current={d === selected ? 'true' : undefined}
+                    className={`flex min-h-11 w-full items-center gap-2 rounded-md px-1.5 text-left text-sm hover:bg-stone ${d === selected ? 'font-bold' : ''}`}
                   >
                     <span className="num w-5 text-right text-[12px] text-mute">{i + 1}</span>
                     <span className={`flex-none ${area === 'seoul' ? 'w-16' : 'w-28'}`}>{d.name}</span>
@@ -952,9 +981,6 @@ export function MarketPanel({ province, district, maxPrice, annualIncome, evalua
           </div>
         )}
         </div>
-        </>
-        )}
-
         {overview?.state === 'loading' && (
           <p className="mt-2 text-sm text-mute" role="status">{area === 'seoul' ? '서울 25개 구' : '경기 규제지역'} 실거래가를 모으는 중…</p>
         )}
@@ -973,19 +999,60 @@ export function MarketPanel({ province, district, maxPrice, annualIncome, evalua
               : '실거래가를 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.'}
           </p>
         )}
+        </>
+        )}
+
       </div>
 
-      {available && (
+
+      {watchCount > 0 && (
+        <section className="border-t border-line pt-5" aria-label={`관심 단지 ${watchCount}곳`}>
+          <h2 className="flex items-center gap-0.5 text-base font-bold">
+            관심 단지 <span className="ml-1 text-sm font-normal text-mute">{watchCount}곳</span>
+            <Help term="관심 단지">지도의 단지 카드나 아래 구 시세의 단지 찾기에서 ☆를 누르면 여기 모여요.</Help>
+          </h2>
+          <ul className="mt-1 divide-y divide-line">
+            {mapWatch.map((w) => (
+              <MapWatchRow
+                key={w.id}
+                w={w}
+                maxPrice={maxPrice}
+                onOpen={() => openMapWatch(w)}
+                onRemove={() => {
+                  setMapWatch(mapWatch.filter((x) => x.id !== w.id));
+                  if (watch.some((x) => x.lawd === w.lawd && x.dong === w.dong && x.aptName === w.name)) setWatch(watch.filter((x) => !(x.lawd === w.lawd && x.dong === w.dong && x.aptName === w.name)));
+                }}
+              />
+            ))}
+            {listWatch.map((w) => (
+              <WatchRow
+                key={`${watchType(w)}:${w.key}`}
+                w={w}
+                maxPrice={maxPrice}
+                onOpen={(x) => {
+                  onType(watchType(x));
+                  setPlace({ province: x.province, district: x.district });
+                  openComplex(x.key, x.district);
+                }}
+                onRemove={(x) => setWatch(watch.filter((y) => y !== x))}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* 카카오 지도의 검색은 아파트 단지 이름·동만: 빌라와 구별 색칠 지도에서는 전체 찾기 */}
+      {available && (houseType === 'villa' || view === 'svg') && (
         <SearchAll
           houseType={houseType}
           maxPrice={maxPrice}
           onOpen={(h) => {
-            const place = [...SEOUL_DISTRICTS.map((d) => ['seoul', d] as const), ...GYEONGGI_DISTRICTS.map((d) => ['gyeonggi', d] as const)].find(([, d]) => d.code === h.code);
-            if (!place) return;
-            setArea(place[0]);
-            onPickDistrict(place[0], place[1].name);
-            openComplex(complexId(h), place[1].name);
-            // 자료가 이미 있으면 단지 카드가 스스로 내려가고, 아직 불러오는 중이면 상세 위치로 간다
+            const p = placeOfCode(h.code);
+            if (!p) return;
+            setArea(p.province);
+            setPlace(p);
+            openComplex(complexId(h), p.district);
+            // 자료가 이미 있으면 단지 카드가 스스로 내려가고, 아직 불러오는 중이면 구 시세로 간다
             requestAnimationFrame(() => {
               if (!document.getElementById('complex-card')) document.getElementById('market-detail-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
@@ -993,51 +1060,43 @@ export function MarketPanel({ province, district, maxPrice, annualIncome, evalua
         />
       )}
 
-      {watch.length > 0 && (
-        <WatchList
-          items={watch}
+      <section className="border-t border-line pt-5" aria-label="구 시세">
+        <div id="market-detail-anchor" className="scroll-mt-4" />
+        <div className="mb-3 w-full max-w-64">
+          <Select id="market-gu" label="구 시세" value={`${province}|${district}`} options={GU_OPTIONS} onChange={(v) => { const [p, n] = v.split('|'); setPlace({ province: p as Place['province'], district: n! }); }} />
+        </div>
+        <DistrictDetail
+          name={district}
+          province={province}
+          lawd={lawd}
+          key={houseType}
+          load={detail}
+          change={lawd ? byCode.get(lawd)?.change : undefined}
+          houseLabel={houseLabel}
+          months={months}
+          onMonths={setMonths}
+          annualIncome={annualIncome}
+          evaluate={evaluate}
           maxPrice={maxPrice}
-          onOpen={(w) => {
-            setHouseType(watchType(w));
-            onPickDistrict(w.province, w.district);
-            openComplex(w.key, w.district);
+          onUsePrice={(t) => onUsePrice(t, place)}
+          onUseRent={(r, p, est) => onUseRent(r, p, houseType, est, place)}
+          focus={focus}
+          openSeq={openSeq}
+          onFocus={(key) => openComplex(key)}
+          onPick={(key) => setFocus(key)}
+          watch={watchHere}
+          onToggleWatch={(c) => {
+            if (!lawd) return;
+            const key = complexId(c);
+            const same = (x: Watch) => watchType(x) === houseType && sameComplex(x.key, c);
+            setWatch(
+              watch.some(same)
+                ? watch.filter((x) => !same(x))
+                : [...watch, { key, lawd, province, district, aptName: c.aptName, dong: c.dong, ...(houseType === 'villa' ? { type: houseType } : {}), base: baseOf(c) }].slice(-8),
+            );
           }}
-          onRemove={(w) => setWatch(watch.filter((x) => x !== w))}
         />
-      )}
-
-      <div id="market-detail-anchor" className="scroll-mt-4" />
-      <DistrictDetail
-        name={district}
-        province={province}
-        lawd={lawd}
-        key={houseType}
-        load={detail}
-        change={lawd ? byCode.get(lawd)?.change : undefined}
-        houseLabel={houseLabel}
-        months={months}
-        onMonths={setMonths}
-        annualIncome={annualIncome}
-        evaluate={evaluate}
-        maxPrice={maxPrice}
-        onUsePrice={onUsePrice}
-        onUseRent={onUseRent && ((r, p, est) => onUseRent(r, p, houseType, est))}
-        focus={focus}
-        openSeq={openSeq}
-        onFocus={(key) => openComplex(key)}
-        onPick={(key) => setFocus(key)}
-        watch={watchHere}
-        onToggleWatch={(c) => {
-          if (!lawd) return;
-          const key = complexId(c);
-          const same = (x: Watch) => watchType(x) === houseType && sameComplex(x.key, c);
-          setWatch(
-            watch.some(same)
-              ? watch.filter((x) => !same(x))
-              : [...watch, { key, lawd, province: (province === 'gyeonggi' ? 'gyeonggi' : 'seoul') as Watch['province'], district, aptName: c.aptName, dong: c.dong, ...(houseType === 'villa' ? { type: houseType } : {}), base: baseOf(c) }].slice(-8),
-          );
-        }}
-      />
+      </section>
     </div>
   );
 }
@@ -1069,18 +1128,18 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
   const [more, setMore] = useState(false);
   if (!lawd) {
     return (
-      <p className="border-t border-line pt-5 text-sm text-mute">
+      <p className="text-sm text-mute">
         {province !== 'seoul' && province !== 'gyeonggi'
-          ? '실거래가는 서울과 경기 규제지역만 볼 수 있어요. 위 지도에서 구를 골라 보세요.'
+          ? '실거래가는 서울과 경기 규제지역만 볼 수 있어요. 위에서 구를 골라 보세요.'
           : !name
-          ? '위 지도나 목록에서 구를 고르면 단지별 실거래가를 볼 수 있어요.'
+          ? '위에서 구를 고르면 단지별 실거래가를 볼 수 있어요.'
           : `${name}${eunNeun(name)} 아직 실거래가를 지원하지 않아요. 서울 25개 구와 경기 규제지역을 볼 수 있어요.`}
       </p>
     );
   }
   if (!load || load.state === 'no_key') return null;
-  if (load.state === 'loading') return <p className="border-t border-line pt-5 text-sm text-mute" role="status">{name} 실거래가를 불러오는 중…</p>;
-  if (load.state === 'error') return <p className="border-t border-line pt-5 text-sm text-warn" role="status">{name} 실거래가를 불러오지 못했어요.</p>;
+  if (load.state === 'loading') return <p className="text-sm text-mute">{name} 실거래가를 불러오는 중…</p>;
+  if (load.state === 'error') return <p className="text-sm text-warn">{name} 실거래가를 불러오지 못했어요.</p>;
 
   const s = load.data.summary;
   const j = load.data.jeonse ?? null;
@@ -1090,7 +1149,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
   const affordable = s.recent.length ? s.recent.filter((t) => t.price <= maxPrice).length / s.recent.length : 0;
 
   return (
-    <section className="border-t border-line pt-5" aria-labelledby="market-detail">
+    <section aria-labelledby="market-detail">
       <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 id="market-detail" className="flex items-center gap-0.5 text-base font-bold">
         {name} {houseLabel === '아파트' ? '' : '빌라 '}최근 {load.data.months === 12 ? '1년' : `${load.data.months}개월`}
