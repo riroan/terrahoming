@@ -34,3 +34,11 @@ test('일부 지역만 받은 개요는 안내', async ({ page }) => {
   await page.goto('/map');
   await expect(page.getByText('일부 지역 자료를 받지 못해 빈칸으로 보여요.', { exact: false })).toBeVisible();
 });
+
+test('robots.txt는 API를 막고, 서비스 주소를 모르면 sitemap은 비어 있다', async ({ request }) => {
+  const robots = await (await request.get('/robots.txt')).text();
+  expect(robots).toContain('Disallow: /api/');
+  const sm = await (await request.get('/sitemap.xml')).text();
+  expect(sm).toContain('<urlset');
+  expect(sm).not.toContain('<url>');
+});

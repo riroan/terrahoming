@@ -21,6 +21,9 @@ RUN pnpm --filter web build:ingest
 
 FROM node:24-alpine AS runner
 WORKDIR /app
+# sitemap·robots가 실행 중에도 서비스 주소를 알게 (빌드 단계와 같은 값)
+ARG SITE_URL=
+ENV SITE_URL=$SITE_URL
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \

@@ -3,7 +3,7 @@
  * 쿠키·IP·기기 식별자·입력값은 보내지도 저장하지도 않는다. 브라우저의 추적 거부(DNT·GPC)면 보내지 않는다.
  */
 export type UsageKind = 'view' | 'error';
-export const USAGE_PAGES = ['/', '/map', '/decide'] as const;
+export const USAGE_PAGES = ['/', '/map', '/decide', '/complex'] as const;
 export type UsagePage = (typeof USAGE_PAGES)[number] | 'other';
 /** 하루에 새로 받는 이름(도구·오류)의 수 상한: 아무 이름이나 보내 표를 채우지 못하게 */
 export const USAGE_DAILY_LABELS = 300;
