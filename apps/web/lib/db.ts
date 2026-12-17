@@ -47,6 +47,12 @@ const SCHEMA = [
     failed INT NOT NULL DEFAULT 0,
     note VARCHAR(500) NULL
   ) DEFAULT CHARSET=utf8mb4`,
+  // 다른 기기로 옮기기: 브라우저에서 암호화한 덩어리만 (키는 링크의 # 뒤에만 있어 서버는 못 읽는다). 하루 뒤 지운다
+  `CREATE TABLE IF NOT EXISTS transfers (
+    id VARCHAR(32) NOT NULL PRIMARY KEY,
+    data MEDIUMTEXT NOT NULL,
+    expires_at DATETIME NOT NULL
+  ) DEFAULT CHARSET=utf8mb4`,
   // 사용 집계 (쿠키·IP·입력값 없이 날짜별 합계만): 화면·도구 열람 수와 화면 오류 (lib/usage.ts)
   `CREATE TABLE IF NOT EXISTS usage_daily (
     day DATE NOT NULL,

@@ -1,6 +1,7 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { TRANSFER_HASH, TRANSFER_HOURS, TRANSFER_MAX_CHARS, seal, unseal } from '@/lib/transfer';
 import { Help } from './ui';
 
 /** 이 기기에 저장하는 값들. 버전이 바뀌면 여기도 바꾼다 */
@@ -73,6 +74,48 @@ export function readBackup(text: string): Record<string, string> | null {
 export function DataBackup() {
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState('');
+  // 다른 기기로 옮기는 링크 (만든 뒤 보여 준다)
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const makeLink = async () => {
+    setBusy(true);
+    setLink('');
+    try {
+      const { data, key } = await seal(JSON.stringify(makeBackup()));
+      if (data.length > TRANSFER_MAX_CHARS) throw new Error('too_big');
+      const r = await fetch('/api/transfer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data }) });
+      if (!r.ok) throw new Error(String(r.status));
+      const { id } = (await r.json()) as { id: string };
+      setLink(`${window.location.origin}/#t=${id}.${key}`);
+      setMsg('');
+    } catch (e) {
+      setMsg(e instanceof Error && e.message === 'too_big' ? '저장된 내용이 많아 링크로 옮길 수 없어요. 파일로 내보내 주세요.' : '지금은 링크로 옮길 수 없어요. 파일로 내보내 주세요.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // 다른 기기에서 만든 링크(/#t=…)로 열었으면 받아서 가져온다
+  useEffect(() => {
+    const m = window.location.hash.match(TRANSFER_HASH);
+    if (!m) return;
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    void (async () => {
+      try {
+        const r = await fetch(`/api/transfer?id=${m[1]}`);
+        if (!r.ok) throw new Error(String(r.status));
+        const data = readBackup(await unseal(((await r.json()) as { data: string }).data, m[2]!));
+        if (!data) throw new Error('bad');
+        if (!window.confirm('다른 기기에서 옮긴 데이터로 이 기기에 저장된 내용을 바꿀까요?')) return;
+        for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
+        window.location.reload();
+      } catch {
+        setMsg('옮기기 링크가 만료됐거나 잘못됐어요. 보낸 기기에서 다시 만들어 주세요.');
+        document.getElementById('my-data')?.scrollIntoView({ block: 'center' });
+      }
+    })();
+  }, []);
 
   const exportFile = () => {
     const blob = new Blob([JSON.stringify(makeBackup(), null, 2)], { type: 'application/json' });
@@ -103,11 +146,12 @@ export function DataBackup() {
 
   const btn = 'min-h-11 px-2 text-sm text-mute underline underline-offset-4 hover:text-ink';
   return (
-    <footer className="mt-8 flex flex-wrap items-center gap-x-2 border-t border-line pt-4 print:hidden">
+    <footer id="my-data" className="mt-8 flex flex-wrap items-center gap-x-2 border-t border-line pt-4 print:hidden">
       <span className="flex items-center gap-0.5 text-sm text-mute">
         내 데이터
-        <Help term="내 데이터">입력한 조건과 기록은 서버로 보내지 않고 이 브라우저에만 저장돼요. 어떤 화면·도구를 열었는지와 화면 오류만 쿠키 없이 날짜별 합계로 세요(브라우저에서 추적 거부를 켜면 세지 않아요). 다른 기기로 옮길 때 파일로 내보내고 가져오세요.</Help>
+        <Help term="내 데이터">입력한 조건과 기록은 서버로 보내지 않고 이 브라우저에만 저장돼요. 어떤 화면·도구를 열었는지와 화면 오류만 쿠키 없이 날짜별 합계로 세요(브라우저에서 추적 거부를 켜면 세지 않아요). 다른 기기로는 '링크로 옮기기'(브라우저에서 암호화해 서버는 읽을 수 없는 채로 {TRANSFER_HOURS}시간 맡아요)나 파일로 옮겨요.</Help>
       </span>
+      <button type="button" onClick={() => void makeLink()} disabled={busy} className={btn}>링크로 옮기기</button>
       <button type="button" onClick={exportFile} className={btn}>내보내기</button>
       <button type="button" onClick={() => file.current?.click()} className={btn}>가져오기</button>
       <button type="button" onClick={clearAll} className={btn}>모두 지우기</button>
@@ -124,6 +168,26 @@ export function DataBackup() {
         }}
       />
       <span role="status" className="text-sm text-mute">{msg}</span>
+      {link && (
+        <div className="mt-2 w-full rounded-lg border border-line bg-panel p-3">
+          <label htmlFor="transfer-link" className="text-sm font-bold">다른 기기에서 {TRANSFER_HOURS}시간 안에 이 링크를 여세요</label>
+          <div className="mt-1 flex gap-2">
+            <input id="transfer-link" readOnly value={link} onFocus={(e) => e.target.select()} className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-stone px-2 text-[13px]" />
+            <button
+              type="button"
+              onClick={() => {
+                const done = () => setMsg('링크를 복사했어요.');
+                if (navigator.share) void navigator.share({ title: '테라호밍 내 데이터', url: link }).catch(() => {});
+                else void navigator.clipboard?.writeText(link).then(done, () => {});
+              }}
+              className="min-h-11 flex-none rounded-lg border border-ink px-3 text-sm font-bold"
+            >
+              {typeof navigator !== 'undefined' && 'share' in navigator ? '보내기' : '복사'}
+            </button>
+          </div>
+          <p className="mt-1 text-[13px] text-mute">링크를 가진 사람은 누구나 열 수 있으니 나에게만 보내세요.</p>
+        </div>
+      )}
     </footer>
   );
 }
