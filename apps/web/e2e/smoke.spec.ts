@@ -1135,7 +1135,7 @@ test('저축 로드맵: 소득의 %는 세전과 실수령 중 기준을 고르�
   await expect(page.getByText('세전 월소득 중 저축')).toBeVisible();
 });
 
-test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주고, 손익분기·민감도 표, 다시 열어도 기억한다', async ({ page }) => {
+test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주고(전세·집값 가정은 위 전월세 vs 매수와 같이), 손익분기·민감도 표, 다시 열어도 기억한다', async ({ page }) => {
   await openWithExample(page);
   await openDecide(page, '매수 vs 주식');
   // 예시 집값은 현금이 모자라 비교 대신 안내가 나온다
@@ -1149,14 +1149,19 @@ test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주�
   await page.locator('#bvi-bg').fill('5');
   await page.locator('#bvi-bg').blur();
   await expect(page.getByRole('status').filter({ hasText: /쪽이 .+ 많아요/ })).toBeVisible();
+  // 집값 상승률·전세는 위 '전월세 vs 매수'와 같이 쓴다 (아래에는 칸 없이 한 줄로)
+  await expect(page.locator('#bvi-growth')).toHaveCount(0);
+  await page.locator('#rvb-deposit').fill('40000');
+  await page.locator('#rvb-deposit').blur();
+  await expect(page.getByText(/전세 4억 · 집값 연 2% · 전세대출 4%: 위 ‘전월세 vs 매수’와 같아요/)).toBeVisible();
   // 주식이 많이 벌면 주식 쪽, 집값이 많이 오르고 주식이 못 벌면 매수 쪽
   await page.locator('#bvi-stock').fill('15');
-  await page.locator('#bvi-growth').fill('0');
-  await page.locator('#bvi-growth').blur();
+  await page.locator('#rvb-growth').fill('0');
+  await page.locator('#rvb-growth').blur();
   await expect(page.getByRole('status').filter({ hasText: '주식 쪽이' })).toBeVisible();
   await page.locator('#bvi-stock').fill('1');
-  await page.locator('#bvi-growth').fill('8');
-  await page.locator('#bvi-growth').blur();
+  await page.locator('#rvb-growth').fill('8');
+  await page.locator('#rvb-growth').blur();
   await expect(page.getByRole('status').filter({ hasText: '집을 사는 쪽이' })).toBeVisible();
   await expect(page.getByRole('table', { name: /매수가 많으면/ })).toContainText('집값 \\ 주식');
   await page.getByRole('group', { name: '비교 기간' }).getByRole('button', { name: '20년' }).click();
@@ -1165,7 +1170,7 @@ test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주�
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
   await openDecide(page, '매수 vs 주식');
   await expect(page.getByText(/20년 뒤 순자산/)).toBeVisible();
-  await expect(page.locator('#bvi-growth')).toHaveValue('8');
+  await expect(page.locator('#rvb-growth')).toHaveValue('8');
   await expect(page.locator('#bvi-budget')).toHaveValue('1000');
   await expect(page.locator('#bvi-bg')).toHaveValue('5');
   // ISA: 20년이면 넣는 돈이 총 한도 1억을 넘어 일반 계좌로 가는 몫이 생긴다

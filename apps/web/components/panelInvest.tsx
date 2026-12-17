@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { buyVsInvest, buyVsInvestBreakEven, formatManwon as won, INVEST_TAX, type BuyVsInvestInput, type InvestAccount, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
 import { Help, LineChart, MoneyInput, NumberInput, Select } from './ui';
+import { useDecideShared } from '@/lib/decideShared';
 
 /* ───────── 매수 vs 주식 ───────── */
 const KEY = 'homeready.buyinvest.v1';
@@ -23,13 +24,19 @@ const signed = (v: number) => {
   return `${v >= 0 ? '+' : '−'}${a >= 10_000 ? `${+(a / 10_000).toFixed(1)}억` : `${(Math.round(a / 100) * 100).toLocaleString('ko-KR')}만`}`;
 };
 
-export function BuyVsInvestPanel({ input, result, prefill }: {
+export function BuyVsInvestPanel({ input, result, prefill, linked = false }: {
   input: PurchaseInput;
   result: PurchaseResult;
   /** 지도·실거래가에서 고른 같은 단지 전세 (있으면 보증금 처음 값으로) */
   prefill?: { deposit: number; monthlyRent: number };
+  /** '살까 말까'에서 위 '전월세 vs 매수'와 보증금·월세·전세대출 금리·집값 상승률을 같이 쓴다 (이 칸들은 숨긴다) */
+  linked?: boolean;
 }) {
-  const [v, setV] = useState<Saved>(DEFAULTS);
+  const [own, setV] = useState<Saved>(DEFAULTS);
+  const shared = useDecideShared();
+  const v: Saved = linked
+    ? { ...own, growth: shared.growth, wolse: shared.monthlyRent > 0, rent: shared.monthlyRent, jeonseRate: shared.jeonseRate, deposit: shared.deposit }
+    : own;
   useEffect(() => {
     try {
       const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Saved> | null;
@@ -54,7 +61,7 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
     }
   }, []);
   const set = <K extends keyof Saved>(k: K, x: Saved[K]) => {
-    const next = { ...v, [k]: x };
+    const next = { ...own, [k]: x };
     setV(next);
     try {
       localStorage.setItem(KEY, JSON.stringify(next));
@@ -103,7 +110,7 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <div className="grid content-start gap-3">
         <div className="grid grid-cols-2 items-end gap-2">
-          <NumberInput id="bvi-growth" label="집값 연 상승" unit="%" value={v.growth} step={0.5} onChange={(n) => set('growth', n)} />
+          {!linked && <NumberInput id="bvi-growth" label="집값 연 상승" unit="%" value={v.growth} step={0.5} onChange={(n) => set('growth', n)} />}
           <NumberInput id="bvi-stock" label="주식 연 수익률" unit="%" value={v.stock} step={0.5} onChange={(n) => set('stock', n)}
             help={<Help term="주식 수익률">배당을 다시 넣는다고 보는 연평균 수익률이에요.</Help>} />
         </div>
@@ -126,6 +133,12 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
         </div>
         <Select id="bvi-account" label="주식 계좌" value={v.account} options={ACCOUNTS} onChange={(a) => set('account', a)}
           help={<Help term="주식 계좌 세금">해외주식 일반 계좌는 이익에서 연 {won(INVEST_TAX.overseas.deduction)}을 빼고 {INVEST_TAX.overseas.ratePct}%, ISA는 이익 {won(INVEST_TAX.isa.exempt)}까지 비과세·넘는 부분 {INVEST_TAX.isa.ratePct}%(납입은 연 {won(INVEST_TAX.isa.annualLimit)}, 못 채운 한도 이월, 총 {won(INVEST_TAX.isa.totalLimit)}까지이고 넘는 돈은 일반 계좌로 봐요), 국내주식은 양도세가 없다고 봐요. 마지막에 한 번 판다고 계산해요.</Help>} />
+        {linked ? (
+          <p className="text-sm text-mute">
+            {v.wolse ? `월세 ${won(deposit)}/${won(v.rent)}` : `전세 ${won(deposit)}`} · 집값 연 {+v.growth.toFixed(1)}% · 전세대출 {+v.jeonseRate.toFixed(2)}%: 위 &lsquo;전월세 vs 매수&rsquo;와 같아요
+          </p>
+        ) : (
+          <>
         <div>
           <p className="mb-1 text-sm text-mute">집을 안 사면 사는 곳</p>
           <div className="flex gap-1.5" role="group" aria-label="집을 안 사면 사는 곳">
@@ -138,6 +151,8 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
         </div>
         <MoneyInput id="bvi-deposit" label={v.wolse ? '보증금' : '전세금'} value={deposit} onChange={(n) => set('deposit', n)} steps={[1000, 5000]} />
         {v.wolse && <MoneyInput id="bvi-rent" label="월세" value={v.rent} onChange={(n) => set('rent', n)} steps={[10, 50]} />}
+          </>
+        )}
         <MoneyInput
           id="bvi-budget"
           label="매달 쓸 수 있는 돈"
@@ -151,9 +166,9 @@ export function BuyVsInvestPanel({ input, result, prefill }: {
         </p>
         <NumberInput id="bvi-bg" label="해마다 늘리기" unit="%" value={v.budgetGrowth} step={0.5} onChange={(n) => set('budgetGrowth', n)} />
         <details className="text-sm">
-          <summary className="flex min-h-11 cursor-pointer items-center text-mute">전세대출 금리·주거비 상승</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center text-mute">{linked ? '주거비 상승' : '전세대출 금리·주거비 상승'}</summary>
           <div className="grid grid-cols-2 items-end gap-2 pb-2">
-            <NumberInput id="bvi-jrate" label="전세대출 금리" unit="%" value={v.jeonseRate} step={0.25} onChange={(n) => set('jeonseRate', n)} />
+            {!linked && <NumberInput id="bvi-jrate" label="전세대출 금리" unit="%" value={v.jeonseRate} step={0.25} onChange={(n) => set('jeonseRate', n)} />}
             <NumberInput id="bvi-rg" label="주거비 연 상승" unit="%" value={v.rentGrowth} step={0.5} onChange={(n) => set('rentGrowth', n)} />
           </div>
         </details>

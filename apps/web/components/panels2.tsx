@@ -19,6 +19,7 @@ import {
 } from '@terrahoming/engine';
 import { Help, MoneyInput, NumberInput } from './ui';
 import { useDistrictMarket } from './marketData';
+import { setDecideShared, useDecideShared } from '@/lib/decideShared';
 
 /** 전세보증보험 기본 보증료율 (연 %, 보증금 기준) */
 const DEPOSIT_INSURANCE_PCT = 0.12;
@@ -476,13 +477,27 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
   const where = `${district ?? ''}${prefill?.type === 'villa' ? ' 빌라' : ''}`;
   const jeonseRatio = market?.jeonse && market.jeonse.pairs >= 5 ? market.jeonse.ratio : 0;
   const conversionPct = market?.jeonse && (market.jeonse.conversionPairs ?? 0) >= 5 ? (market.jeonse.conversionPct ?? 0) : 0;
-  const [monthlyRent, setMonthlyRent] = useState(prefill?.monthlyRent ?? 0);
+  // 보증금·월세·전세대출 금리·집값 상승률은 아래 '매수 vs 주식'과 같이 쓴다 (기기에 기억)
+  const shared = useDecideShared();
+  // 지도에서 고른 전월세로 왔으면 그 값으로 (prefill이 바뀌면 key로 다시 그린다)
+  // 넣기 전 첫 화면에서도 그 값으로 보이게, 넣을 때까지는 prefill을 쓴다
+  const [applied, setApplied] = useState(!prefill);
+  useEffect(() => {
+    if (prefill) setDecideShared({ deposit: prefill.deposit, monthlyRent: prefill.monthlyRent });
+    setApplied(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const monthlyRent = !applied && prefill ? prefill.monthlyRent : shared.monthlyRent;
+  const setMonthlyRent = (n: number) => setDecideShared({ monthlyRent: Math.max(0, n) });
   const wolse = monthlyRent > 0;
   const [years, setYears] = useState(5);
-  const [growth, setGrowth] = useState(2);
+  const growth = shared.growth;
+  const setGrowth = (n: number) => setDecideShared({ growth: n });
   const [opp, setOpp] = useState(3);
-  const [deposit, setDeposit] = useState(() => prefill?.deposit ?? Math.round((result.price * 0.55) / 1000) * 1000);
-  const [jeonseRate, setJeonseRate] = useState(4);
+  const deposit = (!applied && prefill ? prefill.deposit : shared.deposit) ?? Math.round((result.price * 0.55) / 1000) * 1000;
+  const setDeposit = (n: number) => setDecideShared({ deposit: n });
+  const jeonseRate = shared.jeonseRate;
+  const setJeonseRate = (n: number) => setDecideShared({ jeonseRate: n });
   // 전세보증보험 (HUG 아파트 연 0.1~0.15% 안팎, 기본으로 가입한다고 본다)
   const [insured, setInsured] = useState(true);
   const tax = useMemo(() => holdingTax(result.price).total, [result.price]);

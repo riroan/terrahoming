@@ -778,7 +778,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
       <section aria-labelledby="decide-invest-h" className="border-t border-line pt-8">
         <h2 id="decide-invest-h" className="mb-3 text-lg font-bold">매수 vs 주식</h2>
         <PanelBoundary key="invest">
-          <BuyVsInvestPanel input={effectiveInput} result={result} prefill={rentPrefill ?? undefined} />
+          <BuyVsInvestPanel input={effectiveInput} result={result} prefill={rentPrefill ?? undefined} linked />
         </PanelBoundary>
       </section>
     </div>
