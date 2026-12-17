@@ -723,3 +723,14 @@ test('시세 지도: 세대수·역 거리 필터는 서버에 넘기고 K-apt �
   expect(urls.length).toBeGreaterThan(0);
   for (const u of urls) expect(['hh', 'sub', 'park'].map((k) => new URL(u).searchParams.get(k))).toEqual(['500', '5', null]);
 });
+
+test('시세 지도: 자료를 모은 때를 보여 주고, 새벽 배치가 하루 반 넘게 늦으면 알린다', async ({ page }) => {
+  await mockMap(page);
+  // 구 자료는 2026-12-10 04:30(한국 시간)에 모았다
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00+09:00'));
+  await page.goto('/map');
+  await expect(page.getByText('국토교통부 실거래 12월 10일 04:30 기준')).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-12-12T12:00:00+09:00'));
+  await page.reload();
+  await expect(page.getByRole('note').filter({ hasText: '자료가 12월 10일 04:30 이후로 새로 들어오지 않았어요' })).toBeVisible();
+});

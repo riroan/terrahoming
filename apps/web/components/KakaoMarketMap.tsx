@@ -194,6 +194,15 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   const [level, setLevel] = useState<Level>('gu');
   const [picked, setPicked] = useState<Item | null>(null);
   const [note, setNote] = useState('');
+  // 자료를 모은 시각 (새벽 배치가 통계를 다시 만든 때). 하루 반 넘게 지나면 배치가 늦어진 것
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    getItems(`/api/market/map?level=gu&type=${type}`).then((d) => alive && setUpdatedAt(d.updatedAt ?? null), () => {});
+    return () => {
+      alive = false;
+    };
+  }, [type]);
   /** 단지 단계에서 화면 안 단지 (지도 아래 목록, 거래 많은 순) */
   const [list, setList] = useState<Item[]>([]);
   const [more, setMore] = useState(LIST_STEP);
@@ -577,6 +586,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
           </div>
         )}
       </div>
+      {state === 'ok' && updatedAt && <DataAge at={updatedAt} />}
       {state === 'ok' && list.length > 0 && (
         <section className="mt-3" aria-label={`이 화면의 단지 ${list.length}곳`}>
           <h2 className="text-base font-bold">이 화면의 단지 <span className="text-sm font-normal text-mute">{list.length}곳 · 거래 많은 순</span></h2>
@@ -644,5 +654,23 @@ export function MapWatchRow({ w, maxPrice, onOpen, onRemove }: { w: Watched; max
         ✕
       </button>
     </li>
+  );
+}
+
+/** 이보다 오래되면 '자료가 늦어지고 있어요' (새벽 배치는 매일 04:10) */
+export const STALE_HOURS = 36;
+/** 지도 자료를 모은 때. 오래됐으면 알린다 */
+export function DataAge({ at, now = Date.now() }: { at: string; now?: number }) {
+  const t = Date.parse(at);
+  if (!Number.isFinite(t)) return null;
+  const k = new Date(t + 9 * 3_600_000);
+  const when = `${k.getUTCMonth() + 1}월 ${k.getUTCDate()}일 ${String(k.getUTCHours()).padStart(2, '0')}:${String(k.getUTCMinutes()).padStart(2, '0')}`;
+  const stale = now - t > STALE_HOURS * 3_600_000;
+  return stale ? (
+    <p className="mt-2 border-l-[3px] border-warn bg-panel px-3 py-2 text-[13px] font-bold" role="note">
+      자료가 {when} 이후로 새로 들어오지 않았어요. 최근 거래가 빠졌을 수 있어요.
+    </p>
+  ) : (
+    <p className="mt-2 text-[12px] text-mute">국토교통부 실거래 {when} 기준</p>
   );
 }
