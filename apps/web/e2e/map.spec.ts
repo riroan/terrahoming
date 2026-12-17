@@ -734,3 +734,15 @@ test('시세 지도: 자료를 모은 때를 보여 주고, 새벽 배치가 하
   await page.reload();
   await expect(page.getByRole('note').filter({ hasText: '자료가 12월 10일 04:30 이후로 새로 들어오지 않았어요' })).toBeVisible();
 });
+
+test('시세 지도: 단지 카드에서 단지 페이지로 가는 링크 (주소로 공유)', async ({ page, request }) => {
+  await mockMap(page);
+  await page.goto('/map');
+  await page.getByRole('button', { name: /^강남 / }).click();
+  await page.getByRole('button', { name: /^역삼동/ }).click();
+  await page.getByRole('button', { name: /^가단지 .*최근 거래/ }).click();
+  const href = await page.getByRole('dialog', { name: '가단지 최근 거래' }).getByRole('link', { name: '단지 페이지' }).getAttribute('href');
+  expect(href).toBe(`/complex?${new URLSearchParams({ lawd: '11680', dong: '역삼동', jibun: '1', name: '가단지' })}`);
+  // 테스트 서버에는 DB가 없어 단지 페이지는 없는 페이지
+  expect((await request.get(href!)).status()).toBe(404);
+});

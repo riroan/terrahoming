@@ -136,7 +136,7 @@ const APT_FILTERS: ReadonlyArray<{ k: string; label: string; opts: ReadonlyArray
 type AptFilter = Record<string, string>;
 const pick = (opts: ReadonlyArray<readonly [string, string]>, v: string | undefined) => (opts.some(([k]) => k === v) ? v! : opts[0]![0]);
 /** K-apt 단지 정보 한 줄: '1,200세대 · 24개 동 · 2호선 사당역 걸어서 5분 이내 · 세대당 주차 1.3대 · 계단식 · 지역난방 · 시공 현대건설' */
-function kaptLine(k: NonNullable<Item['kapt']>): string {
+export function kaptLine(k: NonNullable<Item['kapt']>): string {
   return [
     `${k.households.toLocaleString('ko-KR')}세대`,
     k.buildings ? `${k.buildings}개 동` : '',
@@ -536,6 +536,14 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
                   이 값으로 살 수 있나 보기
                 </button>
               </>
+            )}
+            {picked.lawd && picked.jibun && picked.dong && (
+              <a
+                href={`/complex?${new URLSearchParams({ lawd: picked.lawd, dong: picked.dong, jibun: picked.jibun, name: picked.name })}`}
+                className="ml-3 inline-flex min-h-11 items-center text-sm font-bold underline underline-offset-2"
+              >
+                단지 페이지
+              </a>
             )}
             <a
               href={`https://map.kakao.com/link/map/${encodeURIComponent(picked.name)},${picked.lat},${picked.lng}`}
