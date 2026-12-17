@@ -2,6 +2,7 @@
 
 import { formatManwon as won } from '@terrahoming/engine';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { LineChart } from './ui';
 import { VIEW_KEY, WATCH_MAX, useStored, type Item, type Watched } from './KakaoMarketMap';
 
@@ -10,8 +11,21 @@ export function ComplexActions({ item }: { item: Item }) {
   const router = useRouter();
   const [watch, setWatch] = useStored<Watched[]>('homeready.apt.watch.v1', []);
   const watching = watch.some((w) => w.id === item.id);
+  const [copied, setCopied] = useState(false);
+  const share = () => {
+    const url = window.location.href;
+    if (navigator.share) void navigator.share({ title: `${item.name} 실거래가`, url }).catch(() => {});
+    else
+      void navigator.clipboard?.writeText(url).then(
+        () => setCopied(true),
+        () => {},
+      );
+  };
   return (
     <div className="flex flex-wrap gap-2">
+      <button type="button" onClick={share} className="min-h-11 rounded-lg border border-line px-3 text-sm">
+        {copied ? '링크를 복사했어요' : '링크 공유'}
+      </button>
       <button
         type="button"
         aria-pressed={watching}
