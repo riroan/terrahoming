@@ -27,7 +27,7 @@ import {
 import { Help, LineChart, NumberInput, MoneyInput, Select, field, labelCls } from './ui';
 import { downloadIcs, type DayEvent } from './ics';
 import { RATE_TYPE_NAME, addDealDays, fmtDealDate, isWeekend, loadDealDates, saveDealDates, type CurrentHome } from './panels3';
-import { useJson } from './MarketPanel';
+import { useJson } from './marketData';
 
 // 보유세는 6월 1일 소유자에게 매긴다: 5월 중순~6월 1일 잔금이면 알려 준다
 // 몇 년 뒤 추정치는 100만 원 단위로

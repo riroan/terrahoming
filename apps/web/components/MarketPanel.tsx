@@ -37,83 +37,13 @@ import { KakaoMarketMap, MapWatchRow, shortName, useStored, type Item, type Watc
 import { CAPITAL_CONTEXT, CAPITAL_MAP, CAPITAL_SEOUL, GYEONGGI_DISTRICTS } from '@/lib/capitalMap';
 import { Help, LineChart, Select, field, labelCls } from './ui';
 import { track } from './Usage';
-
-type Load<T> = { state: 'loading' } | { state: 'ok'; data: T } | { state: 'no_key' } | { state: 'error' };
-
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
-/** 서버가 (예전 버전이거나 고장으로) 다른 모양을 주면 화면이 깨지지 않게 오류로 본다 */
-export function looksValid(url: string, d: unknown): boolean {
-  if (!isObj(d)) return false;
-  const path = new URL(url, 'http://x').pathname;
-  if (path.endsWith('/status')) return typeof d.available === 'boolean';
-  if (path.endsWith('/overview')) return Array.isArray(d.districts) && d.districts.every((x) => isObj(x) && typeof x.code === 'string');
-  if (path.endsWith('/jeonse-check')) return d.bench === null || (isObj(d.bench) && typeof d.bench.median === 'number' && typeof d.bench.samples === 'number');
-  if (path.endsWith('/search')) return Array.isArray(d.hits) && d.hits.every((x) => isObj(x) && typeof x.code === 'string' && typeof x.aptName === 'string');
-  const s = d.summary;
-  return (
-    isObj(s) && typeof s.count === 'number' && isObj(s.bands) && Array.isArray(s.monthly) && Array.isArray(s.recent) &&
-    (d.complexes === undefined || Array.isArray(d.complexes)) &&
-    (d.jeonse === undefined || d.jeonse === null || (isObj(d.jeonse) && isObj(d.jeonse.bands)))
-  );
-}
-
-/** 같은 주소는 한 번만 받는다 (탭을 오가도 다시 부르지 않게) */
-const memo = new Map<string, Promise<Load<unknown>>>();
-function getJson<T>(url: string): Promise<Load<T>> {
-  let p = memo.get(url);
-  if (!p) {
-    p = fetch(url)
-      .then(async (r): Promise<Load<unknown>> => {
-        if (r.ok) {
-          const data: unknown = await r.json();
-          return looksValid(url, data) ? { state: 'ok', data } : { state: 'error' };
-        }
-        const body = (await r.json().catch(() => ({}))) as { error?: string };
-        return body.error === 'no_key' ? { state: 'no_key' } : { state: 'error' };
-      })
-      .catch((): Load<unknown> => ({ state: 'error' }));
-    memo.set(url, p);
-    // 실패는 다음에 다시 시도할 수 있게 지운다
-    // 일부만 받은 개요(partial)도 다음에 다시 받는다
-    p.then((r) => (r.state === 'error' || (r.state === 'ok' && isObj(r.data) && (r.data.partial === true || r.data.rentPartial === true))) && memo.delete(url));
-  }
-  return p as Promise<Load<T>>;
-}
-
-export function useJson<T>(url: string | null): Load<T> | null {
-  const [v, setV] = useState<{ url: string; load: Load<T> } | null>(null);
-  useEffect(() => {
-    if (!url) return;
-    let live = true;
-    getJson<T>(url).then((load) => live && setV({ url, load }));
-    return () => {
-      live = false;
-    };
-  }, [url]);
-  if (!url) return null;
-  return v && v.url === url ? v.load : { state: 'loading' };
-}
-
-/** 다른 탭에서 쓰는 지역 시세 (같은 주소라 지도 탭과 한 번만 받는다) */
-export function useMarketAvailable(): boolean {
-  const s = useJson<{ available: boolean }>('/api/market/status');
-  return s?.state === 'ok' && s.data.available;
-}
-
-export function useDistrictMarket(district: string, type: HouseType = 'apt'): DetailData | null {
-  const lawd = LAWD_CODES[district];
-  const available = useMarketAvailable();
-  const load = useJson<DetailData>(lawd && available ? `/api/market/${lawd}?months=6${typeQ(type)}` : null);
-  return load?.state === 'ok' ? load.data : null;
-}
+import { returnState, typeQ, useJson, type DetailData, type HouseType, type Load } from './marketData';
+export type { HouseType } from './marketData';
 
 const complexId = (c: { dong: string; aptName: string; buildYear: number }) => `${c.dong}|${c.aptName}|${c.buildYear}`;
 /** 예전에 저장한 관심 단지 키(동|단지명)도 맞춰 본다 */
 const sameComplex = (key: string, c: Complex) => key === complexId(c) || key === `${c.dong}|${c.aptName}`;
 
-/** 관심 단지 (기기에 저장) */
-export type HouseType = 'apt' | 'villa';
-const typeQ = (t: HouseType | undefined) => (t === 'villa' ? '&type=villa' : '');
 const watchType = (w: Watch): HouseType => w.type ?? 'apt';
 
 interface Watch {
@@ -234,7 +164,6 @@ const CHANGE_PAINT: Array<[string, number]> = [
   ['var(--color-brick)', 0.85],
 ];
 const signedPct = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x * 100).toFixed(1)}%`;
-type DetailData = { months: number; asOf?: string | null; summary: MarketSummary; complexes?: Complex[]; jeonse?: JeonseSummary | null; signals?: MarketSignals };
 const BINS = 5;
 const CAPITAL_SEOUL_LABEL = { x: 404, y: 300 };
 /** 최근 3개월 평균 ÷ 그 앞 3개월 평균 − 1 (월별 거래가 6달 이상일 때) */
@@ -551,14 +480,6 @@ const m2 = (a: number) => `${a.toFixed(a < 100 ? 1 : 0)}\u2060㎡`;
 /** 이 가격·면적으로 사면: 남거나 모자라는 현금(+면 남음), 월 상환액, 기본 조건으로 되는 정책대출 이름 */
 export type Evaluate = (price: number, areaM2: number) => { cashGap: number; monthly: number; policy: string[] };
 
-/** 탭을 옮겨 MarketPanel이 사라져도 남는, 마지막으로 연 단지 */
-let lastFocus: { district: string; key: string } | null = null;
-/** 사용자가 단지를 열었을 때만 그 카드로 스크롤한다 (기간 바꾸기·탭 복귀로 다시 그릴 때는 그대로) */
-let pendingScroll = false;
-/** 다른 탭에서 실거래가로 돌아올 때 열어 둔 단지 카드로 내려가게 한다 */
-export function scrollToOpenComplexOnReturn() {
-  pendingScroll = true;
-}
 
 type Place = { province: 'seoul' | 'gyeonggi'; district: string };
 const GU_OPTIONS: Array<[string, string]> = [
@@ -633,21 +554,21 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
     }
   };
   // 다른 화면에 갔다 와도 열어 둔 단지를 다시 연다 (같은 구일 때)
-  const [focus, setFocusRaw] = useState<string | null>(() => (lastFocus?.district === district ? lastFocus.key : null));
+  const [focus, setFocusRaw] = useState<string | null>(() => (returnState.lastFocus?.district === district ? returnState.lastFocus.key : null));
   const setFocus = (key: string | null, inDistrict = district) => {
-    lastFocus = key ? { district: inDistrict, key } : null;
+    returnState.lastFocus = key ? { district: inDistrict, key } : null;
     setFocusRaw(key);
   };
   // 목록·관심 단지·전체 찾기에서 연 경우: 같은 단지를 다시 눌러도 다시 열고 그 카드로 내려간다
   const [openSeq, setOpenSeq] = useState(0);
   const openComplex = (key: string, inDistrict = district) => {
     setFocus(key, inDistrict);
-    pendingScroll = true;
+    returnState.pendingScroll = true;
     setOpenSeq((n) => n + 1);
   };
   // 구가 바뀌면 전에 연 단지는 닫는다
   useEffect(() => {
-    if (lastFocus && lastFocus.district !== district) setFocus(null);
+    if (returnState.lastFocus && returnState.lastFocus.district !== district) setFocus(null);
   }, [district]); // 구가 바뀔 때만
   const [watch, setWatch] = useWatchlist();
   // 지도 단지 카드에서 담은 관심 단지 (아파트)
@@ -1392,8 +1313,8 @@ function ComplexFinder({ unit = '단지', complexes, jeonse, maxPrice, onUsePric
   const cardRef = useRef<HTMLDivElement>(null);
   // 다른 곳(예산 안의 단지, 관심 단지, 전체 찾기)에서 열었으면 그 카드로 바로 내려간다
   useEffect(() => {
-    if (!pendingScroll || !initial) return;
-    pendingScroll = false;
+    if (!returnState.pendingScroll || !initial) return;
+    returnState.pendingScroll = false;
     cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [initial]);
   return (
@@ -1689,24 +1610,3 @@ function ComplexDots({ complex, maxPrice }: { complex: Complex; maxPrice: number
 }
 
 /** 매매가 입력 아래: 이 구의 면적대별 중앙값으로 바로 채우기 */
-export function PriceHint({ district, onPick }: { district: string; onPick: (price: number, over85: boolean) => void }) {
-  const m = useDistrictMarket(district);
-  if (!m || m.summary.count === 0) return null;
-  const bands = (Object.keys(AREA_BANDS) as AreaBand[]).filter((b) => m.summary.bands[b].count >= 3);
-  if (bands.length === 0) return null;
-  return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px] text-mute print:hidden" role="group" aria-label={`매매가를 ${district} 시세 중앙값으로`}>
-      <span aria-hidden>{district} 중앙값</span>
-      {bands.map((b) => (
-        <button
-          key={b}
-          type="button"
-          onClick={() => onPick(Math.round(m.summary.bands[b].median), b === 'large')}
-          className="num min-h-10 rounded-full border border-line px-2.5 hover:border-ink hover:text-ink"
-        >
-          {AREA_BANDS[b].short} {won(m.summary.bands[b].median)}
-        </button>
-      ))}
-    </div>
-  );
-}

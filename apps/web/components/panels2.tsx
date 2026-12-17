@@ -18,7 +18,7 @@ import {
   saleGain,
 } from '@terrahoming/engine';
 import { Help, MoneyInput, NumberInput } from './ui';
-import { useDistrictMarket } from './MarketPanel';
+import { useDistrictMarket } from './marketData';
 
 /** 전세보증보험 기본 보증료율 (연 %, 보증금 기준) */
 const DEPOSIT_INSURANCE_PCT = 0.12;

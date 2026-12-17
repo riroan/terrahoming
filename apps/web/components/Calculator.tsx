@@ -37,7 +37,7 @@ import { Help, MoneyInput, NumberInput, Select, districtOptions, panel } from '.
 import { BuyVsInvestPanel } from './panelInvest';
 import { ComparePanel, LeversPanel, RepaymentPanel, SAVINGS_ASSUME, SavingsPanel, SchedulePanel, type Scenario } from './panels';
 import { QuickStart } from './QuickStart';
-import { PriceHint, scrollToOpenComplexOnReturn } from './MarketPanel';
+import { PriceHint, scrollToOpenComplexOnReturn } from './marketData';
 import { DECIDE_HANDOFF_KEY, type DecideHandoff } from '@/lib/handoff';
 import { track } from './Usage';
 import { FundingPanel, RefinancePanel, SubscriptionPanel } from './panels4';
