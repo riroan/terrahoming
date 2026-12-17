@@ -728,6 +728,15 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
             setWatch={setMapWatch}
             focus={mapFocus}
             onGu={onGu}
+            corner={
+              <button
+                type="button"
+                onClick={() => document.getElementById('market-detail-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="min-h-10 rounded-lg border border-line bg-panel px-3 text-sm font-bold shadow-md"
+              >
+                {district} 시세 ↓
+              </button>
+            }
           />
         ) : (
         <>

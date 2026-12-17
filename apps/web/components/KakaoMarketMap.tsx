@@ -166,7 +166,7 @@ export function getItems(url: string) {
   return p;
 }
 
-export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false, search = false, onSdkError, leading, watch, setWatch, focus, onGu }: {
+export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false, search = false, onSdkError, leading, watch, setWatch, focus, onGu, corner }: {
   jsKey: string;
   type: 'apt' | 'villa';
   maxPrice: number;
@@ -186,6 +186,8 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   focus?: { item: Item; seq: number } | null;
   /** 구를 누르거나 단지를 열면 그 구 코드 (지도 아래 구 시세가 따라간다) */
   onGu?: (lawd: string) => void;
+  /** 지도 오른쪽 아래에 띄울 것 (지도 아래로 내려가는 버튼 등, 단지 카드가 열리면 숨긴다) */
+  corner?: React.ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KMap | null>(null);
@@ -490,6 +492,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
             내 위치
           </button>
         )}
+        {state === 'ok' && !picked && corner && <div className="absolute bottom-2 right-14 z-10">{corner}</div>}
         {state === 'ok' && note && (
           <p className={`pointer-events-none absolute inset-x-3 ${maxPrice > 0 ? 'top-14' : 'top-3'} z-10 mx-auto w-fit rounded-lg bg-panel px-3 py-2 text-center text-[13px] shadow-md`} role="status">
             {note}

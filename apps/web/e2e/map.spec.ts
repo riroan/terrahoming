@@ -746,3 +746,14 @@ test('시세 지도: 단지 카드에서 단지 페이지로 가는 링크 (주�
   // 테스트 서버에는 DB가 없어 단지 페이지는 없는 페이지
   expect((await request.get(href!)).status()).toBe(404);
 });
+
+test('시세 지도: 구를 누르면 지도 위 버튼이 그 구 시세를 가리키고, 누르면 지도 아래 구 시세로 내려간다', async ({ page }) => {
+  await mockMap(page);
+  await page.goto('/map');
+  await page.getByRole('button', { name: /^강남 / }).click();
+  const jump = page.getByRole('button', { name: '강남구 시세 ↓' });
+  await expect(jump).toBeVisible();
+  await expect(page.locator('#market-gu')).toContainText('강남구');
+  await jump.click();
+  await expect(page.locator('#market-gu')).toBeInViewport();
+});
