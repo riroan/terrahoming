@@ -65,3 +65,27 @@ test('접근성: 다크 모드 빠른 시작, 빈 필수 칸, 현금 부족 상�
   await expect(page.getByText('현금 부족', { exact: true }).first()).toBeVisible();
   expect(await scan()).toEqual([]);
 });
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`접근성(${scheme}): 살까 말까, 시세 지도(구별 색칠·구 시세·단지 찾기)`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockMarket(page);
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('homeready.calculator.v2'))
+        localStorage.setItem('homeready.calculator.v2', JSON.stringify({ province: 'seoul', district: '노원구', input: { region: 'regulated', owner: 'firstTime', price: 50000, cash: 35000, annualIncome: 9000, ratePct: 4, termYears: 30, rateType: 'mixed', lender: 'bank', creditBalance: 0, creditRatePct: 5.5, otherAnnualDebt: 0, over85: false } }));
+    });
+    const scan = async (where: string) =>
+      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => `${where}: ${v.id} ${v.nodes[0]?.target.join(' ')}`);
+    await page.goto('/decide');
+    await page.locator('[data-ready]').waitFor({ state: 'attached' });
+    await expect(page.getByText(/10년 뒤 순자산/)).toBeVisible();
+    const found = await scan('살까 말까');
+    await page.goto('/map');
+    await page.getByRole('heading', { name: /노원구 최근 6개월/ }).waitFor();
+    // 단지 하나를 열어 단지 카드·관심 단지까지
+    await page.getByRole('list', { name: '찾은 단지' }).getByRole('button').first().click();
+    await page.getByRole('button', { name: '☆ 관심 단지' }).click();
+    found.push(...(await scan('시세 지도')));
+    expect([...new Set(found)]).toEqual([]);
+  });
+}

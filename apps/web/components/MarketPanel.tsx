@@ -928,6 +928,8 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
       </div>
 
 
+      {/* 지도 아래: 흰 패널 안에 (계산기에 있을 때처럼 글자 대비를 지키게). 첫 칸은 위 구분선 없이 */}
+      <div className="grid gap-6 rounded-2xl border border-line bg-panel p-3 min-[360px]:p-4 sm:p-5 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0">
       {watchCount > 0 && (
         <section className="border-t border-line pt-5" aria-label={`관심 단지 ${watchCount}곳`}>
           <h2 className="flex items-center gap-0.5 text-base font-bold">
@@ -1020,6 +1022,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
           }}
         />
       </section>
+      </div>
     </div>
   );
 }
