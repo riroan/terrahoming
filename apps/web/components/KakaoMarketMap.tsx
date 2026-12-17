@@ -193,7 +193,6 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   const mapRef = useRef<KMap | null>(null);
   const overlays = useRef<KOverlay[]>([]);
   const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
-  const [level, setLevel] = useState<Level>('gu');
   const [picked, setPicked] = useState<Item | null>(null);
   const [note, setNote] = useState('');
   // 자료를 모은 시각 (새벽 배치가 통계를 다시 만든 때). 하루 반 넘게 지나면 배치가 늦어진 것
@@ -328,7 +327,6 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
           getItems(url).then(
             (d) => {
               if (my !== seq || !alive) return;
-              setLevel(lv);
               // 단지 단계를 벗어나면 열어 둔 단지 카드는 닫는다 (지도를 가리지 않게)
               if (lv !== 'complex') setPicked(null);
               setNote(d.truncated ? '단지가 많아 거래가 많은 곳부터 일부만 보여요. 더 확대해 보세요.' : byYear && lv !== 'complex' ? '필터는 단지가 보일 만큼 확대하면 적용돼요.' : '');
