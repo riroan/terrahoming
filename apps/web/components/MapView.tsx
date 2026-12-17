@@ -8,6 +8,7 @@ import { KakaoPresaleMap } from './KakaoPresaleMap';
 import { MarketPanel, type Evaluate } from './MarketPanel';
 import { DECIDE_HANDOFF_KEY, type DecideHandoff } from '@/lib/handoff';
 import { track } from './Usage';
+import { readMapBasis } from '@/lib/mapBasis';
 
 /** 계산기에 저장된 조건이 있으면 그 조건으로 살 수 있는 최대 매매가 (없으면 0: 색칠 안 함). 분양은 중개보수가 없어 따로 */
 /** 계산기에 저장된 보유 현금 (없으면 0) */
@@ -23,6 +24,9 @@ function savedCash(): number {
   }
 }
 function savedMaxPrice(presale: boolean): number {
+  // 계산기가 저장한 조건 (보증금·판 돈을 더한 현금과 고른 규칙). 없으면 예전처럼 저장된 입력으로
+  const b = readMapBasis();
+  if (b) return Math.max(0, maxAffordablePrice({ ...b.basis.input, presale: presale || undefined }, b.rules).price);
   try {
     const s = JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? 'null') as { input?: PurchaseInput } | null;
     const blank = JSON.parse(localStorage.getItem('homeready.blank.v1') ?? '[]') as unknown;
@@ -36,16 +40,17 @@ function savedMaxPrice(presale: boolean): number {
   }
 }
 
-type SavedHousehold = { newlywed?: boolean; newborn?: boolean; dualIncome?: boolean; netAssets?: number; single?: boolean; age?: number };
+type SavedHousehold = { newlywed?: boolean; newborn?: boolean; dualIncome?: boolean; netAssets?: number | null; single?: boolean; age?: number };
 /** 구 시세 '예산 안의 단지'의 필요 현금·월 상환·정책대출 (계산기에 저장된 조건으로) */
 function savedEvaluate(): { evaluate: Evaluate; annualIncome: number } {
   const none: Evaluate = () => ({ cashGap: 0, monthly: 0, policy: [] });
   try {
-    const s = JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? 'null') as { input?: PurchaseInput; household?: SavedHousehold } | null;
-    const input = s?.input;
+    const b = readMapBasis();
+    const s = b ? null : (JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? 'null') as { input?: PurchaseInput; household?: SavedHousehold } | null);
+    const input = b ? { ...b.basis.input, price: 0 } : s?.input;
     if (!input || !(input.cash > 0) || !(input.annualIncome > 0)) return { evaluate: none, annualIncome: 0 };
-    const h = s?.household ?? {};
-    const rules = getRuleSet(new Date());
+    const h: SavedHousehold = (b ? b.basis.household : s?.household) ?? {};
+    const rules = b ? b.rules : getRuleSet(new Date());
     return {
       annualIncome: input.annualIncome,
       evaluate: (price, areaM2) => {

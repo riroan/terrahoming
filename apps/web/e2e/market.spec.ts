@@ -532,3 +532,18 @@ test('관심 단지: 담은 지 한 달이 넘으면 같은 기간 예금과 견
   // 1년 연 3.5% 예금 = +3.5%
   await expect(page.getByRole('region', { name: '관심 단지' }).getByText('예금이면 +3.5%')).toBeVisible();
 });
+
+test('시세 지도: 계산기의 돌려받을 보증금과 2027 가정 규칙을 그대로 써서 최대 매매가가 계산기와 같다', async ({ page }) => {
+  await mockMarket(page);
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('e2e.basis')) return;
+    sessionStorage.setItem('e2e.basis', '1');
+    localStorage.setItem('homeready.calculator.v2', JSON.stringify({ province: 'seoul', district: '노원구', mode: 'reverse', leaseDeposit: 20000, input: { region: 'regulated', owner: 'firstTime', price: 90000, cash: 15000, annualIncome: 9000, ratePct: 4, termYears: 30, rateType: 'mixed', lender: 'bank', creditBalance: 3000, creditRatePct: 5.5, otherAnnualDebt: 0, over85: false } }));
+  });
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  // 계산기가 보여 주는 최대 매매가 (보유 현금 1.5억 + 돌려받을 보증금 2억)
+  const shown = (await page.getByRole('status').filter({ hasText: '최대 매매가' }).first().innerText()).match(/최대 매매가 ([\d억,만 ]+)원/)![1]!.trim();
+  await page.goto('/map');
+  await expect(page.getByText(new RegExp(`내 최대 매매가\\(${shown}\\) 이하인 비율`))).toBeVisible();
+});

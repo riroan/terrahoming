@@ -31,6 +31,7 @@ export const STORAGE_KEYS = [
   'homeready.map.type.v1',
   'homeready.map.gu.v1',
   'homeready.map.mode.v1',
+  'homeready.mapBasis.v1',
 ] as const;
 
 interface Backup {

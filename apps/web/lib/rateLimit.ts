@@ -1,6 +1,8 @@
 /**
  * 아주 단순한 IP별 횟수 제한 (파드 메모리에서만 센다. IP는 어디에도 저장하지 않고 창이 지나면 잊는다).
  * 파드가 여러 개면 파드마다 따로 세므로 상한은 대략적이다.
+ * 주의: ingress-nginx가 X-Real-IP를 실제 접속 주소로 덮어쓴다는 전제다. ingress 없이 앱을 바로 열면
+ * (port-forward 등) 보내는 쪽이 이 헤더를 꾸며 제한을 피할 수 있으니 바깥에 그렇게 열지 않는다.
  */
 const buckets = new Map<string, Map<string, { n: number; until: number }>>();
 

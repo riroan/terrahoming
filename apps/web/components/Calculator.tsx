@@ -40,6 +40,7 @@ import { QuickStart } from './QuickStart';
 import { PriceHint, scrollToOpenComplexOnReturn } from './marketData';
 import { DECIDE_HANDOFF_KEY, type DecideHandoff } from '@/lib/handoff';
 import { track } from './Usage';
+import { MAP_BASIS_KEY, type MapBasis } from '@/lib/mapBasis';
 import { FundingPanel, RefinancePanel, SubscriptionPanel } from './panels4';
 import { BudgetPanel, FundingPlanPanel, GLOSSARY, GlossaryList, OffersPanel, VisitNotesPanel } from './panels5';
 import { CashLadder, ChecklistPanel, DEAL_DATES_EVENT, addDealDays, fmtDealDate, loadDealDates, PrepayPanel, ProgressLog, RateShockPanel, ReadinessStrip, RegionComparePanel } from './panels3';
@@ -531,6 +532,20 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     const { price: _ignored, presale: _presale, ...rest } = input;
     return maxAffordablePrice(rest, rules).price;
   }, [input, mode, rules, result.price]);
+  // 시세 지도가 같은 조건(보증금·판 돈을 더한 현금, 고른 규칙)으로 계산하게 저장한다. 필수 칸이 비었거나 첫 방문 그대로면 지운다
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      if ((firstVisit && state === DEFAULT_STATE) || blank.cash || blank.annualIncome) localStorage.removeItem(MAP_BASIS_KEY);
+      else {
+        const { price: _drop, ...rest } = input;
+        const basis: MapBasis = { input: rest, rulesId: rules.id, household: state.household };
+        localStorage.setItem(MAP_BASIS_KEY, JSON.stringify(basis));
+      }
+    } catch {
+      /* 무시 */
+    }
+  }, [loaded, firstVisit, state, input, rules.id, blank.cash, blank.annualIncome]);
   // 역산에서 매매가가 0이면 대출 규제가 아니라 현금이 취득세·부대비용에도 못 미치는 것이다
   // 역산 매매가가 현실적인 집값(5천만)에 못 미치면 대출 규제가 아니라 현금이 모자란 것이다 (0원이면 계약금·취득세에도 못 미침)
   // 대출이 막힌 경우(LTV 0, 소득 0)는 '대출 불가'로 둔다
