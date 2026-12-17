@@ -1144,7 +1144,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
             <li className="whitespace-nowrap">평당 <b className="num text-ink">{won(s.medianPerPyeong)}</b></li>
             {change && change.pairs >= CHANGE_MIN_PAIRS && (
               <li>
-                최근 3개월 가격 변화 <b className={`num whitespace-nowrap ${change.pct >= 0 ? 'text-brick' : 'text-ok'}`}>{signedPct(change.pct)}</b> <span className="whitespace-nowrap">(같은 단지·면적 {change.pairs}곳)</span>
+                최근 3개월 가격 변화 <b className={`num whitespace-nowrap ${change.pct > 0 ? 'text-brick' : change.pct < 0 ? 'text-down' : 'text-ink'}`}>{signedPct(change.pct)}</b> <span className="whitespace-nowrap">(같은 단지·면적 {change.pairs}곳)</span>
               </li>
             )}
             {j && j.pairs > 0 && (
