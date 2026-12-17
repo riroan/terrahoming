@@ -28,6 +28,8 @@ export const STORAGE_KEYS = [
   'homeready.map.filter.v1',
   'homeready.map.onlyFits.v1',
   'homeready.map.type.v1',
+  'homeready.map.gu.v1',
+  'homeready.map.mode.v1',
 ] as const;
 
 interface Backup {
@@ -104,7 +106,7 @@ export function DataBackup() {
     <footer className="mt-8 flex flex-wrap items-center gap-x-2 border-t border-line pt-4 print:hidden">
       <span className="flex items-center gap-0.5 text-sm text-mute">
         내 데이터
-        <Help term="내 데이터">입력한 조건과 기록은 서버로 보내지 않고 이 브라우저에만 저장돼요. 다른 기기로 옮길 때 파일로 내보내고 가져오세요.</Help>
+        <Help term="내 데이터">입력한 조건과 기록은 서버로 보내지 않고 이 브라우저에만 저장돼요. 어떤 화면·도구를 열었는지와 화면 오류만 쿠키 없이 날짜별 합계로 세요(브라우저에서 추적 거부를 켜면 세지 않아요). 다른 기기로 옮길 때 파일로 내보내고 가져오세요.</Help>
       </span>
       <button type="button" onClick={exportFile} className={btn}>내보내기</button>
       <button type="button" onClick={() => file.current?.click()} className={btn}>가져오기</button>

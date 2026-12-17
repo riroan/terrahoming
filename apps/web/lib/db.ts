@@ -47,6 +47,15 @@ const SCHEMA = [
     failed INT NOT NULL DEFAULT 0,
     note VARCHAR(500) NULL
   ) DEFAULT CHARSET=utf8mb4`,
+  // 사용 집계 (쿠키·IP·입력값 없이 날짜별 합계만): 화면·도구 열람 수와 화면 오류 (lib/usage.ts)
+  `CREATE TABLE IF NOT EXISTS usage_daily (
+    day DATE NOT NULL,
+    kind VARCHAR(10) NOT NULL,
+    page VARCHAR(20) NOT NULL,
+    label VARCHAR(200) NOT NULL,
+    count INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, kind, page, label)
+  ) DEFAULT CHARSET=utf8mb4`,
   // 단지 좌표 (카카오 주소 검색으로 한 번만 바꿔 둔다). lat/lng가 NULL이면 찾지 못한 것
   `CREATE TABLE IF NOT EXISTS complexes (
     lawd CHAR(5) NOT NULL,

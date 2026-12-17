@@ -1,6 +1,7 @@
 'use client';
 
 import { Component, type ReactNode } from 'react';
+import { track } from './Usage';
 
 /** 한 탭이 깨져도 계산기 전체가 멈추지 않게 막는다. key를 바꾸면 다시 그린다 */
 export class PanelBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -12,6 +13,7 @@ export class PanelBoundary extends Component<{ children: ReactNode }, { failed: 
 
   componentDidCatch(error: unknown) {
     console.error('panel error', error);
+    track('error', `panel: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   render() {

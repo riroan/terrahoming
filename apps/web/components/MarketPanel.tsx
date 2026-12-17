@@ -36,6 +36,7 @@ import { SEOUL_DISTRICTS, SEOUL_MAP } from '@/lib/seoulMap';
 import { KakaoMarketMap, MapWatchRow, shortName, useStored, type Item, type Watched } from './KakaoMarketMap';
 import { CAPITAL_CONTEXT, CAPITAL_MAP, CAPITAL_SEOUL, GYEONGGI_DISTRICTS } from '@/lib/capitalMap';
 import { Help, LineChart, Select, field, labelCls } from './ui';
+import { track } from './Usage';
 
 type Load<T> = { state: 'loading' } | { state: 'ok'; data: T } | { state: 'no_key' } | { state: 'error' };
 
@@ -783,6 +784,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
   const viewToggle = kakaoJsKey
     ? toggle('지도 종류', [['kakao', '지도'], ['svg', '구별 색칠']], view, (k) => {
         if (k === 'kakao') setSdkFailed(false);
+        if (k !== view) track('view', `map:${k}`);
         setView(k as 'kakao' | 'svg');
       })
     : null;

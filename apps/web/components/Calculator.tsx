@@ -39,6 +39,7 @@ import { ComparePanel, LeversPanel, RepaymentPanel, SAVINGS_ASSUME, SavingsPanel
 import { QuickStart } from './QuickStart';
 import { PriceHint, scrollToOpenComplexOnReturn } from './MarketPanel';
 import { DECIDE_HANDOFF_KEY, type DecideHandoff } from '@/lib/handoff';
+import { track } from './Usage';
 import { FundingPanel, RefinancePanel, SubscriptionPanel } from './panels4';
 import { BudgetPanel, FundingPlanPanel, GLOSSARY, GlossaryList, OffersPanel, VisitNotesPanel } from './panels5';
 import { CashLadder, ChecklistPanel, DEAL_DATES_EVENT, addDealDays, fmtDealDate, loadDealDates, PrepayPanel, ProgressLog, RateShockPanel, ReadinessStrip, RegionComparePanel } from './panels3';
@@ -513,6 +514,13 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const hidden = (t: Tab) => (view === 'decide' ? !DECIDE_TABS.includes(t) : DECIDE_TABS.includes(t) || (t === 'sale' && !switching) || (t === 'subscription' && switching));
   const visibleTabs = TABS.filter(([t]) => !hidden(t));
   const activeTab: Tab = hidden(tab) ? (view === 'decide' ? 'rent' : 'levers') : tab;
+  // 사용 집계: 처음 연 탭은 빼고 사용자가 고른 도구만 센다
+  const seenTab = useRef<Tab | null>(null);
+  useEffect(() => {
+    if (!loaded || view !== 'calc') return;
+    if (seenTab.current !== null && seenTab.current !== activeTab) track('view', `tab:${activeTab}`);
+    seenTab.current = activeTab;
+  }, [activeTab, loaded, view]);
   lastInGroup.current[groupOf(activeTab)] = activeTab;
   // 아래 탭은 역산 모드에서는 찾은 최대 매매가를 기준으로 계산
   // 매 렌더마다 새 객체면 아래 탭들의 계산(useMemo)이 매번 다시 돈다

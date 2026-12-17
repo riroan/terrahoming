@@ -7,6 +7,7 @@ import { useStored } from './KakaoMarketMap';
 import { KakaoPresaleMap } from './KakaoPresaleMap';
 import { MarketPanel, type Evaluate } from './MarketPanel';
 import { DECIDE_HANDOFF_KEY, type DecideHandoff } from '@/lib/handoff';
+import { track } from './Usage';
 
 /** 계산기에 저장된 조건이 있으면 그 조건으로 살 수 있는 최대 매매가 (없으면 0: 색칠 안 함). 분양은 중개보수가 없어 따로 */
 /** 계산기에 저장된 보유 현금 (없으면 0) */
@@ -90,7 +91,7 @@ export function MapView() {
               key={k}
               type="button"
               aria-pressed={type === k}
-              onClick={() => setType(k)}
+              onClick={() => { if (k !== type) track('view', `map:${k}`); setType(k); }}
               className={`min-h-10 rounded-md px-2 text-sm min-[360px]:px-3 ${type === k ? 'bg-panel font-bold shadow-sm' : 'text-mute hover:text-ink'}`}
             >
               {label}

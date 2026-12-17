@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './fonts.css';
 import './globals.css';
 import { RegisterSW } from '@/components/RegisterSW';
+import { UsageTracker } from '@/components/Usage';
 
 const DESCRIPTION = 'LTV, 시가별 주담대 한도, 스트레스 DSR로 실제 대출 한도와 필요한 현금을 계산하고, 서울·경기 실거래가로 살 수 있는 동네를 찾아요.';
 
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="font-sans antialiased">
         {children}
         <RegisterSW />
+        <UsageTracker />
       </body>
     </html>
   );
