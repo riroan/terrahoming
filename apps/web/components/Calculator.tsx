@@ -627,6 +627,29 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     setState((s) => ({ ...s, input: { ...s.input, [key]: value } }));
   };
   const patch = (p: Partial<PurchaseInput>) => setState((s) => ({ ...s, input: { ...s.input, ...p } }));
+  /** moneger(같은 Google 로그인)의 자산·수입·대출로 채운다. 되돌리기 가능 */
+  const [moneger, setMoneger] = useState(false);
+  const importMoneger = async () => {
+    setMoneger(true);
+    try {
+      const res = await fetch('/api/moneger');
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 404 && body.error === 'not_linked') return setToast('moneger에 같은 Google 계정이 연결돼 있지 않아요. moneger 설정 > 계정에서 연결해 주세요.');
+      if (!res.ok) return setToast('moneger에서 불러오지 못했어요. 잠시 뒤 다시 해 주세요.');
+      const before = state;
+      const p: Partial<PurchaseInput> = { cash: body.cash, creditBalance: body.creditBalance, creditRatePct: body.creditRatePct || state.input.creditRatePct };
+      if (body.annualIncome) p.annualIncome = body.annualIncome;
+      patch(p);
+      setBlank(({ cash: _c, annualIncome: _a, ...rest }) => rest);
+      setFormKey((k) => k + 1);
+      const parts = `현금 ${won(body.parts.cash)}·예적금 ${won(body.parts.savings)}·투자 ${won(body.parts.investment)}`;
+      const income = body.annualIncome ? `, 세전 연소득 ${won(body.annualIncome)}(최근 ${body.incomeMonths}개월 실수령으로 어림)` : '';
+      const loans = body.loans ? `, 대출 ${body.loans}건 ${won(body.creditBalance)}은 신용대출 칸에 (전세대출이면 지워 주세요)` : '';
+      setToast(`moneger에서 불러왔어요: ${parts}${income}${loans}.`, before);
+    } finally {
+      setMoneger(false);
+    }
+  };
   const setPlace = (p: Province, d?: string) =>
     setState((s) => {
       // 시·군·구는 '아직 몰라요'로 시작 (경기는 모르면 규제지역 기준)
@@ -916,6 +939,9 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           )}
           <div>
             <MoneyInput id="cash" label="보유 현금" value={shownValue('cash')} onChange={(v) => set('cash', v)} {...req('cash')} help={<Help term="보유 현금">계약금부터 잔금, 취득세까지 쓸 수 있는 돈이에요. 지금 사는 집의 전세 보증금은 아래 칸에 따로 넣으세요.</Help>} />
+            <button type="button" onClick={() => void importMoneger()} disabled={moneger} className="mt-1 min-h-11 text-left text-[13px] font-bold text-ink underline disabled:opacity-40">
+              {moneger ? 'moneger에서 불러오는 중…' : 'moneger에서 자산·소득 불러오기'}
+            </button>
             {saleCash > 0 && (
               <button type="button" onClick={() => { setTab('sale'); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="mt-1 text-left text-[13px] text-ok underline">
                 + 기존 집 팔고 남는 돈 {won(saleCash)}원{leaseDeposit > 0 ? '' : `, 합계 ${won(input.cash)}원으로 계산 중`}

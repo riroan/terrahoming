@@ -1,4 +1,14 @@
-import { compareLoanOffers, DEAL_RULES, PAYROLL_2026, postPurchaseBudget, takeHomePay } from '../src';
+import { compareLoanOffers, DEAL_RULES, grossFromNet, PAYROLL_2026, postPurchaseBudget, takeHomePay } from '../src';
+
+describe('실수령에서 연봉 거꾸로', () => {
+  test('연봉 → 실수령 → 연봉이 제자리 (만원 단위)', () => {
+    for (const g of [3_000, 5_000, 9_000, 15_000]) expect(Math.abs(grossFromNet(takeHomePay(g).net) - g)).toBeLessThanOrEqual(1);
+  });
+  test('실수령이 없으면 0', () => {
+    expect(grossFromNet(0)).toBe(0);
+    expect(grossFromNet(Number.NaN)).toBe(0);
+  });
+});
 
 describe('월 실수령액 어림 (2026)', () => {
   test('연봉 5,000만: 4대보험 요율대로 빼고, 실수령은 350만 안팎', () => {
