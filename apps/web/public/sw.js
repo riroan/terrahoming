@@ -98,6 +98,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Google 로그인 왕복(리디렉션·쿠키)은 네트워크로만 — 3초 넘으면 저장한 화면을 주는 규칙에 걸리면 안 된다
+  if (url.pathname.startsWith('/api/auth/')) return;
   if (req.mode === 'navigate') {
     // 주소의 ?q= 같은 조건은 화면이 읽으므로 '/' 화면은 하나로 저장한다
     e.respondWith(networkFirst(req, SHELL, url.pathname === '/' ? '/' : req, NAV_TIMEOUT));

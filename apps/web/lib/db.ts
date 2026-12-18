@@ -137,6 +137,21 @@ const SCHEMA = [
     updated_at DATETIME NOT NULL,
     KEY idx_notice (notice_date)
   ) DEFAULT CHARSET=utf8mb4`,
+  // Google 로그인 (선택). 계산기 데이터는 여기 두지 않는다 — 자산 알림 같은 서버 기능이 '누구'인지 알 때만 쓴다
+  `CREATE TABLE IF NOT EXISTS users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    google_sub VARCHAR(64) NOT NULL UNIQUE,
+    email VARCHAR(255) NOT NULL,
+    name VARCHAR(100) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
+  // 로그인 세션. 토큰 원본은 쿠키에만, 여기에는 sha256만
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token_hash CHAR(64) PRIMARY KEY,
+    user_id INT NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    INDEX (user_id)
+  )`,
 ];
 // 이미 있는 표에 나중에 더한 칸 (이미 있으면 1060 오류라 넘긴다)
 const ALTERS = ['ALTER TABLE complexes ADD COLUMN build_year SMALLINT NULL', 'ALTER TABLE presales ADD COLUMN rules VARCHAR(40) NULL', 'ALTER TABLE presales ADD COLUMN results_json TEXT NULL', 'ALTER TABLE complexes ADD COLUMN bands JSON NULL',

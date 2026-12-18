@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { TRANSFER_HASH, TRANSFER_HOURS, TRANSFER_MAX_CHARS, seal, unseal } from '@/lib/transfer';
+import { Account } from './Account';
 import { Help } from './ui';
 
 /** 이 기기에 저장하는 값들. 버전이 바뀌면 여기도 바꾼다 */
@@ -171,6 +172,7 @@ export function DataBackup() {
         }}
       />
       <span role="status" className="text-sm text-mute">{msg}</span>
+      <Account />
       {link && (
         <div className="mt-2 w-full rounded-lg border border-line bg-panel p-3">
           <label htmlFor="transfer-link" className="text-sm font-bold">다른 기기에서 {TRANSFER_HOURS}시간 안에 이 링크를 여세요</label>
