@@ -9,6 +9,22 @@ import { dbEnabled, exec, query } from '@/lib/db';
  */
 export const SESSION_COOKIE = 'homeready_session';
 export const STATE_COOKIE = 'homeready_google_state';
+/** 로그인 뒤 돌아갈 화면 (/login?next=…) */
+export const NEXT_COOKIE = 'homeready_next';
+
+/** Google 로그인 값이 있는 곳(운영)에서만 로그인을 요구한다. 로컬·e2e는 값이 없어 그냥 쓴다 */
+export const loginRequired = () => Boolean(process.env.GOOGLE_CLIENT_ID);
+
+/** 같은 사이트 안의 경로만 (open redirect 방지: //evil.com, /\evil.com 거절) */
+export function safeNext(p: string | null | undefined): string {
+  if (!p || !p.startsWith('/') || p.startsWith('//') || p.includes('\\') || /[\u0000-\u001f]/.test(p)) return '/';
+  try {
+    const base = 'http://x.invalid';
+    return new URL(p, base).origin === base ? p : '/';
+  } catch {
+    return '/';
+  }
+}
 const SESSION_DAYS = 180; // 가끔 여는 앱이라 길게
 
 export const secure = () => process.env.NODE_ENV === 'production';
