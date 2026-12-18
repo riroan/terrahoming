@@ -17,7 +17,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@v4
         with:
@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 30 # 멈추면 6시간 상한까지 가지 않게
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # 웹은 ARM 서버, 새벽 배치 CronJob은 amd64 cron 노드에서 돈다. 빌드는 amd64 에서 한 번 하고 마지막 단계만 두 아키텍처로 만든다 (Dockerfile 참고)
       - name: Set up QEMU
