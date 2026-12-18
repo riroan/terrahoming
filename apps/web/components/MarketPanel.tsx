@@ -369,7 +369,8 @@ function JeonseRisk({ complexes, byComplexArea, unit, onOpen }: {
               <span className="line-clamp-2 text-[15px] font-bold">{u.complex.aptName}</span>
               <span className={`num text-right text-[15px] font-bold ${u.ratio >= 0.9 ? 'text-brick' : 'text-warn'}`}>{pct(u.ratio)}</span>
               <span className="text-[13px] text-mute [font-variant-numeric:tabular-nums]">{u.complex.dong} · 전용 {u.areaM2}{'\u2060'}㎡</span>
-              <span className="num text-right text-[12px] text-mute">전세 {won(u.jeonse)} / 매매 {won(u.sale)}</span>
+              {/* 좁은 화면에서는 가격 줄을 아래로 내려 단지 이름 자리를 남긴다 */}
+              <span className="num text-right text-[12px] text-mute max-[399px]:col-span-2 max-[399px]:text-left">전세 {won(u.jeonse)} / 매매 {won(u.sale)}</span>
             </button>
           </li>
         ))}

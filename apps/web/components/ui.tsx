@@ -522,12 +522,6 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
             </g>
           );
         })}
-        {/* 눈금 글자는 선 위에 그려 가려지지 않게 */}
-        {gridVals.map((g) => (
-          <text key={g} x={w - pad.r} y={y(g) - 4} textAnchor="end" fontSize={12} fill="var(--color-mute)" style={{ paintOrder: 'stroke', stroke: 'var(--color-panel)', strokeWidth: 4 }}>
-            {format(g)}
-          </text>
-        ))}
         {marker && (
           <g>
             <line x1={x(marker.at)} x2={x(marker.at)} y1={pad.t} y2={H - pad.b} stroke="var(--color-brick)" strokeWidth={1.5} />
@@ -544,6 +538,12 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
             </text>
           </g>
         )}
+        {/* 눈금 글자는 선·목표 표시 위에 그려 가려지지 않게 */}
+        {gridVals.map((g) => (
+          <text key={g} x={w - pad.r} y={y(g) - 4} textAnchor="end" fontSize={12} fill="var(--color-mute)" style={{ paintOrder: 'stroke', stroke: 'var(--color-panel)', strokeWidth: 4 }}>
+            {format(g)}
+          </text>
+        ))}
         {hover !== null && (
           <g pointerEvents="none">
             <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={H - pad.b} stroke="var(--color-mute)" strokeWidth={1} strokeDasharray="3 3" />

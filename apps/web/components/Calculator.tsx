@@ -280,6 +280,21 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     return () => io.disconnect();
   }, []);
 
+  // 글자를 입력하는 동안에는 아래 요약 막대를 숨긴다 (휴대폰에서 자판 위로 떠서 입력칸을 가린다)
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const isField = (t: EventTarget | null) =>
+      t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'range'].includes(t.type));
+    const on = (e: FocusEvent) => isField(e.target) && setTyping(true);
+    const off = (e: FocusEvent) => isField(e.target) && !isField(e.relatedTarget) && setTyping(false);
+    document.addEventListener('focusin', on);
+    document.addEventListener('focusout', off);
+    return () => {
+      document.removeEventListener('focusin', on);
+      document.removeEventListener('focusout', off);
+    };
+  }, []);
+
   // 링크로 받은 조건 → 저장된 조건 → 기본값 순서
   useEffect(() => {
     const hash = window.location.hash.match(/^#s=(.+)$/);
@@ -1489,7 +1504,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
         </section>
       )}
 
-      {!resultVisible && !firstVisit && !blocked && (
+      {!resultVisible && !firstVisit && !blocked && !typing && (
         <button
           type="button"
           onClick={() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}

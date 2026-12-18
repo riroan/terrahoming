@@ -710,8 +710,8 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
             </>
           )}
         </div>
-        {/* 비율 세 칸은 한 줄에 */}
-        <div className="grid grid-cols-3 items-end gap-2">
+        {/* 비율 세 칸은 한 줄에 (아주 좁은 화면은 두 줄) */}
+        <div className="grid grid-cols-2 items-end gap-2 min-[360px]:grid-cols-3">
           <NumberInput id="ret" label="연 수익률" unit="%" value={ret} step={0.5} onChange={setRet} />
           <NumberInput id="growth" label="집값 상승" unit="%" value={growth} step={0.5} onChange={setGrowth} />
           <NumberInput
@@ -736,11 +736,11 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
         ) : (
           <div>
             <p className="text-sm text-mute">목표 달성 시점</p>
-            {/* 좁은 화면에서는 '· n년 m개월 뒤'가 통째로 다음 줄로 */}
+            {/* 좁은 화면에서는 'n년 m개월 뒤'가 통째로 다음 줄로 (가운뎃점은 줄 앞에 남지 않게 색으로만 나눈다) */}
             <p className="flex flex-wrap gap-x-2 text-[clamp(28px,4vw,40px)] font-extrabold leading-tight">
               <span className="whitespace-nowrap">{when(plan.months)}</span>
               <span className="whitespace-nowrap text-mute">
-                · {plan.months === 0 ? '지금 바로' : `${span(plan.months)} 뒤`}
+                {plan.months === 0 ? '지금 바로' : `${span(plan.months)} 뒤`}
               </span>
             </p>
             {plan.atGoal && (

@@ -74,3 +74,38 @@ test('시세 지도: 좁은 휴대폰(320px)에서 집 종류·지도 종류·�
   const over = await findOverflow(page);
   expect(over).toEqual([]);
 });
+
+// 아이폰 16 Pro '더 큰 텍스트'(디스플레이 확대)는 320x693. 아래 요약 막대가 입력칸을 가리지 않아야 한다
+test('320x693: 입력하는 동안 아래 요약 막대를 숨기고, 칸으로 스크롤해도 막대에 가리지 않는다', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone');
+  await page.setViewportSize({ width: 320, height: 693 });
+  await mockMarket(page);
+  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  const bar = page.getByRole('button', { name: /^최대 주담대/ });
+  // 결과 카드가 화면 밖으로 나가면 막대가 나온다
+  const field = page.locator('#moving');
+  await field.evaluate((e) => e.scrollIntoView({ block: 'end' }));
+  await expect(bar).toBeVisible();
+  // scroll-padding으로 칸 아래가 막대 위에 있다
+  const fb = (await field.boundingBox())!;
+  const bb = (await bar.boundingBox())!;
+  expect(fb.y + fb.height).toBeLessThanOrEqual(bb.y);
+  // 칸을 누르면 막대가 사라지고, 칸을 벗어나면 다시 나온다
+  await field.focus();
+  await expect(bar).toBeHidden();
+  await field.blur();
+  await expect(bar).toBeVisible();
+});
+
+test('320px: 전세가율 높은 단지 이름이 가격에 밀려 잘리지 않는다', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone');
+  await page.setViewportSize({ width: 320, height: 693 });
+  await mockMarket(page);
+  await page.goto('/map');
+  await page.getByRole('heading', { name: /최근 6개월/ }).waitFor();
+  const names = page.getByRole('list', { name: /전세가율 높은/ }).getByRole('button').locator('span').first();
+  await names.scrollIntoViewIfNeeded();
+  expect(await names.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+});
