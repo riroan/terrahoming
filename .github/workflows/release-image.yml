@@ -30,6 +30,7 @@ jobs:
   build-and-push:
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # 멈추면 6시간 상한까지 가지 않게
     steps:
       - name: Checkout
         uses: actions/checkout@v4
