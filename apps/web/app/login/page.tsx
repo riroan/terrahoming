@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { StandalonePage } from '@/components/BrandMark';
 
 export const metadata: Metadata = { title: '로그인 · 테라호밍', robots: { index: false } };
 
@@ -38,17 +39,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const { next, error } = await searchParams;
   const href = `/api/auth/google${next ? `?next=${encodeURIComponent(next)}` : ''}`;
   return (
-    <main className="grid min-h-dvh place-items-center px-[max(16px,env(safe-area-inset-left))] py-10">
-      <div className="w-full max-w-[420px]">
-        <div className="flex items-center gap-2.5">
-          {/* 앱 아이콘과 같은 집 모양 */}
-          <svg aria-hidden width="36" height="36" viewBox="0 0 512 512">
-            <rect width="512" height="512" rx="112" fill="var(--color-brick)" />
-            <path d="M256 104 92 236h52v172h224V236h52z" fill="#fff" />
-            <rect x="214" y="290" width="84" height="118" rx="10" fill="var(--color-brick)" />
-          </svg>
-          <p className="text-lg font-bold text-brick">테라호밍</p>
-        </div>
+    <StandalonePage>
         <h1 className="mt-5 text-[clamp(28px,8vw,34px)] font-extrabold leading-tight tracking-tight">이 집, 내가 살 수 있을까</h1>
         <p className="mt-2 text-mute">내 집 마련을 준비하는 사람을 위한 계산기예요.</p>
 
@@ -92,7 +83,6 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
           </svg>
           <span>서버에는 Google 계정의 이메일과 이름만 저장해요. 입력한 조건과 기록은 이 브라우저에만 있어요.</span>
         </p>
-      </div>
-    </main>
+    </StandalonePage>
   );
 }

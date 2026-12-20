@@ -5,7 +5,10 @@ test('없는 주소는 404 안내', async ({ page }) => {
   const res = await page.goto('/no-such-page');
   expect(res?.status()).toBe(404);
   await expect(page.getByRole('heading', { name: '찾는 페이지가 없어요' })).toBeVisible();
-  await page.getByRole('link', { name: '계산기로 가기' }).click();
+  // 세 화면으로 바로 갈 수 있다
+  const nav = page.getByRole('navigation', { name: '화면' });
+  await expect(nav.getByRole('link')).toHaveText([/계산기/, /시세 지도/, /살까 말까/]);
+  await nav.getByRole('link', { name: /^계산기/ }).click();
   await expect(page.getByRole('heading', { name: '이 집, 내가 살 수 있을까' })).toBeVisible();
 });
 
