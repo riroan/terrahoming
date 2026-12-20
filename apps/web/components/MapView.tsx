@@ -111,7 +111,13 @@ export function MapView() {
       {typeof status === 'object' && type === 'presale' && !jsKey && (
         <>
           <div className="flex">{toggle}</div>
-          <p className="py-20 text-center text-sm text-mute">분양 지도는 아직 준비 중이에요.</p>
+          <div className="mt-4 rounded-2xl border border-line bg-panel px-5 py-10 text-center">
+            <p className="font-bold">분양 지도는 아직 준비 중이에요.</p>
+            <p className="mt-1 text-sm text-mute">지금 접수 중인 공고는 청약홈에서 볼 수 있어요.</p>
+            <a href="https://www.applyhome.co.kr" target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-ink px-4 text-sm font-bold">
+              청약홈 열기 ↗
+            </a>
+          </div>
         </>
       )}
       {jsKey && type === 'presale' && <KakaoPresaleMap jsKey={jsKey} maxPrice={maxPrice.presale} cash={maxPrice.cash} leading={toggle} onUsePrice={(t, place) => usePrice(t, place, true)} onNearby={() => setType('apt')} />}
