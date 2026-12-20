@@ -109,3 +109,13 @@ test('320px: 전세가율 높은 단지 이름이 가격에 밀려 잘리지 않
   await names.scrollIntoViewIfNeeded();
   expect(await names.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
 });
+
+test('320px: 로그인·없는 페이지가 가로로 넘치지 않는다', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone');
+  await page.setViewportSize({ width: 320, height: 693 });
+  for (const url of ['/login?error=1', '/no-such-page']) {
+    await page.goto(url);
+    expect(await findOverflow(page), url).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBeLessThanOrEqual(320);
+  }
+});
