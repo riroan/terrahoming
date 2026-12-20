@@ -47,7 +47,13 @@ export function TopNav() {
   return (
     <div ref={box} className="relative z-50 mb-5 flex items-center justify-between gap-3 print:hidden">
       <Link href="/" className="flex min-h-11 items-center gap-2 text-[15px]">
-        <span className="font-bold text-brick">테라호밍</span>
+        {/* 앱 아이콘과 같은 집 모양 */}
+        <svg aria-hidden width="24" height="24" viewBox="0 0 512 512" className="flex-none">
+          <rect width="512" height="512" rx="112" fill="var(--color-brick)" />
+          <path d="M256 104 92 236h52v172h224V236h52z" fill="#fff" />
+          <rect x="214" y="290" width="84" height="118" rx="10" fill="var(--color-brick)" />
+        </svg>
+        <span className="-ml-0.5 font-bold text-brick">테라호밍</span>
         {current && current.href !== '/' && <span className="text-mute">· {current.label}</span>}
       </Link>
       <button

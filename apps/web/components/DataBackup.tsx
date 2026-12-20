@@ -148,17 +148,23 @@ export function DataBackup() {
     window.location.reload();
   };
 
-  const btn = 'min-h-11 px-2 text-sm text-mute underline underline-offset-4 hover:text-ink';
+  // 링크처럼 보이던 밑줄 글자 대신 테두리 버튼으로 묶는다. 지우기는 따로 떼어 붉게
+  const btn = 'min-h-11 rounded-lg border border-line px-3 text-sm hover:bg-panel disabled:opacity-60';
   return (
-    <footer id="my-data" className="mt-8 flex flex-wrap items-center gap-x-2 border-t border-line pt-4 print:hidden">
-      <span className="flex items-center gap-0.5 text-sm text-mute">
-        내 데이터
-        <Help term="내 데이터">입력한 조건과 기록은 서버로 보내지 않고 이 브라우저에만 저장돼요. 어떤 화면·도구를 열었는지와 화면 오류만 쿠키 없이 날짜별 합계로 세요(브라우저에서 추적 거부를 켜면 세지 않아요). 다른 기기로는 '링크로 옮기기'(브라우저에서 암호화해 서버는 읽을 수 없는 채로 {TRANSFER_HOURS}시간 맡아요)나 파일로 옮겨요.</Help>
-      </span>
-      <button type="button" onClick={() => void makeLink()} disabled={busy} className={btn}>링크로 옮기기</button>
-      <button type="button" onClick={exportFile} className={btn}>내보내기</button>
-      <button type="button" onClick={() => file.current?.click()} className={btn}>가져오기</button>
-      <button type="button" onClick={clearAll} className={btn}>모두 지우기</button>
+    <footer id="my-data" className="mt-8 grid gap-3 border-t border-line pt-5 print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <span className="flex items-center gap-0.5 text-sm font-bold">
+          내 데이터
+          <Help term="내 데이터">입력한 조건과 기록은 서버로 보내지 않고 이 브라우저에만 저장돼요. 어떤 화면·도구를 열었는지와 화면 오류만 쿠키 없이 날짜별 합계로 세요(브라우저에서 추적 거부를 켜면 세지 않아요). 다른 기기로는 '링크로 옮기기'(브라우저에서 암호화해 서버는 읽을 수 없는 채로 {TRANSFER_HOURS}시간 맡아요)나 파일로 옮겨요.</Help>
+        </span>
+        <Account />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => void makeLink()} disabled={busy} className={btn}>링크로 옮기기</button>
+        <button type="button" onClick={exportFile} className={btn}>내보내기</button>
+        <button type="button" onClick={() => file.current?.click()} className={btn}>가져오기</button>
+        <button type="button" onClick={clearAll} className="min-h-11 px-2 text-sm text-brick underline underline-offset-4">모두 지우기</button>
+      </div>
       <input
         ref={file}
         type="file"
@@ -171,10 +177,9 @@ export function DataBackup() {
           e.target.value = '';
         }}
       />
-      <span role="status" className="text-sm text-mute">{msg}</span>
-      <Account />
+      <span role="status" className="text-sm text-mute empty:hidden">{msg}</span>
       {link && (
-        <div className="mt-2 w-full rounded-lg border border-line bg-panel p-3">
+        <div className="w-full rounded-lg border border-line bg-panel p-3">
           <label htmlFor="transfer-link" className="text-sm font-bold">다른 기기에서 {TRANSFER_HOURS}시간 안에 이 링크를 여세요</label>
           <div className="mt-1 flex gap-2">
             <input id="transfer-link" readOnly value={link} onFocus={(e) => e.target.select()} className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-stone px-2 text-[13px]" />
