@@ -465,7 +465,6 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
     return () => ro.disconnect();
   }, []);
 
-  const pad = { l: 8, r: 8, t: 16, b: 26 };
   const H = height;
   const all = series.flatMap((s) => s.values).filter(Number.isFinite);
   const hi = Math.max(1, ...all);
@@ -473,13 +472,16 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
   const span = fit ? Math.max(hi - lo, hi * 0.04) : hi;
   const min = fit ? lo - span * 0.25 : 0;
   const max = fit ? hi + span * 0.25 : hi * 1.08;
+  // 0부터 그릴 때는 1·2·2.5·5 × 10ⁿ 간격의 반듯한 눈금 (예: 1억 5,000만, 3억, 4억 5,000만)
+  const step = niceStep(hi / 4);
+  const gridVals = fit ? [lo, (lo + hi) / 2, hi] : Array.from({ length: Math.floor(max / step) }, (_, i) => step * (i + 1));
+  // 눈금 글자는 그래프 오른쪽 바깥 자리에 둬 선·점과 겹치지 않게 한다 (12px: 한글 약 12px, 숫자·기호 약 7px)
+  const labelW = Math.max(0, ...gridVals.map((g) => [...format(g)].reduce((a, c) => a + (/[가-힣]/.test(c) ? 12 : 7), 0)));
+  const pad = { l: 8, r: labelW + 12, t: 16, b: 26 };
   const n = Math.max(2, xLabels.length);
   const x = (i: number) => pad.l + (i / (n - 1)) * (w - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - (v - min) / (max - min)) * (H - pad.t - pad.b);
   const every = Math.ceil(xLabels.length / (w < 520 ? 4 : 8));
-  // 0부터 그릴 때는 1·2·2.5·5 × 10ⁿ 간격의 반듯한 눈금 (예: 1억 5,000만, 3억, 4억 5,000만)
-  const step = niceStep(hi / 4);
-  const gridVals = fit ? [lo, (lo + hi) / 2, hi] : Array.from({ length: Math.floor(max / step) }, (_, i) => step * (i + 1));
   const [hover, setHover] = useState<number | null>(null);
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -540,9 +542,9 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
             </text>
           </g>
         )}
-        {/* 눈금 글자는 선·목표 표시 위에 그려 가려지지 않게 */}
+        {/* 눈금 글자는 그래프 오른쪽 바깥 자리에 (선·점·목표 표시와 겹치지 않게) */}
         {gridVals.map((g) => (
-          <text key={g} x={w - pad.r} y={y(g) - 4} textAnchor="end" fontSize={12} fill="var(--color-mute)" style={{ paintOrder: 'stroke', stroke: 'var(--color-panel)', strokeWidth: 4 }}>
+          <text key={g} x={w - 2} y={y(g) + 4} textAnchor="end" fontSize={12} fill="var(--color-mute)">
             {format(g)}
           </text>
         ))}
