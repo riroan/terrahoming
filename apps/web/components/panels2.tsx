@@ -551,7 +551,7 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
     </table>
   );
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div className="grid content-start gap-3">
         {prefill && <p className="text-sm text-mute">실거래로 채웠어요: {prefill.label}</p>}
         <div>
@@ -565,7 +565,7 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
             <button
               type="button"
               onClick={() => setDeposit(Math.round((result.price * jeonseRatio) / 1000) * 1000)}
-              className="mt-1 min-h-9 text-sm text-brick underline underline-offset-4"
+              className="mt-1 min-h-9 text-left text-sm text-brick underline underline-offset-4"
             >
               {where} 전세가율 {Math.round(jeonseRatio * 100)}%로 채우기
             </button>

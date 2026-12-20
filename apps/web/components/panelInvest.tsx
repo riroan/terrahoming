@@ -107,7 +107,7 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false }: {
   const fmtPct = (p: number) => `${+p.toFixed(1)}%`;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div className="grid content-start gap-3">
         <div className="grid grid-cols-2 items-end gap-2">
           {!linked && <NumberInput id="bvi-growth" label="집값 연 상승" unit="%" value={v.growth} step={0.5} onChange={(n) => set('growth', n)} />}
