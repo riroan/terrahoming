@@ -1,5 +1,6 @@
 'use client';
 
+import { kaptLine, type KaptSummary } from '@/lib/kaptLine';
 import { useEffect, useRef, useState } from 'react';
 import { AREA_BANDS, formatManwon as won, type AreaBand, type ComplexAreaStat, type Trade } from '@terrahoming/engine';
 import { Select } from './ui';
@@ -75,7 +76,7 @@ export interface Item {
   place?: string;
   buildYear?: number | null;
   /** 공동주택관리정보(K-apt)와 짝이 맞은 단지만 */
-  kapt?: { households: number; buildings: number | null; hall: string | null; heat: string | null; parking: number | null; subway: string | null; subwayMin: number | null; builder: string | null };
+  kapt?: KaptSummary;
 }
 /** 카카오 지도 레벨(1 가까움 ~ 14 멂)에 따라 보여 줄 단위 */
 export const levelFor = (zoom: number): Level => (zoom >= 8 ? 'gu' : zoom >= 6 ? 'dong' : 'complex');
@@ -136,18 +137,6 @@ const APT_FILTERS: ReadonlyArray<{ k: string; label: string; opts: ReadonlyArray
 type AptFilter = Record<string, string>;
 const pick = (opts: ReadonlyArray<readonly [string, string]>, v: string | undefined) => (opts.some(([k]) => k === v) ? v! : opts[0]![0]);
 /** K-apt 단지 정보 한 줄: '1,200세대 · 24개 동 · 2호선 사당역 걸어서 5분 이내 · 세대당 주차 1.3대 · 계단식 · 지역난방 · 시공 현대건설' */
-export function kaptLine(k: NonNullable<Item['kapt']>): string {
-  return [
-    `${k.households.toLocaleString('ko-KR')}세대`,
-    k.buildings ? `${k.buildings}개 동` : '',
-    k.subway || k.subwayMin ? `${k.subway ?? '지하철'}${k.subwayMin ? (k.subwayMin >= 99 ? ' 걸어서 20분 넘게' : ` 걸어서 ${k.subwayMin}분 이내`) : ''}` : '',
-    k.parking ? `세대당 주차 ${(k.parking / k.households).toFixed(1)}대` : '',
-    k.hall && k.hall !== '기타' ? k.hall : '',
-    k.heat ?? '',
-    k.builder ? `시공 ${k.builder}` : '',
-  ].filter(Boolean).join(' · ');
-}
-
 const LIST_STEP = 20;
 /** 관심 단지는 이만큼까지 (목록을 열 때 단지마다 거래를 한 번씩 받는다) */
 export const WATCH_MAX = 20;

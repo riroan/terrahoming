@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { formatManwon as won } from '@terrahoming/engine';
 import { ComplexActions, ComplexChart } from '@/components/ComplexActions';
-import { kaptLine } from '@/components/KakaoMarketMap';
+import { kaptLine } from '@/lib/kaptLine';
 import { TopNav } from '@/components/TopNav';
 import { dbEnabled } from '@/lib/db';
 import { complexInfo, complexTrades, monthlyMedians, validComplexKey, type ComplexKey } from '@/lib/complex';
@@ -111,15 +111,21 @@ export default async function ComplexPage({ searchParams }: { searchParams: Sear
         <section aria-labelledby="trades-h" className="mt-5 rounded-2xl border border-line bg-panel p-5">
           <h2 id="trades-h" className="text-base font-bold">최근 거래 {Math.min(trades.length, 30)}건</h2>
           <ul className="num mt-2 divide-y divide-line text-sm" aria-label="최근 매매 거래">
-            {trades.slice(0, 30).map((t, i) => (
-              <li key={`${t.date}-${i}`} className="flex justify-between gap-3 py-2">
-                <span className="text-mute">
-                  {t.date} · 전용 {t.areaM2}㎡ · {t.floor}층
-                </span>
-                <b>{won(t.price)}</b>
-              </li>
+            {trades.slice(0, 10).map((t, i) => (
+              <TradeRow key={`${t.date}-${i}`} t={t} />
             ))}
           </ul>
+          {/* 처음엔 10건만, 나머지는 접어 둔다 (자바스크립트 없이) */}
+          {trades.length > 10 && (
+            <details className="text-sm">
+              <summary className="flex min-h-11 cursor-pointer items-center text-mute">{Math.min(trades.length, 30) - 10}건 더 보기</summary>
+              <ul className="num divide-y divide-line border-t border-line" aria-label="최근 매매 거래 더 보기">
+                {trades.slice(10, 30).map((t, i) => (
+                  <TradeRow key={`${t.date}-${i}`} t={t} />
+                ))}
+              </ul>
+            </details>
+          )}
         </section>
       )}
 
@@ -132,5 +138,16 @@ export default async function ComplexPage({ searchParams }: { searchParams: Sear
         )}
       </p>
     </main>
+  );
+}
+
+function TradeRow({ t }: { t: { date: string; areaM2: number; floor: number; price: number } }) {
+  return (
+    <li className="flex justify-between gap-3 py-2">
+      <span className="text-mute">
+        {t.date} · 전용 {t.areaM2}㎡ · {t.floor}층
+      </span>
+      <b>{won(t.price)}</b>
+    </li>
   );
 }

@@ -555,7 +555,8 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
           </g>
         )}
         {xLabels.map((l, i) =>
-          i % every === 0 || i === xLabels.length - 1 ? (
+          // 마지막 글자는 늘 쓰고, 그 바로 앞(간격보다 가까운) 글자는 겹치므로 뺀다
+          (i % every === 0 && xLabels.length - 1 - i >= every / 2 + 0.5) || i === xLabels.length - 1 ? (
             <text key={i} x={x(i)} y={H - 6} fontSize={12} fill="var(--color-mute)" textAnchor={i === 0 ? 'start' : i === xLabels.length - 1 ? 'end' : 'middle'}>
               {l}
             </text>

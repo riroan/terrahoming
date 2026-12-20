@@ -1,4 +1,5 @@
 import { complexAreaStats, recentDealMonths, type ComplexAreaStat, type Rent, type Trade } from '@terrahoming/engine';
+import type { KaptSummary } from './kaptLine';
 import type { RowDataPacket } from 'mysql2';
 import { query } from '@/lib/db';
 import { MAP_AREAS } from '@/lib/ingest';
@@ -18,7 +19,7 @@ export interface ComplexInfo extends ComplexKey {
   lng: number | null;
   buildYear: number | null;
   deals12m: number;
-  kapt?: { households: number; buildings: number | null; hall: string | null; heat: string | null; parking: number | null; subway: string | null; subwayMin: number | null; builder: string | null };
+  kapt?: KaptSummary;
 }
 
 export const validComplexKey = (k: Partial<ComplexKey>): k is ComplexKey =>
