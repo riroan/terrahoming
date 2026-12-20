@@ -56,7 +56,7 @@ export function Help({ term, children }: { term: string; children: React.ReactNo
         onClick={show}
         onFocus={show}
         onBlur={() => setOpen(false)}
-        className="relative grid h-6 w-6 shrink-0 place-items-center rounded-full text-mute/70 after:absolute after:-inset-y-2.5 after:-left-5 after:right-0 after:content-[''] hover:text-ink focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-brick"
+        className="relative grid h-6 w-6 shrink-0 place-items-center rounded-full text-mute/70 print:hidden after:absolute after:-inset-y-2.5 after:-left-5 after:right-0 after:content-[''] hover:text-ink focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-brick"
       >
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.4">
           <circle cx="8" cy="8" r="6.6" />

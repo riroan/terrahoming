@@ -939,7 +939,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           )}
           <div>
             <MoneyInput id="cash" label="보유 현금" value={shownValue('cash')} onChange={(v) => set('cash', v)} {...req('cash')} help={<Help term="보유 현금">계약금부터 잔금, 취득세까지 쓸 수 있는 돈이에요. 지금 사는 집의 전세 보증금은 아래 칸에 따로 넣으세요.</Help>} />
-            <button type="button" onClick={() => void importMoneger()} disabled={moneger} className="mt-1 min-h-11 text-left text-[13px] font-bold text-ink underline disabled:opacity-40">
+            <button type="button" onClick={() => void importMoneger()} disabled={moneger} className="mt-1 min-h-11 text-left text-[13px] font-bold text-ink underline disabled:opacity-40 print:hidden">
               {moneger ? 'moneger에서 불러오는 중…' : 'moneger에서 자산·소득 불러오기'}
             </button>
             {saleCash > 0 && (
