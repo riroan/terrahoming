@@ -6,6 +6,7 @@ import { calcPurchase, checkPolicyLoans, getRuleSet, maxAffordablePrice, type Pu
 import { useStored } from './KakaoMarketMap';
 import { KakaoPresaleMap } from './KakaoPresaleMap';
 import { MarketPanel, type Evaluate } from './MarketPanel';
+import { Skeleton } from './ui';
 import { DECIDE_HANDOFF_KEY, type DecideHandoff } from '@/lib/handoff';
 import { track } from './Usage';
 import { readMapBasis } from '@/lib/mapBasis';
@@ -106,7 +107,15 @@ export function MapView() {
   );
   return (
     <section aria-label="시세 지도">
-      {status === 'loading' && <p className="py-20 text-center text-sm text-mute">불러오는 중…</p>}
+      {status === 'loading' && (
+        <Skeleton label="불러오는 중…">
+          <div className="flex gap-2">
+            <div className="h-11 w-44 rounded-lg bg-panel" />
+            <div className="h-11 w-36 rounded-lg bg-panel" />
+          </div>
+          <div className="mt-4 h-[min(60vh,480px)] rounded-2xl bg-panel" />
+        </Skeleton>
+      )}
       {status === 'error' && <p className="py-20 text-center text-sm text-mute">시세 지도를 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.</p>}
       {typeof status === 'object' && type === 'presale' && !jsKey && (
         <>

@@ -601,3 +601,13 @@ export function districtOptions(p: Province): ReadonlyArray<readonly [string, st
   if (p === 'other') return [['', '아직 몰라요'] as const, ...list];
   return list;
 }
+
+/** 불러오는 동안 자리를 잡아 두는 회색 틀. 화면 낭독기에는 label을 읽어 준다 */
+export function Skeleton({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div role="status" className="animate-pulse motion-reduce:animate-none">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden>{children}</div>
+    </div>
+  );
+}

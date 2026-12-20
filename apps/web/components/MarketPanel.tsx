@@ -1080,7 +1080,17 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
     );
   }
   if (!load || load.state === 'no_key') return null;
-  if (load.state === 'loading') return <p className="text-sm text-mute">{name} 실거래가를 불러오는 중…</p>;
+  if (load.state === 'loading')
+    return (
+      <div>
+        <p className="text-sm text-mute">{name} 실거래가를 불러오는 중…</p>
+        {/* 면적별 카드 세 장과 그래프 자리 */}
+        <div aria-hidden className="mt-3 grid animate-pulse gap-2 motion-reduce:animate-none sm:grid-cols-3">
+          {[0, 1, 2].map((i) => <div key={i} className="h-24 rounded-xl bg-stone" />)}
+          <div className="h-40 rounded-xl bg-stone sm:col-span-3" />
+        </div>
+      </div>
+    );
   if (load.state === 'error') return <p className="text-sm text-warn">{name} 실거래가를 불러오지 못했어요.</p>;
 
   const s = load.data.summary;
