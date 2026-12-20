@@ -547,3 +547,13 @@ test('시세 지도: 계산기의 돌려받을 보증금과 2027 가정 규칙�
   await page.goto('/map');
   await expect(page.getByText(new RegExp(`내 최대 매매가\\(${shown}\\) 이하인 비율`))).toBeVisible();
 });
+
+test('시세 지도: 계산기 조건이 없으면 예산 안의 단지·매매가 분포가 "없어요·0만 이하" 대신 조건을 넣으라고 안내한다', async ({ page }) => {
+  await mockMarket(page);
+  await page.goto('/map');
+  await page.getByRole('heading', { name: /최근 6개월/ }).waitFor();
+  await expect(page.getByText('계산기에 조건을 넣으면 살 수 있는 가격대를 초록으로 보여 줘요')).toBeVisible();
+  await expect(page.getByText(/계산기에 보유 현금과 소득을 넣으면 이 구에서 예산 안에 드는 단지를 골라 줘요/)).toBeVisible();
+  await expect(page.getByText(/최대 매매가 0/)).toHaveCount(0);
+  await expect(page.getByText(/예산 안에 드는 단지가 없어요/)).toHaveCount(0);
+});

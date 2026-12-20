@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AREA_BANDS,
@@ -410,11 +411,17 @@ function PriceHist({ hist, maxPrice }: { hist: PriceHistogram; maxPrice: number 
       <p className="flex items-center gap-0.5 text-sm font-bold">
         매매가 분포
         <Help term="매매가 분포">
-          {`초록 칸이 지금 최대 매매가(${won(maxPrice)}) 안의 가격대예요. 맨 앞·맨 뒤 칸은 그보다 싸거나 비싼 거래까지 세요.`}
+          {maxPrice > 0
+            ? `초록 칸이 지금 최대 매매가(${won(maxPrice)}) 안의 가격대예요. 맨 앞·맨 뒤 칸은 그보다 싸거나 비싼 거래까지 세요.`
+            : '가격대별 매매 건수예요. 계산기에 조건을 넣으면 최대 매매가 안의 가격대를 초록으로 칠해요. 맨 앞·맨 뒤 칸은 그보다 싸거나 비싼 거래까지 세요.'}
         </Help>
       </p>
-      <p className="num mt-0.5 h-5 text-[13px] text-mute" aria-live="polite">
-        {shown !== null ? `${label(shown)} · ${counts[shown]}건 (${pct(counts[shown]! / total)})` : `최대 매매가 ${won(maxPrice)} 이하 ${pct(below / total)}`}
+      <p className="mt-0.5 min-h-5 text-[13px] text-mute tabular-nums" aria-live="polite">
+        {shown !== null
+          ? `${label(shown)} · ${counts[shown]}건 (${pct(counts[shown]! / total)})`
+          : maxPrice > 0
+            ? `최대 매매가 ${won(maxPrice)} 이하 ${pct(below / total)}`
+            : '계산기에 조건을 넣으면 살 수 있는 가격대를 초록으로 보여 줘요'}
       </p>
       <div className="relative mt-1">
         <ol
@@ -1466,7 +1473,13 @@ function AffordableList({ unit = '단지', complexes, maxPrice, evaluate, onOpen
           빨간 표시는 신혼·출산 우대 없이 지금 소득·현금으로 자격이 되는 정책대출이에요.
         </Help>
       </p>
-      {units.length === 0 ? (
+      {maxPrice <= 0 ? (
+        // 계산기 조건이 없으면 '없어요'가 아니라 조건을 넣으라고 안내한다
+        <p className="mt-1 text-sm text-mute">
+          계산기에 보유 현금과 소득을 넣으면 이 구에서 예산 안에 드는 {unit}{unit === '건물' ? '을' : '를'} 골라 줘요.{' '}
+          <Link href="/" className="font-bold text-ink underline underline-offset-4">계산기로 가기</Link>
+        </p>
+      ) : units.length === 0 ? (
         <p className="mt-1 text-sm text-mute">이 구에는 예산 안에 드는 {unit}{unit === '건물' ? '이' : '가'} 없어요. 지도에서 살 수 있는 비율이 높은 구를 골라 보세요.</p>
       ) : (
         <ul className="mt-1 divide-y divide-line" aria-label={`예산 안의 ${unit}`}>

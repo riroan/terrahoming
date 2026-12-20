@@ -1541,10 +1541,14 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             <span className="block text-xs text-mute">{mode === 'reverse' ? '최대 매매가' : '최대 주담대'}</span>
             <b className="num text-xl">{won(mode === 'reverse' ? result.price : result.loan)}원</b>
           </span>
-          <span className="text-right text-sm">
+          <span className="ml-auto text-right text-sm">
             <span className="block font-bold text-brick">{badge}</span>
             <span className="num text-mute">{cashTooLow ? '현금을 더 모아야 해요' : result.cashGap >= 0 ? `현금 여유 ${won(result.cashGap)}` : `현금 부족 ${won(-result.cashGap)}`}</span>
           </span>
+          {/* 누르면 위의 결과로 올라간다는 표시 */}
+          <svg aria-hidden width="18" height="18" viewBox="0 0 16 16" className="-mr-1 flex-none text-mute">
+            <path d="m4 10 4-4 4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </button>
       )}
 
