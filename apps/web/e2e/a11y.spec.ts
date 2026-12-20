@@ -89,3 +89,12 @@ for (const scheme of ['light', 'dark'] as const) {
     expect([...new Set(found)]).toEqual([]);
   });
 }
+
+test('접근성: 로그인 화면 (실패 알림 포함, 밝은·어두운 모드)', async ({ page }) => {
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('/login?error=1');
+    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(r.violations.map((v) => `${scheme}: ${v.id} ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  }
+});
