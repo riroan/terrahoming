@@ -9,7 +9,7 @@ test('moneger에서 불러오기: 보유 현금·연소득을 채우고 내역�
   await page.goto('/');
   await page.getByRole('button', { name: 'moneger에서 자산·소득 불러오기' }).first().click();
   await expect(page.getByText(/moneger에서 불러왔어요: 현금 2,000만·예적금 1억·투자 3억/)).toBeVisible();
-  await expect(page.locator('#cash')).toHaveValue('42000');
+  await expect(page.locator('#cash')).toHaveValue('42,000');
 });
 
 test('moneger에 연결 안 된 계정이면 연결 방법을 알린다', async ({ page }) => {

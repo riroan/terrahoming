@@ -104,7 +104,7 @@ export function QuickStart({ onDone, onSkip }: { onDone: (v: QuickStartValues) =
         </fieldset>
         <div className="grid content-start gap-2">
           <div>
-            <MoneyInput id="qs-cash" label="③ 쓸 수 있는 현금" value={cash} onChange={setCash} onClear={() => setCash(null)} required showMissing={tried} placeholder="예: 20000 (2억)" />
+            <MoneyInput id="qs-cash" label="③ 쓸 수 있는 현금" value={cash} onChange={setCash} onClear={() => setCash(null)} required showMissing={tried} placeholder="예: 20,000 (2억)" />
             <p className="mt-1 text-[13px] text-mute">예금·적금·주식처럼 바로 쓸 돈만 넣으세요. {owner === 'oneHomeDispose' ? '기존 집 판 돈' : '돌려받을 보증금'}은 아래에서 따로 넣어요.</p>
           </div>
           {owner === 'oneHomeDispose' ? (
@@ -126,7 +126,7 @@ export function QuickStart({ onDone, onSkip }: { onDone: (v: QuickStartValues) =
             </div>
           )}
         </div>
-        <MoneyInput id="qs-income" label="④ 연소득 (세전, 부부 합산 가능)" value={income} onChange={setIncome} onClear={() => setIncome(null)} required showMissing={tried} placeholder="예: 6000 (6천만)" steps={[500, 1_000]} />
+        <MoneyInput id="qs-income" label="④ 연소득 (세전, 부부 합산 가능)" value={income} onChange={setIncome} onClear={() => setIncome(null)} required showMissing={tried} placeholder="예: 6,000 (6천만)" steps={[500, 1_000]} />
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
           <button type="submit" className="min-h-12 rounded-lg bg-brick px-6 text-[16px] font-bold text-stone">
             얼마까지 되는지 보기

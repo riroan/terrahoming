@@ -153,7 +153,7 @@ test('시세 지도: 계산기에 다녀와도 보던 확대 단계로 돌아온
   // 같은 면적(84㎡) 전세 중앙값을 전월세 vs 매수 탭에 넣어 둔다
   await expect(page.getByRole('status').filter({ hasText: "'살까 말까' 탭의 전월세 vs 매수에 이 단지 전세 6억 1,000만을 넣어 뒀어요." })).toBeVisible();
   await openDecide(page, '전월세 vs 매수');
-  await expect(page.locator('#rvb-deposit')).toHaveValue('61000');
+  await expect(page.locator('#rvb-deposit')).toHaveValue('61,000');
   await expect(page.getByText('실거래로 채웠어요: 가단지 전용 84㎡ 최근 12개월 전세 중앙값')).toBeVisible();
   // 살까 말까 → 계산기 → 지도
   await page.goBack();
@@ -234,7 +234,7 @@ test('분양 지도: 진행 중인 공고만 핀으로, 누르면 일정과 주�
   await expect(card.getByRole('link', { name: '청약홈 공고 보기' })).toHaveAttribute('href', 'https://www.applyhome.co.kr/x');
   await card.getByRole('button', { name: /^59A · 전용 59.99㎡ .*살 수 있나 보기/ }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('#price')).toHaveValue('72000');
+  await expect(page.locator('#price')).toHaveValue('72,000');
   // 공고 주소의 지역으로 맞춘다
   await expect(page.locator('#district')).toContainText('강남구');
   await expect(page.getByRole('status').filter({ hasText: '서울 강남구 기준으로' })).toBeVisible();

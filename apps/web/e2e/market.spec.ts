@@ -62,7 +62,7 @@ test('실거래가: 거래 가격으로 다시 계산', async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: /살 수 있는지 서울 노원구 기준으로 계산했어요/ })).toBeVisible();
   // 지금 매매가 입력이 그 거래 가격이 된다 (테스트단지1 49.9㎡, 노원 수준)
   expect(label).toContain('테스트단지1');
-  await expect(page.locator('#price')).not.toHaveValue('90000');
+  await expect(page.locator('#price')).not.toHaveValue('90,000');
 });
 
 test('실거래가: 키가 없으면 지도로 지역만 고른다', async ({ page }) => {
@@ -105,7 +105,7 @@ test('전월세 vs 매수: 지역 전세가율로 보증금 채우기', async ({
   await openDecide(page, '전월세 vs 매수');
   await page.getByRole('button', { name: '노원구 전세가율 55%로 채우기' }).click();
   // 예시 매매가 9억 × 55% = 4억 9,500만 → 천만 단위 반올림
-  await expect(page.locator('#rvb-deposit')).toHaveValue('50000');
+  await expect(page.locator('#rvb-deposit')).toHaveValue('50,000');
   await expect(page.getByRole('note')).toHaveCount(0);
   await page.locator('#rvb-deposit').fill('80000');
   await expect(page.getByRole('note')).toContainText('보증금이 집값의 89%예요');
@@ -179,7 +179,7 @@ test('매매가: 지역 시세 중앙값으로 채우기', async ({ page }) => {
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
   await page.getByRole('group', { name: '매매가를 노원구 시세 중앙값으로' }).getByRole('button', { name: /^60~85㎡/ }).click();
   // 노원 수준 0.85 × 96,000
-  await expect(page.locator('#price')).toHaveValue('81600');
+  await expect(page.locator('#price')).toHaveValue('81,600');
 });
 
 test('키가 없으면 매매가 시세 버튼도 없다', async ({ page }) => {
@@ -312,21 +312,21 @@ test('실거래가: 전월세 거래로 매수와 비교', async ({ page }) => {
   await openMarket(page);
   await page.getByRole('button', { name: /^매수와 비교: 전세단지2 월세 1억\/120만/ }).click();
   await expect(page).toHaveURL(/\/decide$/);
-  await expect(page.locator('#rvb-deposit')).toHaveValue('10000');
+  await expect(page.locator('#rvb-deposit')).toHaveValue('10,000');
   await expect(page.locator('#rvb-rent')).toHaveValue('120');
   await expect(page.getByText(/실거래로 채웠어요: 전세단지2 월세 1억\/120만 \(같은 단지 매매가 없어 지금 매매가 9억 기준\)/)).toBeVisible();
-  await expect(page.locator('#price')).toHaveValue('90000');
+  await expect(page.locator('#price')).toHaveValue('90,000');
   // 알림의 '시세 지도로'로 보던 구 시세에 돌아간다
   await page.getByRole('status').getByRole('button', { name: '시세 지도로' }).click();
   await expect(page).toHaveURL(/\/map$/);
   // 같은 단지 매매가 있으면 그 중앙값으로 사는 경우와 비교
   await page.getByRole('button', { name: /^매수와 비교: 푸른숲마을 월세/ }).click();
   await expect(page.getByText(/실거래로 채웠어요: 푸른숲마을 월세 1억\/120만, 같은 단지 매매 중앙값 /)).toBeVisible();
-  await expect(page.locator('#price')).not.toHaveValue('90000');
+  await expect(page.locator('#price')).not.toHaveValue('90,000');
   // 매매가를 바꿨다고 알리고 되돌릴 수 있다
   await expect(page.getByRole('status').filter({ hasText: /매매가를 .+으로 바꿔 전월세 vs 매수에서 비교했어요/ })).toBeVisible();
   await page.getByRole('status').getByRole('button', { name: '되돌리기' }).click();
-  await expect(page.locator('#price')).toHaveValue('90000');
+  await expect(page.locator('#price')).toHaveValue('90,000');
 });
 
 test('실거래가: 빌라로 바꿔 보고 관심 단지로 담기', async ({ page }) => {
@@ -495,7 +495,7 @@ test('실거래가: 같은 단지 매매가 없는 전세는 구 전세가율로
   await openMarket(page);
   await page.getByRole('button', { name: /^매수와 비교: 전세단지1 전세/ }).click();
   await expect(page.getByText(/같은 단지 매매가가 없어 구 전세가율 55%로 어림한 매매가 /)).toBeVisible();
-  await expect(page.locator('#price')).not.toHaveValue('90000');
+  await expect(page.locator('#price')).not.toHaveValue('90,000');
 });
 
 test('카카오 지도를 못 불러오면 구별 색칠 지도로 바꾼다', async ({ page }) => {

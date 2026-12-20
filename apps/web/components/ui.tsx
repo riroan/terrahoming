@@ -83,7 +83,7 @@ export function Help({ term, children }: { term: string; children: React.ReactNo
  * 숫자 입력 칸의 글자 상태. 입력하는 동안은 친 글자를 그대로 보여 주고(부모가 값을 고쳐도 덮어쓰지 않는다),
  * 칸을 비우면 onClear(있으면)를 부르고 빈칸으로 둔다. 포커스가 없을 때 값이 바뀌면 그 값을 보여 준다.
  */
-function useNumberField(value: number | null, onChange: (v: number) => void, onClear: (() => void) | undefined, required: boolean | undefined, showMissing: boolean | undefined, min = 0, parse: (t: string) => number | null = (t) => parseFloat(t)) {
+function useNumberField(value: number | null, onChange: (v: number) => void, onClear: (() => void) | undefined, required: boolean | undefined, showMissing: boolean | undefined, min = 0, parse: (t: string) => number | null = (t) => parseFloat(t), display: (v: number) => string = String) {
   const [text, setText] = useState<string | null>(value === null ? '' : null);
   // 한 번 들렀다 나간 칸만 '필수' 안내를 띄운다 (처음 열자마자 빨갛게 하지 않게)
   const [touched, setTouched] = useState(false);
@@ -94,7 +94,9 @@ function useNumberField(value: number | null, onChange: (v: number) => void, onC
     // 바깥(버튼·예시값 되돌리기 등)에서 바뀐 값은 바로 보여 준다
     if (!focused.current) setText(value === null ? '' : null);
   }
-  const shown = text ?? (value === null ? '' : String(value));
+  // 보기 좋게(예: 쉼표) 보여 준다. 칸을 누를 때 바꾸면 Tab으로 들어와 전체 선택한 채 치는 입력이 덮어쓰지 못하고 뒤에 붙으므로,
+  // 입력하는 동안은 친 그대로 두고 칸을 벗어나면 다시 맞춘다 (쉼표가 섞여도 읽을 때 뺀다)
+  const shown = text ?? (value === null ? '' : display(value));
   const empty = shown.trim() === '';
   return {
     shown,
@@ -153,7 +155,7 @@ export function MoneyInput(props: {
 }) {
   const steps = props.steps ?? [1_000, 10_000];
   // '2억 5천'처럼 한글 단위도 받는다
-  const f = useNumberField(props.value, props.onChange, props.onClear, props.required, props.showMissing, 0, parseManwon);
+  const f = useNumberField(props.value, props.onChange, props.onClear, props.required, props.showMissing, 0, parseManwon, (v) => v.toLocaleString('ko-KR', { maximumFractionDigits: 2 }));
   const errId = `${props.id}-missing`;
   // 100억(만원) 이상이면 원 단위로 넣었을 가능성이 크다 (예: 2억을 200000000으로)
   const asWon = props.value !== null && props.value >= WON_SUSPECT ? Math.round(props.value / 10_000) : null;

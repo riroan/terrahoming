@@ -43,7 +43,7 @@ test('첫 방문: 네 가지 입력 후 최대 매매가', async ({ page }) => {
   await page.getByRole('button', { name: '얼마까지 되는지 보기' }).click();
   await expect(page.getByRole('heading', { name: '처음이면 몇 가지만 알려 주세요' })).toBeHidden();
   await expect(page.getByText('살 수 있는 최대 매매가', { exact: true })).toBeVisible();
-  await expect(page.locator('#cash')).toHaveValue('30000');
+  await expect(page.locator('#cash')).toHaveValue('30,000');
   // 집값은 묻지 않았으니 '이 집 살 수 있나'로 바꾸면 예시 9억 대신 빈칸으로 채우라고 한다 (새로고침해도 그대로)
   await page.getByRole('button', { name: '이 집 살 수 있나', exact: true }).click();
   await expect(page.locator('#price')).toHaveValue('');
@@ -94,7 +94,7 @@ test('입력을 바꾸면 결과가 바뀌고 새로고침해도 남는다', asy
   // 소득이 늘면 DSR 대신 총액 한도(서울 15억 이하 6억)가 막는다
   await expect(page.getByText('총액 한도가 결정').first()).toBeVisible();
   await page.reload();
-  await expect(page.locator('#income')).toHaveValue('15000');
+  await expect(page.locator('#income')).toHaveValue('15,000');
 });
 
 test('헬스체크', async ({ request }) => {
@@ -419,9 +419,9 @@ test('예시값으로 바꾸기는 알림에서 취소할 수 있다', async ({ 
   await openWithExample(page);
   await page.locator('#income').fill('12345');
   await page.getByRole('button', { name: '예시값으로 바꾸기' }).click();
-  await expect(page.locator('#income')).not.toHaveValue('12345');
+  await expect(page.locator('#income')).not.toHaveValue('12,345');
   await page.getByRole('status').getByRole('button', { name: '되돌리기' }).click();
-  await expect(page.locator('#income')).toHaveValue('12345');
+  await expect(page.locator('#income')).toHaveValue('12,345');
   await page.getByText(/^근거 자료 \d+개$/).click();
   await expect(page.getByText(/10·15 가계대출/)).toBeVisible();
 });
@@ -472,7 +472,7 @@ test('첫 방문: 전세 사는 중이면 보증금도 넣어 계산', async ({ 
   await page.locator('#qs-lease').fill('25000');
   await page.locator('#qs-income').fill('6000');
   await page.getByRole('button', { name: '얼마까지 되는지 보기' }).click();
-  await expect(page.locator('#leaseDeposit')).toHaveValue('25000');
+  await expect(page.locator('#leaseDeposit')).toHaveValue('25,000');
   await expect(page.getByText('합계 3억 5,000만원으로 계산 중')).toBeVisible();
 });
 
@@ -536,8 +536,8 @@ test('첫 방문: 단위에 안 맞는 금액(4,200만)도 제출된다', async 
   await page.locator('#qs-cash').fill('6500');
   await page.locator('#qs-income').fill('4200');
   await page.getByRole('button', { name: '얼마까지 되는지 보기' }).click();
-  await expect(page.locator('#income')).toHaveValue('4200');
-  await expect(page.locator('#cash')).toHaveValue('6500');
+  await expect(page.locator('#income')).toHaveValue('4,200');
+  await expect(page.locator('#cash')).toHaveValue('6,500');
 });
 
 test('첫 방문: 금액은 비어 있고, 안 채우면 제출하지 않고 첫 빈칸으로 간다', async ({ page }) => {
@@ -553,7 +553,7 @@ test('첫 방문: 금액은 비어 있고, 안 채우면 제출하지 않고 첫
   await page.locator('#qs-cash').fill('10000');
   await page.locator('#qs-income').fill('5000');
   await page.getByRole('button', { name: '얼마까지 되는지 보기' }).click();
-  await expect(page.locator('#cash')).toHaveValue('10000');
+  await expect(page.locator('#cash')).toHaveValue('10,000');
 });
 
 test('계산기: 필수 칸을 비우면 0으로 계산하지 않고 채우라고 알린다', async ({ page }) => {
@@ -582,13 +582,13 @@ test('계산기: 비운 칸은 모드를 바꿔도 빈칸이고, 증감 버튼�
   await expect(page.locator('#price')).toHaveValue('');
   await expect(page.getByText('필수 항목을 채우면 계산해요.')).toBeVisible();
   await page.getByRole('button', { name: '매매가 +1억' }).click();
-  await expect(page.locator('#price')).toHaveValue('10000');
+  await expect(page.locator('#price')).toHaveValue('10,000');
   await expect(page.getByText('필수 항목을 채우면 계산해요.')).toHaveCount(0);
   // 다시 비우고, 예시값으로 되돌렸다가 되돌리기(Ctrl+Z)
   await page.locator('#price').fill('');
   await page.locator('#cash').focus();
   await page.getByRole('button', { name: '예시값으로 바꾸기' }).click();
-  await expect(page.locator('#price')).toHaveValue('90000');
+  await expect(page.locator('#price')).toHaveValue('90,000');
   await expect(page.getByText('필수 항목을 채우면 계산해요.')).toHaveCount(0);
 });
 
@@ -623,9 +623,9 @@ test('키보드: Ctrl+Z로 되돌리고 포커스는 누른 버튼으로', async
   const reset = page.getByRole('button', { name: '예시값으로 바꾸기' });
   await reset.focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#cash')).toHaveValue('35000');
+  await expect(page.locator('#cash')).toHaveValue('35,000');
   await page.keyboard.press('Control+z');
-  await expect(page.locator('#cash')).toHaveValue('12345');
+  await expect(page.locator('#cash')).toHaveValue('12,345');
   await expect(reset).toBeFocused();
 });
 
@@ -654,10 +654,10 @@ test('공유 링크: 내 조건을 덮어쓴 뒤 되돌릴 수 있고, 주소에
   await page.goto('about:blank');
   await page.goto(link);
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await expect(page.locator('#price')).toHaveValue('60000');
+  await expect(page.locator('#price')).toHaveValue('60,000');
   expect(page.url()).not.toContain('#s=');
   await page.getByRole('status').getByRole('button', { name: '되돌리기' }).click();
-  await expect(page.locator('#price')).toHaveValue('90000');
+  await expect(page.locator('#price')).toHaveValue('90,000');
 });
 
 test('전월세 vs 매수: 집값 상승률에 음수(하락)를 넣을 수 있다', async ({ page }) => {
@@ -898,7 +898,7 @@ test('맨 위 탭: 시세 지도는 입력 없이 바로 열리고, 지도에서
   // 지도에서 '이 값으로 살 수 있나 보기'를 누르면 이 주소로 온다
   await page.goto('/#price=62000&area=84.9&name=%EA%B0%80%EB%8B%A8%EC%A7%80');
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await expect(page.locator('#price')).toHaveValue('62000');
+  await expect(page.locator('#price')).toHaveValue('62,000');
   await expect(page.getByText('가단지 6억 2,000만짜리 집을 살 수 있는지 계산했어요.')).toBeVisible();
   await expect(page).not.toHaveURL(/#price=/);
 });
@@ -909,8 +909,34 @@ test('금액 칸: 0이 든 칸에 이어 쳐도 앞에 0이 붙어 보이지 않
   await credit.fill('0');
   await credit.press('End');
   await credit.pressSequentially('3000');
+  // 치는 동안은 친 그대로, 칸을 벗어나면 쉼표
   await expect(credit).toHaveValue('3000');
   await expect(page.getByText('3,000만원', { exact: true })).toBeVisible();
+  await credit.blur();
+  await expect(credit).toHaveValue('3,000');
+});
+
+test('금액 칸: 쉼표로 보이고, 전체 선택해 치면 덮어쓰고, 쉼표 섞인 값도 읽는다', async ({ page }) => {
+  await openWithExample(page);
+  const cash = page.locator('#cash');
+  await expect(cash).toHaveValue('35,000');
+  // 칸에 들어와 전체를 선택한 채 치면 바꿔 쓴다 (누를 때 값을 바꾸면 선택이 풀려 뒤에 붙는다)
+  await cash.focus();
+  await cash.press('ControlOrMeta+a');
+  await page.keyboard.type('41000');
+  await expect(cash).toHaveValue('41000');
+  await page.keyboard.press('Tab');
+  await expect(cash).toHaveValue('41,000');
+  // 쉼표 섞인 채 고쳐도 읽는다
+  await cash.click();
+  await cash.press('End');
+  await cash.press('Backspace');
+  await cash.press('Backspace');
+  await cash.press('Backspace');
+  await cash.pressSequentially('500');
+  await expect(page.getByText('4억 1,500만원', { exact: true })).toBeVisible();
+  await cash.blur();
+  await expect(cash).toHaveValue('41,500');
 });
 
 test('결과 안내의 바로 가기: 현금이 부족하면 저축 로드맵을 바로 연다', async ({ page }) => {
@@ -992,7 +1018,7 @@ test('금액 칸: 한글 단위를 받고, 원 단위로 넣은 것 같으면 �
   const alert = page.getByRole('alert').filter({ hasText: '원으로 넣으셨나요?' });
   await expect(alert).toBeVisible();
   await alert.getByRole('button', { name: '2억원으로 고치기' }).click();
-  await expect(page.locator('#cash')).toHaveValue('20000');
+  await expect(page.locator('#cash')).toHaveValue('20,000');
   await expect(alert).toHaveCount(0);
 });
 
@@ -1078,7 +1104,7 @@ test('저축 로드맵: 시세 지도 관심 단지를 누르면 그 거래가�
   const group = page.getByRole('group', { name: '관심 단지로 목표 정하기' });
   await expect(group.getByRole('button')).toHaveCount(1);
   await group.getByRole('button', { name: /가단지/ }).click();
-  await expect(page.locator('#target-price')).toHaveValue('123000');
+  await expect(page.locator('#target-price')).toHaveValue('123,000');
   await expect(group.getByRole('button', { name: /가단지/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -1171,7 +1197,7 @@ test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주�
   await openDecide(page, '매수 vs 주식');
   await expect(page.getByText(/20년 뒤 순자산/)).toBeVisible();
   await expect(page.locator('#rvb-growth')).toHaveValue('8');
-  await expect(page.locator('#bvi-budget')).toHaveValue('1000');
+  await expect(page.locator('#bvi-budget')).toHaveValue('1,000');
   await expect(page.locator('#bvi-bg')).toHaveValue('5');
   // ISA: 20년이면 넣는 돈이 총 한도 1억을 넘어 일반 계좌로 가는 몫이 생긴다
   await page.locator('#bvi-account').click();
@@ -1190,7 +1216,7 @@ test('맨 위 살까 말까 탭: 계산기 조건을 이어받고, 여기서 바
   await openDecide(page, '전월세 vs 매수');
   await expect(page.getByRole('heading', { name: '살까, 빌려 살까', level: 1 })).toBeVisible();
   await expect(page.getByRole('link', { name: '테라호밍 · 살까 말까' })).toBeVisible();
-  await expect(page.locator('#price')).toHaveValue('70000');
+  await expect(page.locator('#price')).toHaveValue('70,000');
   // 탭 없이 두 비교가 한 화면에
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '전월세 vs 매수', exact: true })).toBeVisible();
@@ -1199,5 +1225,5 @@ test('맨 위 살까 말까 탭: 계산기 조건을 이어받고, 여기서 바
   await page.locator('#price').blur();
   await goNav(page, '계산기');
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  await expect(page.locator('#price')).toHaveValue('80000');
+  await expect(page.locator('#price')).toHaveValue('80,000');
 });

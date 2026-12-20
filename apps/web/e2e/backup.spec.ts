@@ -28,7 +28,7 @@ test('내 데이터: 내보낸 파일을 가져오면 조건이 돌아온다', a
   page.on('dialog', (d) => d.accept());
   await page.locator('input[type=file]').setInputFiles(path!);
   await page.waitForLoadState('load');
-  await expect(page.locator('#cash')).toHaveValue('41000');
+  await expect(page.locator('#cash')).toHaveValue('41,000');
 });
 
 test('내 데이터: 다른 파일은 거절', async ({ page }) => {
@@ -53,8 +53,8 @@ test('내 데이터: 잘못된 값(음수 집값, 없는 구)은 기본값으로
   };
   page.on('dialog', (d) => d.accept());
   await page.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bad)) });
-  await expect(page.locator('#price')).toHaveValue('90000');
-  await expect(page.locator('#cash')).toHaveValue('35000');
+  await expect(page.locator('#price')).toHaveValue('90,000');
+  await expect(page.locator('#cash')).toHaveValue('35,000');
   await expect(page.getByText('없는구')).toHaveCount(0);
   await expect(page.getByText(/없음원/)).toHaveCount(0);
 });
