@@ -17,6 +17,7 @@ export const STORAGE_KEYS = [
   'homeready.subscription.v1',
   'homeready.holding.v1',
   'homeready.savingsTarget.v1',
+  'homeready.savingsMode.v1',
   'homeready.budget.v1',
   'homeready.visits.v1',
   'homeready.offers.v1',
