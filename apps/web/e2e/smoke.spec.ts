@@ -1227,3 +1227,27 @@ test('맨 위 살까 말까 탭: 계산기 조건을 이어받고, 여기서 바
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
   await expect(page.locator('#price')).toHaveValue('80,000');
 });
+
+test('공유 링크: 로그인 화면을 거쳐도(#s=…가 로그인 화면에 붙어 와도) 로그인 뒤 그 조건으로 열린다', async ({ browser }) => {
+  const a = await (await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })).newPage();
+  await a.addInitScript(() => { if (!localStorage.getItem('homeready.calculator.v2')) localStorage.setItem('homeready.calculator.v2', '{}'); });
+  await a.goto('/');
+  await a.locator('[data-ready]').waitFor({ state: 'attached' });
+  await a.locator('#price').fill('60000');
+  await a.locator('#cash').focus();
+  await a.getByRole('button', { name: '조건 링크 복사' }).click();
+  const link = await a.evaluate(() => navigator.clipboard.readText());
+  const hash = link.slice(link.indexOf('#'));
+  // 처음 쓰는 기기: 로그인 화면으로 넘어온 모습 → Google로 다녀와 첫 화면으로
+  const b = await (await browser.newContext()).newPage();
+  const sent: string[] = [];
+  b.on('request', (r) => sent.push(r.url()));
+  await b.goto('/login' + hash);
+  await expect.poll(() => b.url()).not.toContain('#s=');
+  await b.goto('/');
+  await b.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(b.locator('#price')).toHaveValue('60,000');
+  expect(b.url()).not.toContain('#s=');
+  // 조건은 서버로 가지 않는다
+  expect(sent.some((u) => u.includes(hash.slice(3, 20)))).toBe(false);
+});

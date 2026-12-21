@@ -8,10 +8,12 @@ export const TRANSFER_MAX_CHARS = 280_000;
 /** 링크 모양: /#t=<id>.<key> */
 export const TRANSFER_HASH = /^#t=([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/;
 /**
- * 로그인해야 쓰는 곳에서는 옮기기 링크(/#t=…)를 열면 로그인 화면을 거친다. 주소의 #t=…(복호화 키)는 서버로 보내면 안 되므로
- * 로그인 화면이 이 탭의 sessionStorage에 잠시 두고, 로그인 뒤 계산기가 꺼내 쓴 뒤 지운다
+ * 로그인해야 쓰는 곳에서는 옮기기 링크(/#t=…)·조건 공유 링크(/#s=…)를 열면 로그인 화면을 거친다. 주소 끝(복호화 키·조건)은 서버로 보내면 안 되므로
+ * 로그인 화면이 이 탭의 sessionStorage에 잠시 두고, 로그인 뒤 첫 화면의 <head> 스크립트(layout.tsx)가 주소에 되돌려 놓고 지운다
  */
-export const PENDING_TRANSFER_KEY = 'homeready.pendingTransfer';
+export const PENDING_HASH_KEY = 'homeready.pendingHash';
+/** 맡겨 둘 주소 끝: 옮기기 링크와 조건 공유 링크 */
+export const KEEP_HASH = /^#(t|s)=/;
 
 const toB64u = (bytes: Uint8Array) => {
   let s = '';

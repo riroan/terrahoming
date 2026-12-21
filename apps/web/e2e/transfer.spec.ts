@@ -96,5 +96,5 @@ test('링크로 옮기기: 로그인 화면을 거쳐도(#t=…가 로그인 화
   expect(sent.some((s) => s.includes(key))).toBe(false);
   // 한 번 쓰면 맡겨 둔 링크는 지운다 (가져온 뒤 다시 불러오므로 그사이 읽기가 실패할 수 있다)
   await b.locator('[data-ready]').waitFor({ state: 'attached' });
-  await expect.poll(() => b.evaluate(() => sessionStorage.getItem('homeready.pendingTransfer')).catch(() => 'reloading')).toBeNull();
+  await expect.poll(() => b.evaluate(() => sessionStorage.getItem('homeready.pendingHash')).catch(() => 'reloading')).toBeNull();
 });

@@ -36,7 +36,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{if(location.hash.indexOf('#s=')===0||localStorage.getItem('homeready.calculator.v2'))document.documentElement.classList.add('hr-returning')}catch(e){}",
+              "try{var k='homeready.pendingHash',h=sessionStorage.getItem(k);if(h&&location.pathname==='/'){sessionStorage.removeItem(k);if(!location.hash)history.replaceState(null,'',location.pathname+location.search+h)}}catch(e){}" +
+                "try{if(location.hash.indexOf('#s=')===0||localStorage.getItem('homeready.calculator.v2'))document.documentElement.classList.add('hr-returning')}catch(e){}",
           }}
         />
       </head>
