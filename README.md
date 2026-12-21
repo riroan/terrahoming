@@ -200,6 +200,26 @@ kubectl -n homeready rollout restart deployment/homeready
 - 결제 수단을 등록하지 않으면 무료 쿼터를 넘을 때 그날만 막히고 요금은 나오지 않는다.
 - 카카오 키가 없거나 지도를 못 불러오면 시세 지도는 구별 색칠 지도를 보여 준다. 키가 있으면 지도(멀리서 구 → 동 → 단지 최근 거래가)와 구별 색칠을 고를 수 있다.
 
+### Google 로그인과 moneger 불러오기 (선택)
+
+`homeready-env`에 `GOOGLE_CLIENT_ID`가 있으면 로그인해야 쓸 수 있다(Google 계정이면 누구나). 없으면(로컬·e2e) 예전처럼 그냥 쓴다.
+
+- Google Cloud 콘솔 → OAuth 클라이언트(웹)에 승인된 리디렉션 URI `https://<서비스 주소>/api/auth/google/callback`을 글자 하나까지 같게 넣는다. 값: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+- DB가 필요하다(`users`, `sessions` 표, 앱이 처음 뜰 때 만든다). 서버에는 Google 계정의 이메일·이름과 세션 토큰의 sha256만 저장하고, 입력한 조건과 기록은 그대로 브라우저에만 있다. 세션은 180일.
+- `proxy.ts`가 로그인 안 한 화면 요청은 `/login?next=보던 화면`으로, API는 401 `login_required`로 막는다. 로그인 화면·로그인 왕복·`/healthz`·정적 파일·PWA·`robots.txt`·`sitemap.xml`·공유 미리보기는 그대로 열린다. DB가 안 되면 막지 않고 들여보낸다.
+- 화면을 열어 둔 사이 세션이 끝나 API가 401 `login_required`를 돌려주면 `SessionGuard`가 로그인 화면으로 보내고, 로그인 뒤 보던 화면으로 돌아온다. 로그인 뒤 돌아갈 주소(`next`)는 같은 사이트 경로만 받는다(`safeNext`).
+- 서비스 워커는 다른 주소로 넘어간 응답(로그인 화면)을 저장하지 않는다.
+- moneger 불러오기: `MONEGER_URL`(클러스터 안 주소)과 `MONEGER_TOKEN`(moneger와 같은 공유 비밀값)이 있으면 보유 현금 아래 'moneger에서 자산·소득 불러오기'가 같은 Google 계정의 현금·예적금·투자 합과 대출, 월 수입(세후 → 세전 연봉 어림)을 채운다. 서버끼리만 부르고 불러온 값은 저장하지 않는다.
+
+```bash
+kubectl -n homeready create secret generic homeready-env \
+  --from-literal=GOOGLE_CLIENT_ID=<클라이언트 ID> \
+  --from-literal=GOOGLE_CLIENT_SECRET=<클라이언트 보안 비밀> \
+  --from-literal=MONEGER_URL=<클러스터 안 moneger 주소> \
+  --from-literal=MONEGER_TOKEN=<공유 비밀값> \
+  ... (위의 다른 값도 함께) --dry-run=client -o yaml | kubectl apply -f -
+```
+
 ### 배포용 kubeconfig
 
 `deployer-rbac.yaml` 의 `github-deployer` 계정은 homeready Deployment 의 이미지만 바꿀 수 있다.
