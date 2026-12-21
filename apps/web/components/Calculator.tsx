@@ -942,7 +942,9 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           )}
           <div>
             <MoneyInput id="cash" label="보유 현금" value={shownValue('cash')} onChange={(v) => set('cash', v)} {...req('cash')} help={<Help term="보유 현금">계약금부터 잔금, 취득세까지 쓸 수 있는 돈이에요. 지금 사는 집의 전세 보증금은 아래 칸에 따로 넣으세요.</Help>} />
-            {/* moneger 연결 값이 있고 로그인했을 때만 (없는 곳에서 누르면 '잠시 뒤 다시'로 잘못 안내했다) */}
+            {/* moneger 연결 값이 있고 로그인했을 때만 (없는 곳에서 누르면 '잠시 뒤 다시'로 잘못 안내했다).
+                알기 전에는 자리만 잡아 둬, 운영(로그인·연결 값 있음)에서 버튼이 뒤늦게 끼어들며 아래 칸을 밀지 않게 */}
+            {me === undefined && <span aria-hidden className="mt-1 block min-h-11 print:hidden" />}
             {me?.moneger && (
               <button type="button" onClick={() => void importMoneger()} disabled={moneger} className="mt-1 min-h-11 text-left text-[13px] font-bold text-ink underline disabled:opacity-40 print:hidden">
                 {moneger ? 'moneger에서 불러오는 중…' : 'moneger에서 자산·소득 불러오기'}
