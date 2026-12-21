@@ -12,7 +12,13 @@ const STATIC_MAX = 300;
 const NAV_TIMEOUT = 3000;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.add('/')).then(() => self.skipWaiting()));
+  // 로그인 전이면 '/'가 로그인 화면으로 넘어간다: 그 화면을 계산기 자리에 저장하지 않는다
+  e.waitUntil(
+    caches.open(SHELL)
+      .then((c) => fetch('/').then((res) => (storable(res) ? c.put('/', res) : undefined)))
+      .catch(() => {})
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (e) => {
@@ -24,8 +30,8 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-/** 저장할 만한 응답인지: 같은 출처의 200 */
-const storable = (res) => res.status === 200 && res.type === 'basic';
+/** 저장할 만한 응답인지: 같은 출처의 200, 다른 주소로 넘어가지 않은 것 (로그인 화면으로 넘어간 응답을 그 주소에 저장하지 않게) */
+const storable = (res) => res.status === 200 && res.type === 'basic' && !res.redirected;
 
 /** 저장 실패(저장 공간 부족 등)가 응답을 망치지 않게 */
 async function safePut(cache, key, res) {
