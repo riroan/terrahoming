@@ -112,17 +112,41 @@ export interface SessionUser {
   name: string | null;
 }
 
+/**
+ * 확인한 세션을 잠깐 기억한다: 화면 요청과 API 요청(지도를 움직이면 여러 번)마다 DB를 부르지 않게.
+ * 이 서버 안에서만 쓰고 60초가 지나면 다시 본다 (다른 서버에서 로그아웃하면 이 서버는 최대 60초 늦게 안다).
+ * 없는 세션은 기억하지 않는다 (방금 로그인한 세션을 바로 알아보게)
+ */
+const SESSION_CACHE_MS = 60_000;
+const SESSION_CACHE_MAX = 1_000;
+// 화면 관문(proxy)과 API는 따로 묶여 모듈이 둘이므로, 로그아웃이 양쪽 기억을 다 지우게 프로세스에 하나만 둔다
+const g = globalThis as typeof globalThis & { __hrSessionCache?: Map<string, { user: SessionUser; until: number }> };
+const sessionCache = (g.__hrSessionCache ??= new Map());
+
 export async function currentUser(req: NextRequest): Promise<SessionUser | null> {
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   if (!token || !dbEnabled()) return null;
+  const key = hash(token);
+  const now = Date.now();
+  const hit = sessionCache.get(key);
+  if (hit && hit.until > now) return hit.user;
   const [u] = await query<RowDataPacket>(
     'SELECT u.id, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at >= UTC_TIMESTAMP()',
-    [hash(token)],
+    [key],
   );
-  return u ? { id: u.id, email: u.email, name: u.name } : null;
+  if (!u) {
+    sessionCache.delete(key);
+    return null;
+  }
+  const user = { id: u.id, email: u.email, name: u.name };
+  if (sessionCache.size >= SESSION_CACHE_MAX) sessionCache.delete(sessionCache.keys().next().value!);
+  sessionCache.set(key, { user, until: now + SESSION_CACHE_MS });
+  return user;
 }
 
 export async function signOut(req: NextRequest): Promise<void> {
   const token = req.cookies.get(SESSION_COOKIE)?.value;
-  if (token && dbEnabled()) await exec('DELETE FROM sessions WHERE token_hash = ?', [hash(token)]);
+  if (!token) return;
+  sessionCache.delete(hash(token));
+  if (dbEnabled()) await exec('DELETE FROM sessions WHERE token_hash = ?', [hash(token)]);
 }

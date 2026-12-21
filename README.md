@@ -205,7 +205,7 @@ kubectl -n homeready rollout restart deployment/homeready
 `homeready-env`에 `GOOGLE_CLIENT_ID`가 있으면 로그인해야 쓸 수 있다(Google 계정이면 누구나). 없으면(로컬·e2e) 예전처럼 그냥 쓴다.
 
 - Google Cloud 콘솔 → OAuth 클라이언트(웹)에 승인된 리디렉션 URI `https://<서비스 주소>/api/auth/google/callback`을 글자 하나까지 같게 넣는다. 값: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
-- DB가 필요하다(`users`, `sessions` 표, 앱이 처음 뜰 때 만든다). 서버에는 Google 계정의 이메일·이름과 세션 토큰의 sha256만 저장하고, 입력한 조건과 기록은 그대로 브라우저에만 있다. 세션은 180일.
+- DB가 필요하다(`users`, `sessions` 표, 앱이 처음 뜰 때 만든다). 서버에는 Google 계정의 이메일·이름과 세션 토큰의 sha256만 저장하고, 입력한 조건과 기록은 그대로 브라우저에만 있다. 세션은 180일. 확인한 세션은 서버 메모리에 60초 기억해 요청마다 DB를 부르지 않는다(로그아웃하면 그 서버에서는 바로 지우고, 여러 대로 띄우면 다른 서버는 최대 60초 늦게 안다).
 - `proxy.ts`가 로그인 안 한 화면 요청은 `/login?next=보던 화면`으로, API는 401 `login_required`로 막는다. 로그인 화면·로그인 왕복·`/healthz`·정적 파일·PWA·`robots.txt`·`sitemap.xml`·공유 미리보기는 그대로 열린다. DB가 안 되면 막지 않고 들여보낸다.
 - 화면을 열어 둔 사이 세션이 끝나 API가 401 `login_required`를 돌려주면 `SessionGuard`가 로그인 화면으로 보내고, 로그인 뒤 보던 화면으로 돌아온다. 로그인 뒤 돌아갈 주소(`next`)는 같은 사이트 경로만 받는다(`safeNext`).
 - 서비스 워커는 다른 주소로 넘어간 응답(로그인 화면)을 저장하지 않는다.
