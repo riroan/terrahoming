@@ -4,6 +4,7 @@ import './globals.css';
 import { RegisterSW } from '@/components/RegisterSW';
 import { UsageTracker } from '@/components/Usage';
 import { SessionGuard } from '@/components/SessionGuard';
+import { OfflineNote } from '@/components/OfflineNote';
 
 const DESCRIPTION = 'LTV, 시가별 주담대 한도, 스트레스 DSR로 실제 대출 한도와 필요한 현금을 계산하고, 서울·경기 실거래가로 살 수 있는 동네를 찾아요.';
 
@@ -42,6 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="font-sans antialiased">
+        <OfflineNote />
         {children}
         <RegisterSW />
         <UsageTracker />
