@@ -152,7 +152,7 @@ export function DataBackup() {
   const btn = 'min-h-11 rounded-lg border border-line px-3 text-sm hover:bg-panel disabled:opacity-60';
   return (
     <footer id="my-data" className="mt-8 grid gap-3 border-t border-line pt-5 print:hidden">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div className="grid gap-1">
         <span className="flex items-center gap-0.5 text-sm font-bold">
           내 데이터
           <Help term="내 데이터">입력한 조건과 기록은 서버로 보내지 않고 이 브라우저에만 저장돼요. 어떤 화면·도구를 열었는지와 화면 오류만 쿠키 없이 날짜별 합계로 세요(브라우저에서 추적 거부를 켜면 세지 않아요). 다른 기기로는 '링크로 옮기기'(브라우저에서 암호화해 서버는 읽을 수 없는 채로 {TRANSFER_HOURS}시간 맡아요)나 파일로 옮겨요.</Help>
