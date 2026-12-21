@@ -106,7 +106,7 @@ function WatchRow({ w, maxPrice, onOpen, onRemove }: { w: Watch; maxPrice: numbe
     <li className="flex items-center gap-3 py-2.5">
       <button type="button" onClick={() => onOpen(w)} className="min-h-11 min-w-0 flex-1 text-left">
         <span className="block truncate text-[15px] font-bold">
-          {w.type === 'villa' && <span className="mr-1 rounded bg-stone px-1 py-0.5 align-middle text-[11px] font-bold text-mute">빌라</span>}{w.type === 'villa' && ' '}
+          {w.type === 'villa' && <span className="mr-1 rounded bg-stone px-1 py-0.5 align-middle text-xs font-bold text-mute">빌라</span>}{w.type === 'villa' && ' '}
           {w.aptName}
         </span>
         <span className="num block truncate text-[13px] text-mute">
@@ -269,7 +269,7 @@ function VolumeBars({ monthly: given, months }: { monthly: MarketSummary['monthl
           const partial = m.month.replace('-', '') === thisMonth;
           return (
             <li key={m.month} className="flex h-full flex-1 flex-col items-center justify-end">
-              <span aria-hidden className="num text-[11px] text-mute">{m.count}</span>
+              <span aria-hidden className="num text-xs text-mute">{m.count}</span>
               <span
                 aria-hidden
                 className={`w-full max-w-8 rounded-t ${partial ? 'bg-line' : 'bg-mute/60'}`}
@@ -459,7 +459,7 @@ function PriceHist({ hist, maxPrice }: { hist: PriceHistogram; maxPrice: number 
         )}
       </div>
       {/* 칸 경계 아래 가운데에 가격 */}
-      <div aria-hidden className="num relative mt-1 h-4 text-[11px] text-mute">
+      <div aria-hidden className="num relative mt-1 h-4 text-xs text-mute">
         {counts.map((_, i) =>
           i > 0 && i % every === 0 ? (
             <span key={i} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${(i / n) * 100}%` }}>
@@ -1518,7 +1518,7 @@ function CashBadge({ price, areaM2, evaluate }: { price: number; areaM2: number;
     <>
       <span className="num col-start-2 row-start-1 text-right text-[15px] font-bold">
         {e.policy.length > 0 && (
-          <span className="mr-1.5 rounded-full bg-brick-soft px-2 py-0.5 align-middle text-[11px] font-bold text-brick" title={e.policy.join(', ')}>
+          <span className="mr-1.5 rounded-full bg-brick-soft px-2 py-0.5 align-middle text-xs font-bold text-brick" title={e.policy.join(', ')}>
             {e.policy[0]!.replace(/ 대출$/, '')}{e.policy.length > 1 ? ` 외 ${e.policy.length - 1}` : ''}
           </span>
         )}
