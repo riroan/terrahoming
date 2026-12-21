@@ -639,7 +639,9 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
           </fieldset>
         ))}
         {offers.length < 3 && (
-          <button type="button" onClick={() => persist([...offers, blank(offers.length, offers)])} className="min-h-11 self-start rounded-xl border border-dashed border-line px-4 text-sm hover:border-ink">
+          <button type="button" onClick={() => persist([...offers, blank(offers.length, offers)])} className="flex min-h-11 items-center justify-center gap-1.5 self-start rounded-xl border border-dashed border-line px-4 text-sm text-mute hover:border-ink hover:text-ink sm:self-stretch">
+            {/* 넓은 화면에서는 옆 견적 카드 높이만큼 늘려 빈자리 카드처럼 */}
+            <span aria-hidden className="text-lg leading-none">+</span>
             견적 하나 더
           </button>
         )}

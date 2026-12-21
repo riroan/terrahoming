@@ -1,4 +1,4 @@
-import { calcPurchase, getRuleSetById, prepay, rateShock, readiness, amortize, type PurchaseInput } from '../src';
+import { formatManwon, calcPurchase, getRuleSetById, prepay, rateShock, readiness, amortize, type PurchaseInput } from '../src';
 
 const rules = getRuleSetById('2026H2');
 const seoul: PurchaseInput = {
@@ -30,6 +30,13 @@ describe('자산 준비 단계', () => {
     const x = readiness(rich, calcPurchase(rich, rules));
     expect(x.stage).toBe(5);
     expect(x.checks.every((c) => c.ok)).toBe(true);
+  });
+  test('점검 글의 금액은 다른 화면처럼 억·만 단위 (20,795만원이 아니라 2억 795만원)', () => {
+    const r = calcPurchase(seoul, rules);
+    const x = readiness(seoul, r);
+    const cash = x.checks.map((c) => c.detail).find((d) => d.includes('모자라요'))!;
+    expect(cash).toBe(`${formatManwon(-r.cashGap)}원이 모자라요.`);
+    for (const c of x.checks) expect(c.detail).not.toMatch(/\d{2},\d{3}만/);
   });
 });
 

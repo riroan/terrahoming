@@ -1,4 +1,5 @@
 import type { PurchaseInput, PurchaseResult } from './types';
+import { formatManwon } from './format';
 
 export type ReadinessStage = 1 | 2 | 3 | 4 | 5;
 
@@ -56,7 +57,7 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
       id: 'debt',
       label: '고금리 빚 없음',
       ok: !highDebt,
-      detail: highDebt ? `금리 ${input.creditRatePct}% 신용대출 ${input.creditBalance.toLocaleString('ko-KR')}만원. 갚으면 DSR 여유도 늘어나요.` : '고금리 신용대출이 없어요.',
+      detail: highDebt ? `금리 ${input.creditRatePct}% 신용대출 ${formatManwon(input.creditBalance)}원. 갚으면 DSR 여유도 늘어나요.` : '고금리 신용대출이 없어요.',
     },
     {
       id: 'seed',
@@ -68,13 +69,13 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
       id: 'cash',
       label: '잔금까지 현금 충분',
       ok: r.cashGap >= 0,
-      detail: r.cashGap >= 0 ? '계약금·잔금·세금을 모두 낼 수 있어요.' : `${(-r.cashGap).toLocaleString('ko-KR')}만원이 모자라요.`,
+      detail: r.cashGap >= 0 ? '계약금·잔금·세금을 모두 낼 수 있어요.' : `${formatManwon(-r.cashGap)}원이 모자라요.`,
     },
     {
       id: 'buffer',
       label: `잔금 후 비상금 ${bufferMonths}개월치`,
       ok: r.cashGap >= buffer,
-      detail: `월 상환액 ${bufferMonths}개월치는 ${Math.round(buffer).toLocaleString('ko-KR')}만원이에요.`,
+      detail: `월 상환액 ${bufferMonths}개월치는 ${formatManwon(Math.round(buffer))}원이에요.`,
     },
     {
       id: 'burden',

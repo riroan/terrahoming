@@ -124,3 +124,4 @@ test('전월세 vs 매수: 값이 유한하고, 집값이 더 오르거나 월�
     expect(rentVsBuy(res, { ...i, monthlyRent: (i.monthlyRent ?? 0) + 30 }).buyAdvantage).toBeGreaterThanOrEqual(a.buyAdvantage - 1);
   }
 });
+
