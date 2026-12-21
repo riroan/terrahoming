@@ -527,22 +527,25 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
                 </button>
               </>
             )}
-            {picked.lawd && picked.jibun && picked.dong && (
+            {/* 링크 둘은 한 줄에 왼쪽부터 (버튼 옆에 이어 붙이면 줄이 바뀔 때 들여 쓴 채로 시작했다) */}
+            <div className="flex flex-wrap items-center gap-x-4">
+              {picked.lawd && picked.jibun && picked.dong && (
+                <a
+                  href={`/complex?${new URLSearchParams({ lawd: picked.lawd, dong: picked.dong, jibun: picked.jibun, name: picked.name })}`}
+                  className="inline-flex min-h-11 items-center text-sm font-bold underline underline-offset-2"
+                >
+                  단지 페이지
+                </a>
+              )}
               <a
-                href={`/complex?${new URLSearchParams({ lawd: picked.lawd, dong: picked.dong, jibun: picked.jibun, name: picked.name })}`}
-                className="ml-3 inline-flex min-h-11 items-center text-sm font-bold underline underline-offset-2"
+                href={`https://map.kakao.com/link/map/${encodeURIComponent(picked.name)},${picked.lat},${picked.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center text-sm text-mute underline underline-offset-2"
               >
-                단지 페이지
+                카카오맵에서 주변 보기
               </a>
-            )}
-            <a
-              href={`https://map.kakao.com/link/map/${encodeURIComponent(picked.name)},${picked.lat},${picked.lng}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ml-3 inline-flex min-h-11 items-center text-sm text-mute underline underline-offset-2"
-            >
-              카카오맵에서 주변 보기
-            </a>
+            </div>
             {areas.length > 0 && (
               <div className="mt-2 max-h-40 overflow-y-auto">
                 <table className="num w-full text-sm">
