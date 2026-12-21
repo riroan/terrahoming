@@ -29,3 +29,17 @@ test('state가 안 맞는 콜백은 로그인하지 않고 로그인 화면에 �
   await page.goto('/login?error=1');
   await expect(page.getByText('로그인하지 못했어요. 다시 해 주세요.')).toBeVisible();
 });
+
+test('열어 둔 채 세션이 끝나 API가 401이면 로그인 화면으로, 로그인 뒤 보던 화면으로', async ({ page }) => {
+  await page.route('**/api/market/status', (r) => r.fulfill({ status: 401, json: { error: 'login_required' } }));
+  await page.goto('/map?gu=11680');
+  await expect(page).toHaveURL(/\/login\?next=%2Fmap%3Fgu%3D11680$/);
+  await expect(page.getByRole('link', { name: 'Google로 로그인' })).toHaveAttribute('href', '/api/auth/google?next=%2Fmap%3Fgu%3D11680');
+});
+
+test('다른 이유의 401(예: 로그인 왕복)은 화면을 옮기지 않는다', async ({ page }) => {
+  await page.route('**/api/market/status', (r) => r.fulfill({ status: 401, json: { error: 'nope' } }));
+  await page.goto('/map');
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/map$/);
+});
