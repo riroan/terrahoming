@@ -353,7 +353,7 @@ export function VisitNotesPanel({ maxPrice, onUsePrice, cliffsFor }: { maxPrice?
                 {isOpen && (
                   <div className="grid gap-4 border-t border-line px-3 py-3">
                     <div className="flex flex-wrap items-end gap-2">
-                      <div className="w-[12em]">
+                      <div className="w-full max-w-[17rem]">
                         <MoneyInput id={`visit-price-${v.id}`} label="부르는 값" value={v.price} onChange={(p) => update(v.id, { price: p > 0 ? p : null })} onClear={() => update(v.id, { price: null })} steps={[1000, 5000]} />
                       </div>
                       {v.price ? (
