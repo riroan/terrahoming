@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { SESSION_COOKIE, safeNext, userOfToken } from '@/lib/auth';
 import { PageIcon, StandalonePage } from '@/components/BrandMark';
 import { KeepTransferHash } from '@/components/KeepTransferHash';
 
@@ -38,6 +41,9 @@ function GoogleMark() {
 /** 로그인해야 쓸 수 있다 (proxy.ts). Google 계정이면 누구나 */
 export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
   const { next, error } = await searchParams;
+  // 이미 로그인했으면 보던 화면으로 (DB가 안 되면 로그인 화면을 그대로 보인다)
+  const user = await userOfToken((await cookies()).get(SESSION_COOKIE)?.value).catch(() => null);
+  if (user) redirect(safeNext(next));
   const href = `/api/auth/google${next ? `?next=${encodeURIComponent(next)}` : ''}`;
   return (
     <StandalonePage>

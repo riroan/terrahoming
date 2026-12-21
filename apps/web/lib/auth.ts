@@ -124,7 +124,11 @@ const g = globalThis as typeof globalThis & { __hrSessionCache?: Map<string, { u
 const sessionCache = (g.__hrSessionCache ??= new Map());
 
 export async function currentUser(req: NextRequest): Promise<SessionUser | null> {
-  const token = req.cookies.get(SESSION_COOKIE)?.value;
+  return userOfToken(req.cookies.get(SESSION_COOKIE)?.value);
+}
+
+/** 세션 쿠키 값으로 사용자를 찾는다 (서버 화면은 요청 대신 next/headers의 쿠키로 부른다) */
+export async function userOfToken(token: string | undefined): Promise<SessionUser | null> {
   if (!token || !dbEnabled()) return null;
   const key = hash(token);
   const now = Date.now();
