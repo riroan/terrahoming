@@ -45,6 +45,7 @@ import { FundingPanel, RefinancePanel, SubscriptionPanel } from './panels4';
 import { BudgetPanel, FundingPlanPanel, GLOSSARY, GlossaryList, OffersPanel, VisitNotesPanel } from './panels5';
 import { CashLadder, ChecklistPanel, DEAL_DATES_EVENT, addDealDays, fmtDealDate, loadDealDates, PrepayPanel, ProgressLog, RateShockPanel, ReadinessStrip, RegionComparePanel } from './panels3';
 import { DEFAULT_HOUSEHOLD, DEFAULT_SALE, HoldingPanel, PolicyPanel, RentVsBuyPanel, SalePanel, type Household, type SaleState, singleAgeOf, eulReul } from './panels2';
+import { useMe } from './Account';
 
 type Mode = 'forward' | 'reverse';
 type Tab = 'levers' | 'policy' | 'funding' | 'subscription' | 'sale' | 'schedule' | 'repay' | 'holding' | 'budget' | 'rent' | 'savings' | 'checklist' | 'visits' | 'compare' | 'offers' | 'fundplan' | 'invest';
@@ -630,6 +631,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const patch = (p: Partial<PurchaseInput>) => setState((s) => ({ ...s, input: { ...s.input, ...p } }));
   /** moneger(같은 Google 로그인)의 자산·수입·대출로 채운다. 되돌리기 가능 */
   const [moneger, setMoneger] = useState(false);
+  const me = useMe();
   const importMoneger = async () => {
     setMoneger(true);
     try {
@@ -940,9 +942,12 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           )}
           <div>
             <MoneyInput id="cash" label="보유 현금" value={shownValue('cash')} onChange={(v) => set('cash', v)} {...req('cash')} help={<Help term="보유 현금">계약금부터 잔금, 취득세까지 쓸 수 있는 돈이에요. 지금 사는 집의 전세 보증금은 아래 칸에 따로 넣으세요.</Help>} />
-            <button type="button" onClick={() => void importMoneger()} disabled={moneger} className="mt-1 min-h-11 text-left text-[13px] font-bold text-ink underline disabled:opacity-40 print:hidden">
-              {moneger ? 'moneger에서 불러오는 중…' : 'moneger에서 자산·소득 불러오기'}
-            </button>
+            {/* moneger 연결 값이 있고 로그인했을 때만 (없는 곳에서 누르면 '잠시 뒤 다시'로 잘못 안내했다) */}
+            {me?.moneger && (
+              <button type="button" onClick={() => void importMoneger()} disabled={moneger} className="mt-1 min-h-11 text-left text-[13px] font-bold text-ink underline disabled:opacity-40 print:hidden">
+                {moneger ? 'moneger에서 불러오는 중…' : 'moneger에서 자산·소득 불러오기'}
+              </button>
+            )}
             {saleCash > 0 && (
               <button type="button" onClick={() => { setTab('sale'); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="mt-1 text-left text-[13px] text-ok underline">
                 + 기존 집 팔고 남는 돈 {won(saleCash)}원{leaseDeposit > 0 ? '' : `, 합계 ${won(input.cash)}원으로 계산 중`}

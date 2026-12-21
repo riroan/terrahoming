@@ -210,7 +210,7 @@ kubectl -n homeready rollout restart deployment/homeready
 - 화면을 열어 둔 사이 세션이 끝나 API가 401 `login_required`를 돌려주면 `SessionGuard`가 로그인 화면으로 보내고, 로그인 뒤 보던 화면으로 돌아온다. 로그인 뒤 돌아갈 주소(`next`)는 같은 사이트 경로만 받는다(`safeNext`).
 - 서비스 워커는 다른 주소로 넘어간 응답(로그인 화면)을 저장하지 않는다.
 - '링크로 옮기기'(`/#t=…`)·'조건 링크 복사'(`/#s=…`) 링크를 로그인 안 한 기기에서 열면 로그인 화면을 거친다. 주소 끝(복호화 키·조건)은 서버로 보내지 않고 로그인 화면이 그 탭의 sessionStorage에 맡겼다가, 로그인 뒤 첫 화면의 `<head>` 스크립트가 주소에 되돌려 놓고 지운다.
-- moneger 불러오기: `MONEGER_URL`(클러스터 안 주소)과 `MONEGER_TOKEN`(moneger와 같은 공유 비밀값)이 있으면 보유 현금 아래 'moneger에서 자산·소득 불러오기'가 같은 Google 계정의 현금·예적금·투자 합과 대출, 월 수입(세후 → 세전 연봉 어림)을 채운다. 서버끼리만 부르고 불러온 값은 저장하지 않는다.
+- moneger 불러오기: `MONEGER_URL`(클러스터 안 주소)과 `MONEGER_TOKEN`(moneger와 같은 공유 비밀값)이 있고 로그인했으면(`/api/auth/me`의 `moneger`) 보유 현금 아래 'moneger에서 자산·소득 불러오기'가 보이고, 같은 Google 계정의 현금·예적금·투자 합과 대출, 월 수입(세후 → 세전 연봉 어림)을 채운다. 서버끼리만 부르고 불러온 값은 저장하지 않는다.
 
 ```bash
 kubectl -n homeready create secret generic homeready-env \

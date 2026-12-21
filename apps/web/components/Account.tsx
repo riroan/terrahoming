@@ -5,16 +5,29 @@ import { Help } from './ui';
 
 const btn = 'min-h-11 flex-none whitespace-nowrap px-1 text-sm text-mute underline underline-offset-4 hover:text-ink';
 
+type Me = { user: { email: string } | null; moneger: boolean };
+let mePromise: Promise<Me> | null = null;
+/** 로그인한 사용자와 moneger 사용 가능 여부. 한 화면에서 여러 곳이 써도 한 번만 부른다 */
+export function useMe(): Me | undefined {
+  const [me, setMe] = useState<Me | undefined>(undefined);
+  useEffect(() => {
+    mePromise ??= fetch('/api/auth/me')
+      .then((r) => r.json() as Promise<Partial<Me>>)
+      .then((d) => ({ user: d.user ?? null, moneger: Boolean(d.moneger) }))
+      .catch(() => ({ user: null, moneger: false }));
+    let live = true;
+    void mePromise.then((m) => live && setMe(m));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return me;
+}
+
 /** Google 로그인 (선택). 계산기 데이터는 그대로 이 기기에만 있다 */
 export function Account() {
-  const [user, setUser] = useState<{ email: string } | null | undefined>(undefined);
-
-  useEffect(() => {
-    fetch('/api/auth/me')
-      .then((r) => r.json() as Promise<{ user: { email: string } | null }>)
-      .then((d) => setUser(d.user))
-      .catch(() => setUser(null));
-  }, []);
+  const me = useMe();
+  const user = me === undefined ? undefined : me.user;
 
   if (user === undefined) return null;
   return (

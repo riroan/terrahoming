@@ -8,9 +8,11 @@ const noStore = { 'cache-control': 'no-store' };
 export async function GET(req: NextRequest) {
   try {
     const user = await currentUser(req);
-    return Response.json({ user: user && { email: user.email, name: user.name } }, { headers: noStore });
+    // moneger 불러오기는 서버에 연결 값이 있고 로그인했을 때만 쓸 수 있다 (버튼을 보일지)
+    const moneger = Boolean(user && process.env.MONEGER_URL && process.env.MONEGER_TOKEN);
+    return Response.json({ user: user && { email: user.email, name: user.name }, moneger }, { headers: noStore });
   } catch {
-    return Response.json({ user: null }, { headers: noStore });
+    return Response.json({ user: null, moneger: false }, { headers: noStore });
   }
 }
 
