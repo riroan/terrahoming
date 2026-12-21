@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { StandalonePage } from '@/components/BrandMark';
+import { PageIcon, StandalonePage } from '@/components/BrandMark';
 
 const GO = [
   { href: '/', label: '계산기', hint: '이 집 살 수 있나' },
@@ -17,9 +17,10 @@ export default function NotFound() {
           <Link
             key={g.href}
             href={g.href}
-            className={`flex min-h-14 items-center justify-between gap-3 rounded-xl border px-4 ${i === 0 ? 'border-ink bg-ink text-stone' : 'border-line bg-panel hover:bg-stone'}`}
+            className={`flex min-h-14 items-center gap-3 rounded-xl border px-4 ${i === 0 ? 'border-ink bg-ink text-stone' : 'border-line bg-panel hover:bg-stone'}`}
           >
-            <span>
+            <PageIcon href={g.href} />
+            <span className="mr-auto">
               <b className="block">{g.label}</b>
               <span className={`text-sm ${i === 0 ? 'text-stone/80' : 'text-mute'}`}>{g.hint}</span>
             </span>
