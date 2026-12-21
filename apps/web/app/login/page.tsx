@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { PageIcon, StandalonePage } from '@/components/BrandMark';
+import { KeepTransferHash } from '@/components/KeepTransferHash';
 
 export const metadata: Metadata = { title: '로그인 · 테라호밍', robots: { index: false } };
 
@@ -40,6 +41,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const href = `/api/auth/google${next ? `?next=${encodeURIComponent(next)}` : ''}`;
   return (
     <StandalonePage>
+      <KeepTransferHash />
         <h1 className="mt-5 text-[clamp(28px,8vw,34px)] font-extrabold leading-tight tracking-tight">이 집, 내가 살 수 있을까</h1>
         <p className="mt-2 text-mute">내 집 마련을 준비하는 사람을 위한 계산기예요.</p>
 

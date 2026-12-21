@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { TRANSFER_HASH, TRANSFER_HOURS, TRANSFER_MAX_CHARS, seal, unseal } from '@/lib/transfer';
+import { TRANSFER_HASH, PENDING_TRANSFER_KEY, TRANSFER_HOURS, TRANSFER_MAX_CHARS, seal, unseal } from '@/lib/transfer';
 import { Account } from './Account';
 import { Help } from './ui';
 
@@ -103,7 +103,15 @@ export function DataBackup() {
 
   // 다른 기기에서 만든 링크(/#t=…)로 열었으면 받아서 가져온다
   useEffect(() => {
-    const m = window.location.hash.match(TRANSFER_HASH);
+    // 로그인을 거쳐 왔으면 로그인 화면이 이 탭에 맡겨 둔 링크를 쓴다
+    let pending: string | null = null;
+    try {
+      pending = sessionStorage.getItem(PENDING_TRANSFER_KEY);
+      sessionStorage.removeItem(PENDING_TRANSFER_KEY);
+    } catch {
+      /* 무시 */
+    }
+    const m = window.location.hash.match(TRANSFER_HASH) ?? pending?.match(TRANSFER_HASH);
     if (!m) return;
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
     void (async () => {

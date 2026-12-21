@@ -67,3 +67,34 @@ test('링크로 옮기기: 서버에 맡길 곳(DB)이 없으면 파일로 안�
   await page.getByRole('button', { name: '링크로 옮기기' }).click();
   await expect(page.getByText('지금은 링크로 옮길 수 없어요. 파일로 내보내 주세요.')).toBeVisible();
 });
+
+test('링크로 옮기기: 로그인 화면을 거쳐도(#t=…가 로그인 화면에 붙어 와도) 로그인 뒤 가져오고, 키는 서버로 가지 않는다', async ({ browser }) => {
+  const server = fakeServer();
+  const a = await (await browser.newContext()).newPage();
+  await server.attach(a);
+  await a.addInitScript(() => {
+    if (!localStorage.getItem('homeready.calculator.v2')) localStorage.setItem('homeready.calculator.v2', JSON.stringify({ input: { price: 123456 } }));
+  });
+  await a.goto('/');
+  await a.locator('[data-ready]').waitFor({ state: 'attached' });
+  await a.getByRole('button', { name: '링크로 옮기기' }).click();
+  const link = await a.locator('#transfer-link').inputValue();
+  const hash = link.slice(link.indexOf('#'));
+  const key = hash.split('.').pop()!;
+
+  const b = await (await browser.newContext()).newPage();
+  await server.attach(b);
+  const sent: string[] = [];
+  b.on('request', (r) => sent.push(r.url() + (r.postData() ?? '')));
+  b.on('dialog', (d) => void d.accept());
+  // 로그인 화면으로 넘어온 모습: 브라우저가 리디렉션에 #t=…를 붙여 준다
+  await b.goto('/login' + hash);
+  await expect.poll(() => b.url()).not.toContain('#t=');
+  // Google로 다녀와 계산기로 돌아온 모습
+  await b.goto('/');
+  await expect.poll(() => b.evaluate(() => JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? '{}')?.input?.price).catch(() => null)).toBe(123456);
+  expect(sent.some((s) => s.includes(key))).toBe(false);
+  // 한 번 쓰면 맡겨 둔 링크는 지운다 (가져온 뒤 다시 불러오므로 그사이 읽기가 실패할 수 있다)
+  await b.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect.poll(() => b.evaluate(() => sessionStorage.getItem('homeready.pendingTransfer')).catch(() => 'reloading')).toBeNull();
+});
