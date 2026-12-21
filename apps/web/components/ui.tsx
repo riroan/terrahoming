@@ -488,7 +488,13 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
     const i = Math.round(((e.clientX - r.left - pad.l) / (w - pad.l - pad.r)) * (n - 1));
     setHover(Math.max(0, Math.min(xLabels.length - 1, i)));
   };
-  const tipLeft = hover === null ? 0 : Math.min(Math.max(x(hover) + 10, 0), w - 180);
+  // 툴팁은 글 길이만큼 넓어진다: 잰 폭으로 커서 오른쪽에 두고, 넘치면 왼쪽에, 그래도 안 되면 왼쪽 끝에
+  const tipRef = useRef<HTMLDivElement>(null);
+  const [tipW, setTipW] = useState(170);
+  useLayoutEffect(() => {
+    if (hover !== null && tipRef.current) setTipW(tipRef.current.offsetWidth);
+  }, [hover]);
+  const tipLeft = hover === null ? 0 : x(hover) + 10 + tipW <= w ? x(hover) + 10 : Math.max(0, x(hover) - 10 - tipW);
 
   return (
     <div ref={ref} className="relative w-full min-w-0 overflow-hidden">
@@ -569,7 +575,8 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
       </svg>
       {hover !== null && (
         <div
-          className="pointer-events-none absolute top-1 z-10 w-[170px] rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[13px] shadow-md"
+          className="pointer-events-none absolute top-1 z-10 w-max max-w-[calc(100%-1rem)] rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[13px] shadow-md"
+          ref={tipRef}
           style={{ left: tipLeft }}
           aria-hidden
         >
@@ -577,8 +584,8 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
           {series.map((s) => (
             <p key={s.label} className="flex items-center gap-1.5">
               <i className="inline-block h-0.5 w-3 flex-none" style={{ background: s.color }} />
-              <span className="min-w-0 flex-1 truncate text-mute">{s.label}</span>
-              <span className="num">{Number.isFinite(s.values[hover]) ? format(s.values[hover]!) : '–'}</span>
+              <span className="min-w-0 flex-1 text-mute">{s.label}</span>
+              <span className="num ml-2">{Number.isFinite(s.values[hover]) ? format(s.values[hover]!) : '–'}</span>
             </p>
           ))}
         </div>
