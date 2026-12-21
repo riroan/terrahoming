@@ -35,8 +35,11 @@
   html { color-scheme: light dark; }
   button:not(:disabled), summary, [role='tab'] { cursor: pointer; }
   *, ::before, ::after { min-width: 0; }
-  body { background: var(--color-stone); color: var(--color-ink); word-break: keep-all; }
+  /* keep-all로 낱말은 안 끊되, 칸보다 긴 한 낱말(띄어쓰기 없는 단지 이름 등)은 넘치지 않게 꺾는다 */
+  body { background: var(--color-stone); color: var(--color-ink); word-break: keep-all; overflow-wrap: break-word; }
   /* 펼치는 줄에는 꺾쇠를 붙여 누를 수 있다는 걸 보인다 (직접 아이콘을 넣은 줄은 뺀다) */
+  /* 줄 수를 자른 글(단지 이름 등)은 띄어쓰기 없는 긴 이름도 칸 안에서 꺾는다 (keep-all이라 한 덩어리로 잘려 나갔다) */
+  [class*='line-clamp'] { overflow-wrap: anywhere; }
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
   summary:not(:has(> svg))::after {

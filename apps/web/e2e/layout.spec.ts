@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockMarket } from './fixtures/market';
+import { detail, mockMarket } from './fixtures/market';
 
 const findOverflow = (page: import('@playwright/test').Page) =>
   page.evaluate(() => {
@@ -118,4 +118,22 @@ test('320px: 로그인·없는 페이지가 가로로 넘치지 않는다', asyn
     expect(await findOverflow(page), url).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBeLessThanOrEqual(320);
   }
+});
+
+test('320px: 띄어쓰기 없는 긴 단지 이름도 목록에서 잘리지 않고 꺾인다', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone');
+  await page.setViewportSize({ width: 320, height: 693 });
+  const LONG = '래미안크레시티아파트1단지';
+  await mockMarket(page);
+  // 상세 자료의 단지 이름만 긴 이름으로 바꾼다 (나중에 건 route가 먼저 받는다)
+  await page.route(/\/api\/market\/\d{5}(\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    const code = url.pathname.split('/').pop()!;
+    return route.fulfill({ json: JSON.parse(JSON.stringify({ ...detail(code), months: Number(url.searchParams.get('months') ?? 6) }).replaceAll('푸른숲마을', LONG)) });
+  });
+  await page.goto('/map');
+  await page.getByRole('heading', { name: /최근 6개월/ }).waitFor();
+  const names = page.locator('p.line-clamp-2', { hasText: LONG });
+  await expect(names.first()).toBeVisible();
+  for (const over of await names.evaluateAll((els) => els.map((e) => e.scrollWidth - e.clientWidth))) expect(over).toBeLessThanOrEqual(1);
 });
