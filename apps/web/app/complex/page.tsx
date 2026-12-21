@@ -59,9 +59,9 @@ export default async function ComplexPage({ searchParams }: { searchParams: Sear
         ) : (
           <p className="text-mute">최근 12개월 매매가 없어요.</p>
         )}
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 grid gap-2 sm:flex sm:flex-wrap">
           {calc && (
-            <Link href={calc} className="inline-flex min-h-11 items-center rounded-lg border border-ink px-3 text-sm font-bold">
+            <Link href={calc} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-ink px-4 text-sm font-bold text-stone">
               이 값으로 살 수 있나 보기
             </Link>
           )}

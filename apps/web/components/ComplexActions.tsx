@@ -22,15 +22,16 @@ export function ComplexActions({ item }: { item: Item }) {
       );
   };
   return (
-    <div className="flex flex-wrap gap-2">
+    // 휴대폰에서는 보조 버튼 셋을 한 줄 세 칸으로 (2+1로 꺾이지 않게)
+    <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
       <button
         type="button"
         aria-pressed={watching}
         disabled={!watching && watch.length >= WATCH_MAX}
         onClick={() => setWatch(watching ? watch.filter((w) => w.id !== item.id) : [...watch, { ...item, seen: item.lastDate ?? undefined }])}
-        className="min-h-11 rounded-lg border border-line px-3 text-sm font-bold disabled:opacity-40"
+        className="min-h-11 rounded-lg border border-line px-2 text-[13px] font-bold leading-tight disabled:opacity-40 sm:px-3 sm:text-sm"
       >
-        {watching ? '★ 관심 단지' : '☆ 관심 단지에 담기'}
+        {watching ? '★ 관심 단지' : <>☆ 관심 단지<span className="max-sm:hidden">에 담기</span></>}
       </button>
       <button
         type="button"
@@ -45,11 +46,11 @@ export function ComplexActions({ item }: { item: Item }) {
           }
           router.push('/map');
         }}
-        className="min-h-11 rounded-lg border border-line px-3 text-sm"
+        className="min-h-11 rounded-lg border border-line px-2 text-[13px] leading-tight sm:px-3 sm:text-sm"
       >
-        시세 지도에서 보기
+        <span className="max-sm:hidden">시세 </span>지도에서 보기
       </button>
-      <button type="button" onClick={share} className="min-h-11 rounded-lg border border-line px-3 text-sm">
+      <button type="button" onClick={share} className="min-h-11 rounded-lg border border-line px-2 text-[13px] leading-tight sm:px-3 sm:text-sm">
         {copied ? '링크를 복사했어요' : '링크 공유'}
       </button>
     </div>
