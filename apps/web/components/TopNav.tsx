@@ -12,6 +12,9 @@ const PAGES: Array<{ href: string; label: string; hint: string }> = [
   { href: '/decide', label: '살까 말까', hint: '전월세·주식과 비교' },
 ];
 
+/** 메뉴에는 없지만 머리글에 이름을 보여 줄 화면 */
+const OTHER: Array<{ href: string; label: string }> = [{ href: '/complex', label: '단지' }];
+
 const isOn = (href: string, path: string) => (href === '/' ? path === '/' : path.startsWith(href));
 
 /** 맨 위 메뉴: 왼쪽에 지금 화면 이름, 오른쪽에 햄버거 버튼. 누르면 화면 목록이 펼쳐진다 */
@@ -21,7 +24,7 @@ export function TopNav() {
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const listId = useId();
-  const current = PAGES.find((p) => isOn(p.href, path));
+  const current = PAGES.find((p) => isOn(p.href, path)) ?? OTHER.find((p) => isOn(p.href, path));
 
   // 화면이 바뀌면 닫는다
   useEffect(() => setOpen(false), [path]);
