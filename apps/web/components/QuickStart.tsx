@@ -128,7 +128,8 @@ export function QuickStart({ onDone, onSkip }: { onDone: (v: QuickStartValues) =
         </div>
         <MoneyInput id="qs-income" label="④ 연소득 (세전, 부부 합산 가능)" value={income} onChange={setIncome} onClear={() => setIncome(null)} required showMissing={tried} placeholder="예: 6,000 (6천만)" steps={[500, 1_000]} />
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-          <button type="submit" className="min-h-12 rounded-lg bg-brick px-6 text-[16px] font-bold text-stone">
+          {/* 휴대폰에서는 주 버튼을 칸 가득 (엄지로 누르기 쉽게), 넓은 화면은 글 폭 */}
+          <button type="submit" className="min-h-12 w-full rounded-lg bg-brick px-6 text-[16px] font-bold text-stone sm:w-auto">
             얼마까지 되는지 보기
           </button>
           {tried && missing.length > 0 && (
@@ -136,7 +137,7 @@ export function QuickStart({ onDone, onSkip }: { onDone: (v: QuickStartValues) =
               * 표시한 칸을 채워 주세요 ({missing.length}칸 남았어요).
             </p>
           )}
-          <button type="button" onClick={onSkip} className="min-h-12 px-2 text-[15px] text-mute underline">
+          <button type="button" onClick={onSkip} className="mx-auto min-h-12 px-2 text-[15px] text-mute underline sm:mx-0">
             예시로 둘러보기
           </button>
         </div>
