@@ -23,3 +23,20 @@ export function StandalonePage({ children }: { children: React.ReactNode }) {
     </main>
   );
 }
+
+/** 세 화면(계산기·시세 지도·살까 말까) 아이콘. 메뉴와 로그인 화면이 같이 쓴다 */
+const PAGE_ICON_PATHS: Record<string, string> = {
+  '/': 'M3 9.5 10 4l7 5.5M5 8v8h10V8',
+  '/map': 'M3 5.5 7.5 4l5 2L17 4.5v10L12.5 16l-5-2L3 15.5zM7.5 4v10M12.5 6v10',
+  '/decide': 'M4 14l4-4 3 3 5-6M12 7h4v4',
+};
+
+export function PageIcon({ href, size = 20 }: { href: string; size?: number }) {
+  const d = PAGE_ICON_PATHS[href];
+  if (!d) return null;
+  return (
+    <svg aria-hidden width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="flex-none">
+      <path d={d} />
+    </svg>
+  );
+}

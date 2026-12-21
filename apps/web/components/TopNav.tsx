@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
-import { BrandMark } from './BrandMark';
+import { BrandMark, PageIcon } from './BrandMark';
 
 /** 맨 위 화면 목록. 화면이 늘면 여기에 한 줄 더한다 */
 const PAGES: Array<{ href: string; label: string; hint: string }> = [
@@ -83,10 +83,15 @@ export function TopNav() {
                     href={p.href}
                     aria-current={on ? 'page' : undefined}
                     onClick={() => setOpen(false)}
-                    className={`flex min-h-12 flex-col justify-center rounded-xl px-4 py-2 ${on ? 'bg-stone' : 'hover:bg-stone/60'}`}
+                    className={`flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 ${on ? 'bg-stone' : 'hover:bg-stone/60'}`}
                   >
-                    <span className={`text-[15px] ${on ? 'font-bold' : ''}`}>{p.label}</span>
-                    <span aria-hidden className="text-[13px] text-mute">{p.hint}</span>
+                    <span className={`flex size-9 flex-none items-center justify-center rounded-lg ${on ? 'bg-panel text-brick' : 'bg-stone text-mute'}`}>
+                      <PageIcon href={p.href} />
+                    </span>
+                    <span className="flex flex-col">
+                      <span className={`text-[15px] ${on ? 'font-bold' : ''}`}>{p.label}</span>
+                      <span aria-hidden className="text-[13px] text-mute">{p.hint}</span>
+                    </span>
                   </Link>
                 </li>
               );

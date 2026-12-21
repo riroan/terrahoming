@@ -1,24 +1,24 @@
 import type { Metadata } from 'next';
-import { StandalonePage } from '@/components/BrandMark';
+import { PageIcon, StandalonePage } from '@/components/BrandMark';
 
 export const metadata: Metadata = { title: '로그인 · 테라호밍', robots: { index: false } };
 
 /** 로그인하면 쓸 수 있는 것 (맨 위 메뉴의 세 화면) */
-const FEATURES: Array<{ title: string; body: string; icon: React.ReactNode }> = [
+const FEATURES: Array<{ title: string; body: string; href: string }> = [
   {
     title: '이 집 살 수 있나',
     body: '대출 한도와 필요한 현금, 모자란 돈을 바로 계산해요.',
-    icon: <path d="M3 9.5 10 4l7 5.5M5 8v8h10V8" />,
+    href: '/',
   },
   {
     title: '시세 지도',
     body: '서울·경기 실거래가와 분양 공고를 지도에서 봐요.',
-    icon: <path d="M3 5.5 7.5 4l5 2L17 4.5v10L12.5 16l-5-2L3 15.5zM7.5 4v10M12.5 6v10" />,
+    href: '/map',
   },
   {
     title: '살까 말까',
     body: '같은 돈으로 전월세·주식과 비교해요.',
-    icon: <path d="M4 14l4-4 3 3 5-6M12 7h4v4" />,
+    href: '/decide',
   },
 ];
 
@@ -48,9 +48,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             {FEATURES.map((f) => (
               <li key={f.title} className="flex gap-3">
                 <span className="mt-0.5 flex size-9 flex-none items-center justify-center rounded-xl bg-stone text-brick">
-                  <svg aria-hidden width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                    {f.icon}
-                  </svg>
+                  <PageIcon href={f.href} />
                 </span>
                 <span>
                   <b className="block text-[15px]">{f.title}</b>
