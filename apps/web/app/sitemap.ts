@@ -1,16 +1,17 @@
 import type { MetadataRoute } from 'next';
 import type { RowDataPacket } from 'mysql2';
 import { dbEnabled, query } from '@/lib/db';
+import { loginRequired } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 /** 거래가 많은 단지부터 이만큼만 (sitemap 한 파일 상한 5만보다 넉넉히 작게) */
 const MAX_COMPLEXES = 5_000;
 
-/** 화면과 단지 페이지 목록. 서비스 주소(SITE_URL)를 모르면 빈 목록 */
+/** 화면과 단지 페이지 목록. 서비스 주소(SITE_URL)를 모르거나 로그인해야 쓰는 곳이면 빈 목록 (로그인 화면으로 넘어갈 주소를 알리지 않는다) */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = process.env.SITE_URL?.replace(/\/+$/, '');
-  if (!base) return [];
+  if (!base || loginRequired()) return [];
   const pages: MetadataRoute.Sitemap = ['/', '/map', '/decide'].map((p) => ({ url: `${base}${p}`, changeFrequency: 'daily' }));
   if (!dbEnabled()) return pages;
   try {
