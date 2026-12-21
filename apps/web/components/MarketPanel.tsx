@@ -389,7 +389,8 @@ function JeonseRisk({ complexes, byComplexArea, unit, onOpen }: {
 const eok = (v: number) => `${Number((v / 10_000).toFixed(v % 10_000 === 0 ? 0 : 1))}억`;
 
 /** 매매가 분포. 최대 매매가 이하 칸은 초록, 최대 매매가 자리에 세로선 */
-function PriceHist({ hist, maxPrice }: { hist: PriceHistogram; maxPrice: number }) {
+/** noBasis: 계산기 조건이 없다 (있는데 최대 매매가가 0인 것과 구분한다) */
+function PriceHist({ hist, maxPrice, noBasis }: { hist: PriceHistogram; maxPrice: number; noBasis: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const { start, step, counts } = hist;
   // 예전 응답(max 없음)이면 마지막 칸 끝을 모르는 것으로 본다
@@ -411,7 +412,7 @@ function PriceHist({ hist, maxPrice }: { hist: PriceHistogram; maxPrice: number 
       <p className="flex items-center gap-0.5 text-sm font-bold">
         매매가 분포
         <Help term="매매가 분포">
-          {maxPrice > 0
+          {!noBasis
             ? `초록 칸이 지금 최대 매매가(${won(maxPrice)}) 안의 가격대예요. 맨 앞·맨 뒤 칸은 그보다 싸거나 비싼 거래까지 세요.`
             : '가격대별 매매 건수예요. 계산기에 조건을 넣으면 최대 매매가 안의 가격대를 초록으로 칠해요. 맨 앞·맨 뒤 칸은 그보다 싸거나 비싼 거래까지 세요.'}
         </Help>
@@ -419,7 +420,7 @@ function PriceHist({ hist, maxPrice }: { hist: PriceHistogram; maxPrice: number 
       <p className="mt-0.5 min-h-5 text-[13px] text-mute tabular-nums" aria-live="polite">
         {shown !== null
           ? `${label(shown)} · ${counts[shown]}건 (${pct(counts[shown]! / total)})`
-          : maxPrice > 0
+          : !noBasis
             ? `최대 매매가 ${won(maxPrice)} 이하 ${pct(below / total)}`
             : '계산기에 조건을 넣으면 살 수 있는 가격대를 초록으로 보여 줘요'}
       </p>
@@ -1217,12 +1218,12 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
                 series={[{ label: '평당 중앙값', values: s.monthly.map((m) => m.medianPerPyeong), color: 'var(--color-brick)', area: true }]}
               />
               <VolumeBars monthly={s.monthly} months={load.data.months} />
-              {s.hist && <PriceHist hist={s.hist} maxPrice={maxPrice} />}
+              {s.hist && <PriceHist hist={s.hist} maxPrice={maxPrice} noBasis={annualIncome <= 0} />}
             </div>
           )}
 
           {load.data.complexes && load.data.complexes.length > 0 && (
-            <AffordableList complexes={load.data.complexes} maxPrice={maxPrice} evaluate={evaluate} onOpen={onFocus} unit={unit} />
+            <AffordableList complexes={load.data.complexes} maxPrice={maxPrice} noBasis={annualIncome <= 0} evaluate={evaluate} onOpen={onFocus} unit={unit} />
           )}
 
           {load.data.complexes && load.data.complexes.length > 0 && (
@@ -1467,10 +1468,12 @@ function ComplexFinder({ unit = '단지', complexes, jeonse, maxPrice, onUsePric
 }
 
 /** 예산 안의 단지 (중앙값 기준) */
-function AffordableList({ unit = '단지', complexes, maxPrice, evaluate, onOpen }: {
+function AffordableList({ unit = '단지', complexes, maxPrice, noBasis, evaluate, onOpen }: {
   unit?: string;
   complexes: Complex[];
   maxPrice: number;
+  /** 계산기 조건이 없다 */
+  noBasis: boolean;
   evaluate: Evaluate;
   onOpen: (key: string) => void;
 }) {
@@ -1483,7 +1486,7 @@ function AffordableList({ unit = '단지', complexes, maxPrice, evaluate, onOpen
           빨간 표시는 신혼·출산 우대 없이 지금 소득·현금으로 자격이 되는 정책대출이에요.
         </Help>
       </p>
-      {maxPrice <= 0 ? (
+      {noBasis ? (
         // 계산기 조건이 없으면 '없어요'가 아니라 조건을 넣으라고 안내한다
         <p className="mt-1 text-sm text-mute">
           계산기에 보유 현금과 소득을 넣으면 이 구에서 예산 안에 드는 {unit}{unit === '건물' ? '을' : '를'} 골라 줘요.{' '}
