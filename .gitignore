@@ -9,3 +9,6 @@ next-env.d.ts
 test-results/
 playwright-report/
 dist/
+
+# 확인용 스크린샷이 앱 폴더에 섞여 들어가지 않게
+/apps/web/*.png
