@@ -530,6 +530,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const hidden = (t: Tab) => (view === 'decide' ? !DECIDE_TABS.includes(t) : DECIDE_TABS.includes(t) || (t === 'sale' && !switching) || (t === 'subscription' && switching));
   const visibleTabs = TABS.filter(([t]) => !hidden(t));
   const activeTab: Tab = hidden(tab) ? (view === 'decide' ? 'rent' : 'levers') : tab;
+  const groupTabCount = visibleTabs.filter(([t]) => groupOf(t) === groupOf(activeTab)).length;
   // 사용 집계: 처음 연 탭은 빼고 사용자가 고른 도구만 센다
   const seenTab = useRef<Tab | null>(null);
   useEffect(() => {
@@ -1389,7 +1390,8 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
         <div
           role="tablist"
           aria-label="계획 도구"
-          className="-mx-1 mb-5 flex flex-wrap gap-1 border-b border-line pb-3 print:hidden"
+          // 휴대폰에서는 탭 수에 맞춘 격자(4개면 2×2, 3개면 한 줄 세 칸)로 꺾이는 모양을 고르게, 넓으면 한 줄
+          className={`-mx-1 mb-5 grid gap-1 border-b border-line pb-3 sm:flex sm:flex-wrap print:hidden ${groupTabCount >= 4 ? 'grid-cols-2' : groupTabCount === 3 ? 'grid-cols-3' : 'grid-flow-col justify-start'}`}
           onKeyDown={(e) => {
             // 화살표·Home·End로 같은 묶음 안의 탭을 옮긴다 (WAI-ARIA 탭 패턴)
             const ts = visibleTabs.filter(([t]) => groupOf(t) === groupOf(activeTab)).map(([t]) => t);
@@ -1411,7 +1413,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               aria-controls={`panel-${t}`}
               tabIndex={activeTab === t ? 0 : -1}
               onClick={() => setTab(t)}
-              className={`min-h-11 flex-none rounded-full px-4 text-[15px] ${activeTab === t ? 'bg-ink font-bold text-stone' : 'text-mute hover:text-ink'}`}
+              className={`min-h-11 flex-none rounded-full px-2 text-[15px] sm:px-4 ${activeTab === t ? 'bg-ink font-bold text-stone' : 'text-mute hover:text-ink'}`}
             >
               {label}
               {t === 'compare' && scenarios.length > 0 && <span className="num ml-1.5 text-xs">{scenarios.length}</span>}
