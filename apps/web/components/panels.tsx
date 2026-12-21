@@ -97,7 +97,8 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
         {levers.map((l) => (
           <li key={l.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-line p-3">
             <div>
-              <div className="flex flex-wrap items-baseline gap-x-2">
+              {/* 제목은 한 줄 따로, 늘어나는 한도는 그 아래 (제목 길이에 따라 옆에 붙었다 내려갔다 하지 않게) */}
+              <div>
                 {/* 제목이 줄바꿈돼도 ⓘ는 마지막 단어에 붙여 둔다 */}
                 <span>
                   <b>{l.label.slice(0, l.label.lastIndexOf(' ') + 1)}</b>
@@ -109,9 +110,11 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
                     </Help>
                   </span>
                 </span>
+              </div>
+              <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
                 <span className="num font-bold text-brick">+{won(l.gain)}</span>
                 <span className="num text-sm text-mute">→ {won(l.loan)}</span>
-              </div>
+              </p>
               {(Math.abs(priceGain[l.id] ?? 0) >= 1 || l.cashCost > 0) && (
                 <p className="mt-0.5 text-sm tabular-nums">
                   {l.cashCost > 0 && <span className="text-mute">현금 −{won(l.cashCost)} · </span>}
@@ -304,11 +307,14 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
             return (
               <li key={st.id} className="relative pb-5 last:pb-0">
                 <span className={`absolute -left-[27px] top-1 h-3 w-3 rounded-full ${short ? 'bg-brick' : 'bg-ink'}`} />
-                <div className="flex flex-wrap items-baseline gap-x-3">
-                  <span className="text-sm text-mute tabular-nums">{dateOf(st.day)}{st.day > 0 ? ` (D+${st.day})` : ' (계약일)'}</span>
-                  <b className="text-lg">{st.label}</b>
-                  {st.note && <Help term={st.label}>{st.note}</Help>}
-                  <span className="num font-bold">{won(st.amount)}</span>
+                {/* 날짜는 한 줄 따로, 그 아래 항목(왼쪽)과 금액(오른쪽) — 긴 항목 이름에 금액이 밀려 내려가지 않게 */}
+                <p className="text-sm text-mute tabular-nums">{dateOf(st.day)}{st.day > 0 ? ` (D+${st.day})` : ' (계약일)'}</p>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="flex min-w-0 items-baseline gap-1">
+                    <b className="text-lg">{st.label}</b>
+                    {st.note && <Help term={st.label}>{st.note}</Help>}
+                  </span>
+                  <span className="num ml-auto text-lg font-bold">{won(st.amount)}</span>
                 </div>
                 {contract && st.id !== 'tax' && isWeekend(addDealDays(contract, st.day)) && <p className="text-[13px] font-bold text-brick">주말이에요. 앞뒤 평일로 옮기세요.</p>}
                 {contract && st.id === 'balance' && nearJune1(addDealDays(contract, st.day)) && (
