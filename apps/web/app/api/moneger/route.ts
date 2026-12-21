@@ -27,8 +27,9 @@ export async function GET(req: NextRequest) {
   if (!url || !token) return Response.json({ error: 'off' }, { status: 404, headers: noStore });
   const user = await currentUser(req).catch(() => null);
   if (!user) return Response.json({ error: 'login_required' }, { status: 401, headers: noStore });
-  const [row] = await query<RowDataPacket>('SELECT google_sub FROM users WHERE id = ?', [user.id]);
   try {
+    const [row] = await query<RowDataPacket>('SELECT google_sub FROM users WHERE id = ?', [user.id]);
+    if (!row) return Response.json({ error: 'login_required' }, { status: 401, headers: noStore });
     const res = await fetch(`${url}/api/internal/summary?sub=${encodeURIComponent(row.google_sub)}`, {
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(8_000),
@@ -37,6 +38,9 @@ export async function GET(req: NextRequest) {
     if (res.status === 404) return Response.json({ error: 'not_linked' }, { status: 404, headers: noStore });
     if (!res.ok) throw new Error(`moneger ${res.status}`);
     const s = (await res.json()) as Summary;
+    const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+    if (!num(s.cashKrw) || !num(s.savingsKrw) || !num(s.investmentKrw) || !Array.isArray(s.loans) || !s.loans.every((l) => num(l.balanceKrw) && num(l.interestRatePct)))
+      throw new Error('moneger 응답 모양이 달라요');
     const loanBalance = s.loans.reduce((a, l) => a + l.balanceKrw, 0);
     return Response.json(
       {
