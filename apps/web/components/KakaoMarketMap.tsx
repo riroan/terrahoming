@@ -521,7 +521,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
                 <button
                   type="button"
                   onClick={() => onUsePrice({ aptName: picked.name, dong: picked.dong ?? '', jibun: '', areaM2: picked.lastArea ?? 0, floor: 0, price: picked.lastPrice!, date: picked.lastDate ?? '', buildYear: 0 }, picked.place, areas.find((a) => a.areaM2 === Math.floor(picked.lastArea ?? 0))?.jeonse ?? undefined)}
-                  className="mt-2 min-h-11 rounded-lg border border-ink px-3 text-sm font-bold"
+                  className="mt-2 min-h-11 rounded-lg bg-ink px-4 text-sm font-bold text-stone"
                 >
                   이 값으로 살 수 있나 보기
                 </button>

@@ -357,7 +357,7 @@ export function VisitNotesPanel({ maxPrice, onUsePrice, cliffsFor }: { maxPrice?
                         <MoneyInput id={`visit-price-${v.id}`} label="부르는 값" value={v.price} onChange={(p) => update(v.id, { price: p > 0 ? p : null })} onClear={() => update(v.id, { price: null })} steps={[1000, 5000]} />
                       </div>
                       {v.price ? (
-                        <button type="button" onClick={() => onUsePrice(v.price!, v.name)} className="min-h-11 rounded-lg border border-ink px-3 text-sm font-bold">
+                        <button type="button" onClick={() => onUsePrice(v.price!, v.name)} className="min-h-11 rounded-lg bg-ink px-4 text-sm font-bold text-stone">
                           이 값으로 살 수 있나 보기
                         </button>
                       ) : null}
