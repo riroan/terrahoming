@@ -26,7 +26,7 @@ const Check = ({ id, label, checked, onChange }: { id: string; label: string; ch
 
 const Stat = ({ k, v, tone }: { k: string; v: string; tone?: 'ok' | 'bad' }) => (
   <div className="rounded-xl bg-stone/70 px-2.5 py-2.5 sm:px-3">
-    <b className={`num block text-lg sm:text-xl ${tone === 'ok' ? 'text-ok' : tone === 'bad' ? 'text-brick' : ''}`}>{v}</b>
+    <b className={`num block whitespace-normal text-base leading-snug min-[360px]:text-lg sm:text-xl ${tone === 'ok' ? 'text-ok' : tone === 'bad' ? 'text-brick' : ''}`}>{v}</b>
     <span className="text-[13px] text-mute">{k}</span>
   </div>
 );
@@ -102,7 +102,7 @@ export function FundingPanel({ input, result, onApply }: { input: PurchaseInput;
             반영하면 현금 {gapAfter >= 0 ? `여유 ${won(gapAfter)}` : `부족 ${won(-gapAfter)}`}
           </span>
         </p>
-        <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(8.5em,1fr))] gap-3">
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(8.5em,1fr))] sm:gap-3">
           <Stat k="증여로 받는 돈" v={won(giftPart)} />
           <Stat k="증여세 (신고공제 후)" v={won(g.total)} tone={g.total > 0 ? 'bad' : 'ok'} />
           <Stat k="빌리는 돈" v={won(loanPart)} />
@@ -383,7 +383,7 @@ export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {
             }
           }}
         >
-          지금 접수 중인 분양 공고 지도에서 보기 →
+          지금 접수 중인 분양 공고 지도에서 보기&nbsp;→
         </a>
       </div>
     </div>
@@ -437,7 +437,7 @@ export function RefinancePanel({ input, result }: { input: PurchaseInput; result
               <>갈아타도 이득이 없어요</>
             )}
           </p>
-          <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(8.5em,1fr))] gap-3">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(8.5em,1fr))] sm:gap-3">
             <Stat k="월 상환액" v={`${won(x.oldMonthly)} → ${won(x.newMonthly)}`} />
             <Stat k="매달 줄어드는 돈" v={won(Math.max(0, x.monthlySaving))} tone={x.monthlySaving > 0 ? 'ok' : undefined} />
             <Stat k="드는 돈 (수수료+비용)" v={won(x.upfront)} />

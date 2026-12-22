@@ -410,7 +410,7 @@ export function RepaymentPanel({ input, result }: { input: PurchaseInput; result
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(9em,1fr))] gap-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(9em,1fr))] sm:gap-3">
         {[
           ['첫 달 상환액', won(a.firstMonthly)],
           ['마지막 달 상환액', won(a.lastMonthly)],
@@ -418,7 +418,7 @@ export function RepaymentPanel({ input, result }: { input: PurchaseInput; result
           ['첫 달 ÷ 월소득', `${monthlyIncome > 0 ? ((a.firstMonthly / monthlyIncome) * 100).toFixed(0) : 0}%`],
         ].map(([k, v]) => (
           <div key={k} className="rounded-xl bg-stone/70 px-2.5 py-2.5 sm:px-3">
-            <b className="num block text-lg sm:text-xl">{v}</b>
+            <b className="num block whitespace-normal text-base leading-snug min-[360px]:text-lg sm:text-xl">{v}</b>
             <span className="text-[13px] text-mute">{k}</span>
           </div>
         ))}
@@ -754,7 +754,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
             </p>
             {plan.atGoal && (
               <p className="mt-1 text-sm text-mute tabular-nums">
-                그때 집값 {won(r100(plan.atGoal.price))} · 대출 {won(r100(plan.atGoal.loan))} · 필요 현금 {won(r100(plan.atGoal.cashNeeded))}
+                그때 집값 {won(r100(plan.atGoal.price))}&nbsp;· 대출 {won(r100(plan.atGoal.loan))}&nbsp;· 필요 현금 {won(r100(plan.atGoal.cashNeeded))}
               </p>
             )}
           </div>

@@ -2,29 +2,33 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { mockMarket } from './fixtures/market';
 
-// 모든 도구 탭을 돌며 접근성 위반(WCAG 2.1 AA)을 검사한다
-test('접근성: 첫 화면과 모든 도구 탭', async ({ page }) => {
-  await mockMarket(page);
-  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
-  await page.goto('/');
-  await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  const found: string[] = [];
-  const scan = async (where: string) => {
-    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-    for (const v of r.violations) found.push(`${where}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(' ')}`);
-  };
-  await scan('첫 화면');
-  const groups = page.getByLabel('도구 묶음').getByRole('button');
-  for (let g = 0; g < (await groups.count()); g++) {
-    await groups.nth(g).click();
+test.describe.configure({ mode: 'parallel' });
+
+// 모든 도구 탭을 돌며 접근성 위반(WCAG 2.1 AA)을 검사한다. 탭마다 1초 넘게 걸려 묶음별로 나눈다
+const GROUPS = ['대출', '돈 마련', '따져 보기', '살 준비'];
+for (const group of GROUPS)
+  test(`접근성: 첫 화면과 모든 도구 탭 (${group})`, async ({ page }) => {
+    await mockMarket(page);
+    await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
+    await page.goto('/');
+    await page.locator('[data-ready]').waitFor({ state: 'attached' });
+    const found: string[] = [];
+    const scan = async (where: string) => {
+      const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      for (const v of r.violations) found.push(`${where}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(' ')}`);
+    };
+    const groups = page.getByLabel('도구 묶음').getByRole('button');
+    // 묶음이 늘거나 이름이 바뀌면 위 목록도 고친다 (검사에서 빠지지 않게)
+    await expect(groups).toHaveText(GROUPS);
+    if (group === GROUPS[0]) await scan('첫 화면');
+    await groups.nth(GROUPS.indexOf(group)).click();
     const tabs = page.getByRole('tab');
     for (let i = 0; i < (await tabs.count()); i++) {
       await tabs.nth(i).click();
       await scan(await tabs.nth(i).innerText());
     }
-  }
-  expect([...new Set(found)]).toEqual([]);
-});
+    expect([...new Set(found)]).toEqual([]);
+  });
 
 test('접근성: 첫 방문 빠른 시작', async ({ page }) => {
   await page.goto('/');

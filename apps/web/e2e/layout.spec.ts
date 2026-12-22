@@ -26,12 +26,15 @@ const findOverflow = (page: import('@playwright/test').Page) =>
   });
 
 // 홈 화면에 추가한 PWA에서 본문 폭이 300px 안팎까지 좁아진다. 모든 탭이 가로로 넘치지 않아야 한다
-test('좁은 화면(320px)에서 모든 탭이 가로로 넘치지 않는다', async ({ page }, info) => {
+// 긴 금액(28억 7,650만)이 들어가면 두 칸짜리 숫자 칸이 좁다
+const BIG = { province: 'seoul', district: '강남구', mode: 'forward', input: { region: 'regulated', owner: 'firstTime', price: 287650, cash: 238760, annualIncome: 38760, ratePct: 4.35, termYears: 30, rateType: 'mixed', lender: 'bank', creditBalance: 12340, creditRatePct: 5.5, otherAnnualDebt: 1230, over85: true } };
+for (const [label, saved] of [['예시 금액', {}], ['20억대 금액', BIG]] as const)
+test(`좁은 화면(320px)에서 모든 탭이 가로로 넘치지 않는다: ${label}`, async ({ page }, info) => {
   test.skip(info.project.name !== 'phone');
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 320, height: 800 });
   await mockMarket(page);
-  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
+  await page.addInitScript((v) => localStorage.setItem('homeready.calculator.v2', v), JSON.stringify(saved));
   await page.goto('/');
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
   const groups = page.getByLabel('도구 묶음').getByRole('button');

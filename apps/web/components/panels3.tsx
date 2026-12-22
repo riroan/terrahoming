@@ -197,7 +197,7 @@ export function PrepayPanel({ input, result }: { input: PurchaseInput; result: P
             <span className="num text-brick">{won(Math.max(0, x.netSaving))}원</span> 덜 내요
           </p>
           {x.fees > 0 && <p className="text-[13px] text-mute">아낀 이자에서 중도상환수수료를 뺀 금액이에요.</p>}
-          <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(8.5em,1fr))] gap-3">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(8.5em,1fr))] sm:gap-3">
             {[
               ['다 갚는 시점', `${Math.floor(x.months / 12)}년 ${x.months % 12}개월`],
               ['아낀 이자', won(x.baseTotalInterest - x.totalInterest)],
@@ -205,7 +205,7 @@ export function PrepayPanel({ input, result }: { input: PurchaseInput; result: P
             ].map(([k, v]) => (
               // 좁은 화면 두 칸에 셋째가 혼자 남으면 한 줄을 다 쓴다
               <div key={k} className="rounded-xl bg-stone/70 px-2.5 py-2.5 max-[480px]:last:odd:col-span-full sm:px-3">
-                <b className="num block text-lg sm:text-xl">{v}</b>
+                <b className="num block whitespace-normal text-base leading-snug min-[360px]:text-lg sm:text-xl">{v}</b>
                 <span className="text-[13px] text-mute">{k}</span>
               </div>
             ))}
