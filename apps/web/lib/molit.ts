@@ -5,7 +5,7 @@ import { parseRentsXml, parseTradesXml, recentDealMonths, withLotInName, type Re
 /**
  * 국토교통부 아파트 매매 실거래가 (공공데이터포털).
  * 키는 MOLIT_SERVICE_KEY 환경 변수로 받는다 (인코딩/디코딩 키 모두 가능).
- * 같은 구·월 조회는 메모리에 12시간 둔다. 지난달 이전 자료는 거의 안 바뀌므로 더 오래 둔다.
+ * 같은 구·월 조회는 메모리에 둔다 (DB가 있으면 30분, 없으면 국토부를 아끼려고 12시간, 지난달 이전 자료는 3일).
  */
 const ENDPOINTS = {
   trade: 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade',
@@ -26,6 +26,13 @@ const ROWS = 1000;
 const MAX_PAGES = 5;
 const TTL_CURRENT = 12 * 3600_000;
 const TTL_PAST = 3 * 24 * 3600_000;
+/** DB가 있으면 다시 읽는 값이 싸다. 새벽 배치가 받은 자료가 반나절 늦게 보이지 않게 짧게 */
+const TTL_DB = 30 * 60_000;
+/**
+ * 메모리에 두는 거래 줄 수 상한. 달 개수(2000)로만 자르면 여러 구를 둘러볼 때 서버가 500MB를 넘었다 (파드 한도 512Mi).
+ * 한 줄이 약 0.4KB라 15만 줄이면 60MB쯤이다. 넘으면 가장 오래 안 쓴 달부터 버리고, 다시 필요하면 DB에서 읽는다
+ */
+const MAX_CACHED_ROWS = 150_000;
 const FAIL_TTL = 60_000;
 /** 키 미등록·권한 없음·호출 한도 초과는 금방 안 풀리므로 30분 기억한다 */
 const FAIL_TTL_AUTH = 30 * 60_000;
@@ -48,6 +55,18 @@ function keyParam(): string {
 
 /** ok: 마지막으로 성공한 값 (새로 받다 실패하면 이걸 대신 준다) */
 const cache = new Map<string, { at: number; ttl: number; value: Promise<unknown[]>; ok?: unknown[]; okAt?: number }>();
+
+/** 오래 안 쓴 달부터 버려 줄 수를 상한 안으로. 받는 중인 달은 줄 수를 아직 모르므로 받은 뒤 다시 부른다 */
+function prune() {
+  let rows = 0;
+  for (const e of cache.values()) rows += e.ok?.length ?? 0;
+  for (const [k, e] of cache) {
+    if (rows <= MAX_CACHED_ROWS && cache.size <= 2000) return;
+    if (!e.ok) continue;
+    rows -= e.ok.length;
+    cache.delete(k);
+  }
+}
 
 /** API 호출 횟수 (배치 기록과 부하 확인용) */
 export const apiCalls = { count: 0 };
@@ -145,7 +164,7 @@ export function fetchMonth<K extends Kind>(kind: K, lawd: string, ymd: string, n
   const current = ymd >= recentDealMonths(2)[0]!; // 이번 달·지난달은 신고가 계속 들어온다
   const entry: { at: number; ttl: number; value: Promise<unknown[]>; ok?: unknown[]; okAt?: number } = {
     at: now,
-    ttl: current ? TTL_CURRENT : TTL_PAST,
+    ttl: dbEnabled() ? TTL_DB : current ? TTL_CURRENT : TTL_PAST,
     ok: stale,
     okAt: staleAt,
     value: Promise.resolve([]),
@@ -154,6 +173,7 @@ export function fetchMonth<K extends Kind>(kind: K, lawd: string, ymd: string, n
     ({ rows, fetchedAt }) => {
       entry.ok = rows;
       entry.okAt = fetchedAt;
+      if (dbEnabled()) prune();
       return rows;
     },
     (e: unknown) => {
