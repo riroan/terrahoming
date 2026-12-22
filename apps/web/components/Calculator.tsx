@@ -248,12 +248,15 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const undoArmed = useRef(false);
   // 되돌리기를 건 버튼 (되돌린 뒤 포커스를 돌려준다)
   const undoOrigin = useRef<HTMLElement | null>(null);
+  // 첫 방문에서 불러오기로 빠른 시작을 닫았으면, 되돌릴 때 빠른 시작과 빈칸 목록도 돌려놓는다
+  const undoFirstVisit = useRef<{ blank: Partial<Record<ReqField, true>> } | null>(null);
   // 알림에 마우스나 포커스가 있으면 사라지지 않게
   const [toastHold, setToastHold] = useState(false);
   // 알림의 바로 가기 버튼 (결과 보기, 돌아가기 등)
   const [toastAction, setToastAction] = useState<{ label: string; run: () => void } | null>(null);
   const setToast = (msg: string, undo?: State, action?: { label: string; run: () => void }) => {
     undoArmed.current = Boolean(undo);
+    undoFirstVisit.current = null;
     if (undo) undoOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setUndoState(undo ?? null);
     setToastAction(action ?? null);
@@ -483,7 +486,22 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   }, [state.sale?.missing?.length, toast]);
   const undo = () => {
     if (!undoState) return;
+    const first = undoFirstVisit.current;
     setState(undoState);
+    if (first) {
+      setBlank(first.blank);
+      setFormKey((k) => k + 1);
+      setFirstVisit(true);
+      // 예시 그대로로 돌아가면 저장도 지운다 (새로고침해도 빠른 시작이 나오게)
+      if (undoState === DEFAULT_STATE) {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(BLANK_KEY);
+        } catch {
+          /* 무시 */
+        }
+      }
+    }
     setToast('되돌렸어요.');
     setToastHold(false);
     const el = undoOrigin.current;
@@ -642,13 +660,29 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
       const before = state;
       const p: Partial<PurchaseInput> = { cash: body.cash, creditBalance: body.creditBalance, creditRatePct: body.creditRatePct || state.input.creditRatePct };
       if (body.annualIncome) p.annualIncome = body.annualIncome;
-      patch(p);
-      setBlank(({ cash: _c, annualIncome: _a, ...rest }) => rest);
+      // 첫 방문: 빠른 시작을 마친 것처럼 '살 수 있는 최대 매매가'를 보여 준다. 손대지 않은 예시 집값·지역은 내 값인 척 남기지 않는다
+      const first = firstVisit;
+      const examplePrice = first && state.input.price === DEFAULT_STATE.input.price;
+      const examplePlace = first && state.province === DEFAULT_STATE.province && state.district === DEFAULT_STATE.district;
+      const noIncome = first && !body.annualIncome && state.input.annualIncome === DEFAULT_STATE.input.annualIncome;
+      setState((s) => ({
+        ...s,
+        ...(examplePrice ? { mode: 'reverse' as const } : {}),
+        ...(examplePlace ? { district: '' } : {}),
+        input: { ...s.input, ...p, ...(examplePlace ? { region: regionOf(s.province, '') } : {}) },
+      }));
+      setBlank(({ cash: _c, annualIncome: _a, ...rest }) => ({ ...rest, ...(examplePrice ? { price: true as const } : {}), ...(noIncome ? { annualIncome: true as const } : {}) }));
       setFormKey((k) => k + 1);
       const parts = `현금 ${won(body.parts.cash)}·예적금 ${won(body.parts.savings)}·투자 ${won(body.parts.investment)}`;
       const income = body.annualIncome ? `, 세전 연소득 ${won(body.annualIncome)}(최근 ${body.incomeMonths}개월 실수령으로 어림)` : '';
       const loans = body.loans ? `, 대출 ${body.loans}건 ${won(body.creditBalance)}은 신용대출 칸에 (전세대출이면 지워 주세요)` : '';
-      setToast(`moneger에서 불러왔어요: ${parts}${income}${loans}.`, before);
+      setToast(`moneger에서 불러왔어요: ${parts}${income}${loans}.${noIncome ? ' 수입 기록이 없어 연소득은 직접 넣어 주세요.' : ''}`, before);
+      if (first) {
+        undoFirstVisit.current = { blank };
+        setFirstVisit(false);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        resultRef.current?.focus({ preventScroll: true });
+      }
     } finally {
       setMoneger(false);
     }
