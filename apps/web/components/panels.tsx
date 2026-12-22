@@ -855,17 +855,20 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
   const rows = scenarios.map((s) => ({ s, r: calcPurchase(s.input, (s.scenario2027 && !rules.provisional ? getRuleSetById(LOCAL_DEFERRAL_END_ID) : rules)) }));
   const bestLoan = Math.max(0, ...rows.map((x) => x.r.loan));
   const bestCash = Math.min(...rows.map((x) => x.r.cashNeeded));
+  // 모두 같은 값이면 어느 것도 유리하지 않으니 표시하지 않는다
+  const loanDiffers = rows.some((x) => x.r.loan !== bestLoan);
+  const cashDiffers = rows.some((x) => x.r.cashNeeded !== bestCash);
   const metrics: Array<[string, (x: (typeof rows)[number]) => React.ReactNode]> = [
     ['위치', (x) => x.s.place],
     ['매매가', (x) => won(x.r.price)],
-    ['최대 대출', (x) => <span className={x.r.loan === bestLoan && rows.length > 1 ? 'font-bold text-brick' : ''}>{won(x.r.loan)}</span>],
+    ['최대 대출', (x) => <span className={x.r.loan === bestLoan && loanDiffers ? 'font-bold text-ok' : ''}>{won(x.r.loan)}</span>],
     ['결정 요인', (x) => (x.r.loan <= 0 ? '대출 불가' : LIMIT_NAME[x.r.binding])],
-    ['필요한 현금', (x) => <span className={x.r.cashNeeded === bestCash && rows.length > 1 ? 'font-bold text-brick' : ''}>{won(x.r.cashNeeded)}</span>],
+    ['필요한 현금', (x) => <span className={x.r.cashNeeded === bestCash && cashDiffers ? 'font-bold text-ok' : ''}>{won(x.r.cashNeeded)}</span>],
     // 판 돈·돌려받을 보증금까지 더한 값이라 입력칸의 '보유 현금'과 다를 수 있다
     ['현금 합계', (x) => won(x.s.input.cash)],
     ['현금 여유·부족', (x) => (x.r.cashGap >= 0 ? `+${won(x.r.cashGap)}` : won(x.r.cashGap).replace('-', '−'))],
     ['월 상환액', (x) => won(x.r.monthlyPayment)],
-    ['준비 단계', (x) => { const rd = readiness(x.s.input, x.r); return `${rd.stage}/5 ${rd.title}`; }],
+    ['준비 단계', (x) => { const rd = readiness(x.s.input, x.r); return <span className="whitespace-normal">{rd.stage}/5 {rd.title}</span>; }],
     ['취득세 등 부대비용', (x) => won(x.r.costs.total)],
   ];
   // 조건끼리 다른 입력값은 줄로 보여 준다 (이름이 같아도 왜 결과가 다른지 보이게)
@@ -903,20 +906,19 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
       {rows.length === 0 ? (
         <p className="text-mute">조건을 바꿔 가며 저장하면 여기에 나란히 비교돼요.</p>
       ) : (
+        <>
+        {/* 표와 함께 옆으로 밀려 나가지 않게 스크롤 상자 밖에 둔다 */}
+        {rows.length > 2 && <p className="mb-1 text-[13px] text-mute sm:hidden">옆으로 밀면 다른 조건도 보여요&nbsp;→</p>}
         <div className="overflow-x-auto">
-          <table className={`w-full border-collapse text-sm ${rows.length > 1 ? 'min-w-[480px]' : ''}`}>
-            {rows.length > 1 && (
-              <caption className="caption-bottom pt-2 text-left text-[13px] text-mute">
-                빨간 굵은 글씨는 조건 중 가장 유리한 값이에요.<span className="sm:hidden"> 옆으로 밀면 다른 조건도 보여요 →</span>
-              </caption>
-            )}
+          {/* 줄은 칸마다 긋는다: border-collapse에서는 왼쪽에 고정한 칸이 줄을 덮는다 */}
+          <table className="w-full border-separate border-spacing-0 text-sm [&_td]:border-b [&_td]:border-line [&_th]:border-b-2 [&_th]:border-ink">
             <thead>
-              <tr className="border-b-2 border-ink text-left">
-                <th className="w-[8.5em] py-2 text-[13px] font-bold text-mute">항목</th>
+              <tr className="text-left">
+                <th className="sticky left-0 w-[5.6em] min-w-[5.6em] bg-panel py-2 pr-1.5 text-[13px] font-bold text-mute sm:w-[9.5em]">항목</th>
                 {rows.map(({ s }) => (
-                  <th key={s.id} className="py-2 pr-3 align-bottom">
+                  <th key={s.id} className="py-2 pr-2 align-bottom sm:pr-3">
                     <span className="block font-bold">{s.name}</span>
-                    <span className="mt-1 flex gap-2 text-[13px] font-normal">
+                    <span className="mt-1 flex gap-1.5 text-[13px] font-normal sm:gap-2">
                       <button type="button" onClick={() => onLoad(s)} className="min-h-8 underline">불러오기</button>
                       <button
                         type="button"
@@ -940,16 +942,18 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
             </thead>
             <tbody>
               {metrics.map(([label, get]) => (
-                <tr key={label} className="border-b border-line">
-                  <td className="py-2 text-mute">{label}</td>
+                <tr key={label}>
+                  <td className="sticky left-0 bg-panel py-2 pr-1.5 text-mute">{label}</td>
                   {rows.map((x) => (
-                    <td key={x.s.id} className="num py-2 pr-3">{get(x)}</td>
+                    <td key={x.s.id} className="num py-2 pr-2 sm:pr-3">{get(x)}</td>
                   ))}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        {(loanDiffers || cashDiffers) && <p className="pt-2 text-[13px] text-mute">초록 굵은 글씨는 조건 중 가장 유리한 값이에요.</p>}
+        </>
       )}
     </div>
   );
@@ -982,7 +986,7 @@ function ReverseJeonse({ deposit, home }: { deposit: number; home: CurrentHome }
         주변 신규 전세 <b className="num">{won(b.median)}</b>
 이 내 보증금의 {LEASE_RULES.reverseJeonseFactorPct}%(<span className="num">{won(line)}</span>)보다 {risk ? '낮아요' : '높아요'}.
       </p>
-      <p className="num text-[13px] text-mute">
+      <p className="text-[13px] text-mute">
         {SCOPE_NAME[b.scope]} · 최근 {b.windowMonths}개월 {b.samples}건{b.samples < 5 ? ' (표본이 적어요)' : ''}
       </p>
       {risk && <p>잔금에 이 보증금을 쓰려면 집주인과 반환 날짜를 미리 맞추고, 전세보증보험 가입 여부와 등기부등본(근저당)을 확인하세요. 늦게 받을 경우를 대비해 다른 자금도 알아 두세요.</p>}

@@ -1236,12 +1236,12 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
               </p>
               <ul className="mt-1 grid gap-0.5">
                 {load.data.signals.volume && (
-                  <li className="num">
+                  <li>
                     {Number(load.data.signals.volume.month.slice(5))}월 거래 {comma(load.data.signals.volume.count)}건, 평소(월 {comma(load.data.signals.volume.mean)}건)보다 크게 많아요
                   </li>
                 )}
                 {load.data.signals.jumps.slice(0, 5).map((x) => (
-                  <li key={x.dong} className="num">
+                  <li key={x.dong}>
                     {x.dong} 이번 달 {x.pct > 0 ? '+' : '−'}{Math.abs(x.pct)}% <span className="text-mute">(같은 단지·면적 {x.pairs}곳)</span>
                   </li>
                 ))}

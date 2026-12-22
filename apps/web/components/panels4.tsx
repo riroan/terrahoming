@@ -349,12 +349,12 @@ export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {
               ))}
             </div>
             {subInput && s.total < 84 && (
-              <p className="num mt-3 text-sm" aria-label="앞으로의 가점">
+              <p className="mt-3 text-sm" aria-label="앞으로의 가점">
                 <span className="text-mute">집을 사지 않고 지금 그대로면 </span>
                 {[1, 3, 5].map((y, i) => (
                   <span key={y}>
-                    {i > 0 && <span className="text-mute"> · </span>}
-                    {y}년 뒤 <b>{subscriptionScoreIn(subInput, y).total}</b>점
+                    {i > 0 && <span className="text-mute">&nbsp;· </span>}
+                    <span className="num">{y}년 뒤 <b>{subscriptionScoreIn(subInput, y).total}</b>점</span>
                   </span>
                 ))}
               </p>

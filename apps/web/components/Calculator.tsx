@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { PanelBoundary } from './ErrorBoundary';
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   calcPurchase,
   presalePlan,
@@ -448,7 +448,8 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     setLoaded(true);
   }, []);
 
-  useEffect(() => {
+  // 화면이 바뀌는 그 순간 저장한다: 그린 뒤로 미루면(useEffect) 바로 새로고침하거나 닫을 때 마지막 값을 잃는다
+  useLayoutEffect(() => {
     // 첫 방문에서 아무것도 안 바꿨으면 저장하지 않는다 (새로고침해도 빠른 시작이 다시 나오게)
     if (!loaded || (firstVisit && state === DEFAULT_STATE)) return;
     try {
@@ -457,7 +458,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
       /* 무시 */
     }
   }, [state, loaded, firstVisit]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     // 조건을 저장하지 않는 동안(첫 방문 그대로)에는 빈칸 목록도 저장하지 않는다
     if (!loaded || (firstVisit && state === DEFAULT_STATE)) return;
     if (keepBlankKey.current) {
@@ -1487,6 +1488,8 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
         )}
         {view === 'decide' ? decideBody : (
         <div role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`}>
+          {/* 종이에는 탭 줄이 없으니 무슨 도구인지 제목으로 적는다 */}
+          <p className="mb-3 hidden font-bold print:block">{visibleTabs.find(([t]) => t === activeTab)?.[1]}</p>
           {blocked ? (
             <p className="rounded-lg bg-stone px-4 py-6 text-[15px]" role="note">
               위 입력에서 <b>{missingFields.map((k) => REQ_NAME[k]).join(', ')}</b> 칸을 채우면 도구도 다시 계산해요.

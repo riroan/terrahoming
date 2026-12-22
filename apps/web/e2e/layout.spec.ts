@@ -140,3 +140,33 @@ test('320px: 띄어쓰기 없는 긴 단지 이름도 목록에서 잘리지 않
   await expect(names.first()).toBeVisible();
   for (const over of await names.evaluateAll((els) => els.map((e) => e.scrollWidth - e.clientWidth))) expect(over).toBeLessThanOrEqual(1);
 });
+
+// 비어 있을 때는 멀쩡하고 값을 채우면 넘치는 화면들
+test('320px: 청약 가점 전망과 저장한 조건 두 개 비교가 잘리지 않는다', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone');
+  await page.setViewportSize({ width: 320, height: 693 });
+  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  const open = async (group: string, tab: string) => {
+    await page.getByLabel('도구 묶음').getByRole('button', { name: group }).click();
+    await page.getByRole('tab', { name: tab }).click();
+  };
+  await open('살 준비', '청약 가점');
+  const nums = page.getByRole('tabpanel').locator('input[inputmode], input[type=number]');
+  for (const [i, v] of ['38', '2', '11'].entries()) await nums.nth(i).fill(v);
+  await expect(page.getByLabel('앞으로의 가점')).toContainText('5년 뒤');
+  expect(await findOverflow(page)).toEqual([]);
+
+  await open('따져 보기', '조건 비교');
+  const panel = page.getByRole('tabpanel');
+  for (const n of ['노원 9억', '분당 전세 끼고 12억짜리']) {
+    await panel.getByRole('textbox').first().fill(n);
+    await panel.getByRole('button', { name: '비교에 추가' }).click();
+  }
+  const box = panel.locator('table');
+  await expect(box.getByRole('columnheader')).toHaveCount(3);
+  // 두 개까지는 옆으로 밀지 않고 다 보이고, 값이 같으면 '가장 유리한 값' 표시가 없다
+  expect(await box.evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(panel.getByText(/가장 유리한 값/)).toHaveCount(0);
+});

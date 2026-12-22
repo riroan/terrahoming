@@ -650,7 +650,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
         <p className="mt-4 text-mute">금리를 넣으면 비교해요.</p>
       ) : (
         <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[460px] border-collapse text-sm">
+          <table className="w-full border-collapse text-sm sm:min-w-[460px]">
             <caption className="caption-bottom pt-2 text-left text-[13px] text-mute">
               중도상환수수료는 대출 후 {DEAL_RULES.prepayFeeYears}년 안에 갚을 때만, 남은 기간에 비례해 붙는다고 봤어요. 금리가 바뀌는 상품은 지금 금리가 유지된다고 가정했어요.
             </caption>
@@ -658,9 +658,10 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
               <tr className="border-b-2 border-ink text-left">
                 <th className="py-1.5 pr-3 text-[13px] text-mute">은행</th>
                 <th className="py-1.5 pr-3 text-right text-[13px] text-mute">월 상환</th>
-                <th className="py-1.5 pr-3 text-right text-[13px] text-mute">{years}년 이자</th>
-                <th className="py-1.5 pr-3 text-right text-[13px] text-mute">수수료·비용</th>
-                <th className="py-1.5 text-right text-[13px] text-mute">합계</th>
+                {/* 휴대폰에서는 합계가 화면 밖으로 밀리지 않게 이자와 비용을 합계 아래에 적는다 */}
+                <th className="hidden py-1.5 pr-3 text-right text-[13px] text-mute sm:table-cell">{years}년 이자</th>
+                <th className="hidden py-1.5 pr-3 text-right text-[13px] text-mute sm:table-cell">수수료·비용</th>
+                <th className="py-1.5 text-right text-[13px] text-mute"><span className="sm:hidden">{years}년 </span>합계</th>
               </tr>
             </thead>
             <tbody>
@@ -673,10 +674,12 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
                       {r.offer.amount < result.loan && <span className="block text-[13px] text-brick">한도가 {won(result.loan - r.offer.amount)} 적어요</span>}
                     </td>
                     <td className="num py-1.5 pr-3 text-right">{won(r.firstMonthly)}</td>
-                    <td className="num py-1.5 pr-3 text-right">{won(r.interest)}</td>
-                    <td className="num py-1.5 pr-3 text-right">{won(r.offer.upfront + r.prepayFee)}</td>
+                    <td className="num hidden py-1.5 pr-3 text-right sm:table-cell">{won(r.interest)}</td>
+                    <td className="num hidden py-1.5 pr-3 text-right sm:table-cell">{won(r.offer.upfront + r.prepayFee)}</td>
                     <td className={`num py-1.5 text-right font-bold ${win ? 'text-ok' : ''}`}>
                       {won(r.cost)}
+                      <span className="block text-[12px] font-normal text-mute sm:hidden">이자 {won(r.interest)}</span>
+                      <span className="block text-[12px] font-normal text-mute sm:hidden">비용 {won(r.offer.upfront + r.prepayFee)}</span>
                       {win && <span className="block text-[12px]">가장 적어요</span>}
                     </td>
                   </tr>
