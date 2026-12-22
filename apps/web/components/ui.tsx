@@ -16,11 +16,18 @@ export function Help({ term, children }: { term: string; children: React.ReactNo
   const tipRef = useRef<HTMLSpanElement>(null);
   // 화면 밖으로 나가는 만큼 말풍선을 옮긴다 (px)
   const [shift, setShift] = useState(0);
+  // 아래에 자리가 없고 위에는 있으면 위로 띄운다
+  const [up, setUp] = useState(false);
   const id = useId();
   useLayoutEffect(() => {
-    if (!open) return setShift(0);
+    if (!open) {
+      setUp(false);
+      return setShift(0);
+    }
     const t = tipRef.current?.getBoundingClientRect();
-    if (!t) return;
+    const btn = ref.current?.getBoundingClientRect();
+    if (!t || !btn) return;
+    setUp(btn.bottom + t.height + 14 > window.innerHeight && btn.top > t.height + 14);
     const pad = 8;
     const vw = document.documentElement.clientWidth;
     // 이미 옮긴 만큼을 빼고 원래 자리 기준으로 다시 잰다
@@ -68,9 +75,10 @@ export function Help({ term, children }: { term: string; children: React.ReactNo
         <span
           ref={tipRef}
           id={id}
-          style={shift ? { transform: `translateX(${shift}px)` } : undefined}
+          // transform으로 옮기면 원래 자리만큼 페이지 폭이 늘어난 것으로 계산된다
+          style={shift ? (alignRight ? { marginRight: -shift } : { marginLeft: shift }) : undefined}
           role="tooltip"
-          className={`absolute top-full z-40 mt-1.5 block w-max max-w-[min(18rem,calc(100vw-2.5rem))] rounded-lg bg-ink px-3 py-2 text-left text-[13px] font-normal leading-relaxed text-stone shadow-lg ${alignRight ? 'right-0' : 'left-0'}`}
+          className={`absolute z-40 block w-max max-w-[min(18rem,calc(100vw-2.5rem))] whitespace-normal ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} rounded-lg bg-ink px-3 py-2 text-left text-[13px] font-normal leading-relaxed text-stone shadow-lg ${alignRight ? 'right-0' : 'left-0'}`}
         >
           {children}
         </span>

@@ -189,3 +189,50 @@ test('휴대폰을 가로로 눕히면 맨 위 빈자리를 줄인다', async ({
   const top = await page.getByRole('button', { name: '메뉴' }).evaluate((e) => e.getBoundingClientRect().top);
   expect(top).toBeLessThanOrEqual(20);
 });
+
+// 줄바꿈 금지(whitespace-nowrap) 안에 ⓘ를 넣으면 풍선 글이 한 줄로 뻗어 잘린다
+for (const group of ['대출', '돈 마련', '따져 보기', '살 준비'])
+  test(`320px: 도움말 풍선이 모두 화면 안에서 줄을 바꿔 다 읽힌다 (${group})`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone');
+    await page.setViewportSize({ width: 320, height: 693 });
+    await mockMarket(page);
+    await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
+    await page.goto('/');
+    await page.locator('[data-ready]').waitFor({ state: 'attached' });
+    await page.getByLabel('도구 묶음').getByRole('button', { name: group }).click();
+    const tabs = page.getByRole('tab');
+    const bad: string[] = [];
+    let seen = 0;
+    const check = async (root: import('@playwright/test').Locator) => {
+      for (const b of await root.locator('button[aria-label$=" 설명"]:visible').elementHandles()) {
+        await b.focus();
+        const tip = page.getByRole('tooltip');
+        await expect(tip).toBeVisible();
+        const r = await tip.evaluate((t) => ({ left: t.getBoundingClientRect().left, right: t.getBoundingClientRect().right, over: t.scrollWidth - t.clientWidth, page: document.documentElement.scrollWidth }));
+        if (r.left < 0 || r.right > 320 || r.over > 1 || r.page > 320) bad.push(`${await b.getAttribute('aria-label')} ${JSON.stringify(r)}`);
+        await b.evaluate((e) => (e as HTMLElement).blur());
+        await expect(tip).toHaveCount(0);
+        seen++;
+      }
+    };
+    for (let i = 0; i < (await tabs.count()); i++) {
+      await tabs.nth(i).click();
+      await page.waitForTimeout(200); // 도구 내용은 탭을 누른 다음 박자에 그린다
+      await check(page.getByRole('tabpanel'));
+    }
+    expect(bad).toEqual([]);
+    expect(seen).toBeGreaterThan(0);
+  });
+
+test('도움말 풍선은 화면 아래에 자리가 없으면 위로 뜬다', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  const b = page.getByRole('button', { name: '보유 현금 설명' }).first();
+  await b.evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().bottom - window.innerHeight + 10));
+  await b.focus();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  const [tip, btn] = [await page.getByRole('tooltip').boundingBox(), await b.boundingBox()];
+  if (btn!.y + btn!.height + tip!.height > (page.viewportSize()!.height)) expect(tip!.y + tip!.height).toBeLessThanOrEqual(btn!.y + 1);
+  expect(tip!.y).toBeGreaterThanOrEqual(0);
+});
