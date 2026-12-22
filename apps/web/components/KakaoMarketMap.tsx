@@ -166,6 +166,7 @@ export const markPin = (el: HTMLElement, id: string, pickedId: string | undefine
   el.dataset.pin = id;
   el.classList.toggle('sel', id === pickedId);
 };
+const PAN_MS = 700;
 export function usePickedPin(
   mapRef: React.RefObject<KMap | null>,
   box: React.RefObject<HTMLDivElement | null>,
@@ -177,9 +178,11 @@ export function usePickedPin(
   useEffect(() => {
     for (const el of box.current?.querySelectorAll<HTMLElement>('[data-pin]') ?? []) el.classList.toggle('sel', el.dataset.pin === picked?.id);
   }, [box, picked]);
+  /** 지도를 민 때. panBy는 부드럽게 움직이므로, 멎기 전에 다시 재면 이미 민 만큼을 또 민다 */
+  const pannedAt = useRef(-Infinity);
   useEffect(() => {
     if (!picked) return;
-    const t = requestAnimationFrame(() => {
+    const t = setTimeout(() => {
       const map = mapRef.current;
       const k = window.kakao;
       const c = card.current;
@@ -189,10 +192,11 @@ export function usePickedPin(
       const right = c.offsetLeft + c.offsetWidth;
       // 핀은 좌표 위쪽으로 그려진다: 좌표가 카드 위끝보다 위면 다 보인다
       if (at.y < c.offsetTop || at.x > right + 60) return;
+      pannedAt.current = performance.now();
       if (b.clientWidth - right > 200) map.panBy(at.x - (right + b.clientWidth) / 2, 0); // 넓은 화면: 카드 오른쪽 빈 곳으로
       else map.panBy(0, at.y - Math.max(60, c.offsetTop - 12)); // 휴대폰: 카드 바로 위로
-    });
-    return () => cancelAnimationFrame(t);
+    }, Math.max(16, PAN_MS - (performance.now() - pannedAt.current)));
+    return () => clearTimeout(t);
   }, [mapRef, box, card, picked, grown]);
 }
 

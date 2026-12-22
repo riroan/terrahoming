@@ -32,8 +32,8 @@ window.kakao = { maps: {
     this.getBounds = () => ({ getSouthWest: () => new window.kakao.maps.LatLng(this.view[0], this.view[1]), getNorthEast: () => new window.kakao.maps.LatLng(this.view[2], this.view[3]) });
     this.setLevel = (l) => { lv = l; ls.forEach((f) => setTimeout(f)); };
     // 모든 좌표가 지도 아래쪽(카드 밑)에 있다고 치고, 민 만큼을 적어 둔다
-    this.panned = []; this.panBy = (x, y) => { this.panned.push([x, y]); };
-    this.getProjection = () => ({ containerPointFromCoords: () => ({ x: el.clientWidth / 4, y: el.clientHeight - 60 - this.panned.reduce((a, p) => a + p[1], 0) }) });
+    this.panned = []; this.moved = 0; this.panBy = (x, y) => { this.panned.push([x, y]); setTimeout(() => { this.moved += y; }, 400); }; // 실제처럼 조금 뒤에 다 움직인다
+    this.getProjection = () => ({ containerPointFromCoords: () => ({ x: el.clientWidth / 4, y: el.clientHeight - 60 - this.moved }) });
     this.setCenter = () => {}; this.relayout = () => {}; this.addControl = () => {};
     this.getCenter = () => o.center;
   },
@@ -827,7 +827,10 @@ test('분양 지도: 지도를 옮겨도 핀을 다시 만들지 않고, 최대 
 for (const kind of ['apt', 'presale'] as const)
   test(`고른 핀을 진하게 표시하고 카드에 가리면 지도를 민다: ${kind}`, async ({ page }, info) => {
     await mockMap(page);
-    await page.route('**/api/market/complex-trades**', (r) => r.fulfill({ json: { trades: [] } }));
+    await page.route('**/api/market/complex-trades**', async (r) => {
+      await new Promise((f) => setTimeout(f, 150)); // 지도가 움직이는 도중에 도착한다
+      return r.fulfill({ json: { trades: [{ date: '2026-11-07', price: 95000, areaM2: 84.9, floor: 3 }] } });
+    });
     const item = { kind: 'apt', id: 'p1', name: '가단지', region: '서울', url: '', lat: 37.5, lng: 127.04, address: '서울특별시 강남구 역삼동 1', units: 500, models: Array.from({ length: 12 }, (_, i) => ({ type: `0${59 + i}.0000A`, areaM2: 59 + i, units: 10, price: 90000 })), minPrice: 90000, maxPrice: 90000, receiptBegin: '2099-01-01', receiptEnd: '2099-01-02', winnerDate: '2099-01-09' };
     await page.route('**/api/market/presales', (r) => r.fulfill({ json: { items: [item] } }));
     await page.addInitScript((k) => {
@@ -845,6 +848,10 @@ for (const kind of ['apt', 'presale'] as const)
     const [x, y] = (await panned())[0]!;
     if (info.project.name === 'phone') expect(y).toBeGreaterThan(20);
     else expect(x).toBeLessThan(-20);
+    // 움직이는 도중 자료가 와도 같은 거리를 두 번 밀지 않는다
+    await page.waitForTimeout(1300);
+    const total = (await panned()).reduce((a, q) => a + q[1], 0);
+    if (info.project.name === 'phone') expect(total).toBeLessThan((await page.getByRole('region', { name: /지도$/ }).first().evaluate((e) => e.clientHeight)) - 60);
     const card = page.getByRole('dialog', { name: /가단지/ });
     if (kind === 'presale') {
       await card.evaluate((e) => (e.scrollTop = e.scrollHeight));
