@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AREA_BANDS, bandOf, comma, DEAL_RULES, formatManwon as won, median, PYEONG_M2, SUBSCRIPTION_SCORE, subscriptionScore, type AreaBand, type Trade } from '@terrahoming/engine';
-import { getItems, loadSdk, savedView, short, useStored, VIEW_KEY, type KMap, type KOverlay } from './KakaoMarketMap';
+import { getItems, loadSdk, markPin, savedView, short, usePickedPin, useStored, VIEW_KEY, type KMap, type KOverlay } from './KakaoMarketMap';
 import { downloadIcs, type DayEvent } from './ics';
 import { presaleStage, typeLabel } from './presaleStage';
 import { Select } from './ui';
@@ -156,8 +156,10 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
   /** 관심 공고 id (필터와 상관없이 목록 맨 위) */
   const [watch, setWatch] = useStored<string[]>('homeready.presale.watch.v1', []);
   const draw = useRef<() => void>(() => {});
-  const latest = useRef({ items, maxPrice, showDone, filter });
-  latest.current = { items, maxPrice, showDone, filter };
+  const latest = useRef<{ items: PresaleItem[]; maxPrice: number; showDone: boolean; filter: PresaleFilter; pickedId?: string }>({ items, maxPrice, showDone, filter });
+  latest.current = { items, maxPrice, showDone, filter, pickedId: picked?.id };
+  const card = useRef<HTMLDivElement>(null);
+  usePickedPin(mapRef, box, card, picked, nearby);
   const today = useMemo(todayKst, []);
   const [myScore, setMyScore] = useState<number | null>(null);
   useEffect(() => setMyScore(savedSubscriptionScore()), []);
@@ -218,6 +220,7 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
             s.textContent = st.label;
             el.append(' ', s);
             el.setAttribute('aria-label', `${p.name} ${price} ${st.label}, 분양 최저 분양가 ${p.minPrice != null ? won(p.minPrice) : '없음'}`);
+            markPin(el, p.id, latest.current.pickedId);
             el.onclick = () => setPicked(p);
             // 마감한 공고는 진행 중인 공고 밑으로, 내 최대 매매가 안인 공고는 맨 위로
             const o = new k.maps.CustomOverlay({ position: new k.maps.LatLng(p.lat, p.lng), content: el, yAnchor: 1, clickable: true, zIndex: st.done ? 0 : fits ? 2 : 1 });
@@ -330,8 +333,9 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
           </p>
         )}
         {picked && st && (
-          <div className="absolute inset-x-2 bottom-2 z-10 max-h-[70%] overflow-y-auto rounded-xl border border-line bg-panel p-3 shadow-lg sm:right-auto sm:w-96" role="dialog" aria-label={`${picked.name} 분양 공고`}>
-            <p className="flex items-baseline justify-between gap-3">
+          <div ref={card} className="absolute inset-x-2 bottom-2 z-10 max-h-[70%] overflow-y-auto rounded-xl border border-line bg-panel p-3 shadow-lg sm:right-auto sm:w-96" role="dialog" aria-label={`${picked.name} 분양 공고`}>
+            {/* 카드가 길어 안에서 내려 봐도 이름과 닫기는 남는다 */}
+            <p className="sticky -top-3 z-10 -mx-3 -mt-3 flex items-baseline justify-between gap-3 bg-panel px-3 pb-1 pt-3">
               <b className="min-w-0 break-words">{picked.name}</b>
               <button type="button" onClick={() => setPicked(null)} className="min-h-9 flex-none text-sm text-mute underline">닫기</button>
             </p>

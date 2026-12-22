@@ -28,8 +28,12 @@ window.kakao = { maps: {
     el.style.position = 'relative'; el.appendChild(layer); this._layer = layer; this._ls = ls;
     this.getLevel = () => lv;
     window.__map = this;
-    this.getBounds = () => ({ getSouthWest: () => new window.kakao.maps.LatLng(37.4, 126.8), getNorthEast: () => new window.kakao.maps.LatLng(37.7, 127.2) });
+    this.view = [37.4, 126.8, 37.7, 127.2];
+    this.getBounds = () => ({ getSouthWest: () => new window.kakao.maps.LatLng(this.view[0], this.view[1]), getNorthEast: () => new window.kakao.maps.LatLng(this.view[2], this.view[3]) });
     this.setLevel = (l) => { lv = l; ls.forEach((f) => setTimeout(f)); };
+    // 모든 좌표가 지도 아래쪽(카드 밑)에 있다고 치고, 민 만큼을 적어 둔다
+    this.panned = []; this.panBy = (x, y) => { this.panned.push([x, y]); };
+    this.getProjection = () => ({ containerPointFromCoords: () => ({ x: el.clientWidth / 4, y: el.clientHeight - 60 - this.panned.reduce((a, p) => a + p[1], 0) }) });
     this.setCenter = () => {}; this.relayout = () => {}; this.addControl = () => {};
     this.getCenter = () => o.center;
   },
@@ -818,4 +822,56 @@ test('분양 지도: 지도를 옮겨도 핀을 다시 만들지 않고, 최대 
   await page.evaluate(() => (window as unknown as { __map: { setLevel(l: number): void } }).__map.setLevel(11));
   await expect(pins(page).getByRole('button', { name: /^서울 2곳/ })).toBeVisible();
   await expect(cheap).toHaveCount(0);
+});
+
+for (const kind of ['apt', 'presale'] as const)
+  test(`고른 핀을 진하게 표시하고 카드에 가리면 지도를 민다: ${kind}`, async ({ page }, info) => {
+    await mockMap(page);
+    await page.route('**/api/market/complex-trades**', (r) => r.fulfill({ json: { trades: [] } }));
+    const item = { kind: 'apt', id: 'p1', name: '가단지', region: '서울', url: '', lat: 37.5, lng: 127.04, address: '서울특별시 강남구 역삼동 1', units: 500, models: Array.from({ length: 12 }, (_, i) => ({ type: `0${59 + i}.0000A`, areaM2: 59 + i, units: 10, price: 90000 })), minPrice: 90000, maxPrice: 90000, receiptBegin: '2099-01-01', receiptEnd: '2099-01-02', winnerDate: '2099-01-09' };
+    await page.route('**/api/market/presales', (r) => r.fulfill({ json: { items: [item] } }));
+    await page.addInitScript((k) => {
+      localStorage.setItem('homeready.map.type.v1', JSON.stringify(k));
+      sessionStorage.setItem('homeready.map.view', JSON.stringify({ lat: 37.5, lng: 127.04, level: 4 }));
+    }, kind);
+    await page.goto('/map');
+    const pin = page.locator('.hr-pin', { hasText: '가단지' });
+    await expect(pin).not.toHaveClass(/sel/);
+    await pin.click();
+    await expect(pin).toHaveClass(/sel/);
+    const panned = () => page.evaluate(() => (window as unknown as { __map: { panned: Array<[number, number]> } }).__map.panned);
+    await expect.poll(async () => (await panned()).length).toBeGreaterThan(0);
+    // 휴대폰은 위로, 넓은 화면은 카드 오른쪽으로
+    const [x, y] = (await panned())[0]!;
+    if (info.project.name === 'phone') expect(y).toBeGreaterThan(20);
+    else expect(x).toBeLessThan(-20);
+    const card = page.getByRole('dialog', { name: /가단지/ });
+    if (kind === 'presale') {
+      await card.evaluate((e) => (e.scrollTop = e.scrollHeight));
+      await expect(card.getByRole('button', { name: '닫기' })).toBeInViewport();
+    }
+    await card.getByRole('button', { name: '닫기' }).click();
+    await expect(pin).not.toHaveClass(/sel/);
+  });
+
+test('가까이 확대해도 화면 안 단지를 빠뜨리지 않고, 화면 밖 단지는 목록에서 뺀다', async ({ page }) => {
+  await mockMap(page);
+  const asked: number[][] = [];
+  await page.route('**/api/market/map?level=complex**', (r) => {
+    asked.push(new URL(r.request().url()).searchParams.get('bbox')!.split(',').map(Number));
+    const it = (id: string, name: string, lat: number, lng: number) => ({ id, name, lat, lng, lawd: '11680', jibun: id, deals: 3, lastPrice: 95000, lastArea: 84.9, lastDate: '2026-11-07', perPyeong: 3700, dong: '역삼동' });
+    return r.fulfill({ json: { level: 'complex', items: [it('1', '안단지', 37.5038, 127.0432), it('2', '밖단지', 37.5091, 127.0498)] } });
+  });
+  await page.goto('/map');
+  await page.locator('.hr-pin').first().waitFor();
+  const view = [37.5022, 127.0412, 37.5049, 127.0447]; // 휴대폰에서 한 블록 남짓
+  await page.evaluate((v) => {
+    const m = (window as unknown as { __map: { view: number[]; setLevel(l: number): void } }).__map;
+    m.view = v;
+    m.setLevel(2);
+  }, view);
+  await expect(page.locator('.hr-pin', { hasText: '안단지' })).toBeVisible();
+  await expect(page.locator('.hr-pin', { hasText: '밖단지' })).toHaveCount(0);
+  const [s, w, n, e] = asked.at(-1)!;
+  expect(s! <= view[0]! && w! <= view[1]! && n! >= view[2]! && e! >= view[3]!, String(asked.at(-1))).toBe(true);
 });

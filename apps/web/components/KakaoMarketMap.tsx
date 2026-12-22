@@ -22,6 +22,9 @@ export interface KMap {
   getCenter(): KLatLng;
   relayout(): void;
   addControl(c: object, pos: number): void;
+  /** 지도를 픽셀만큼 부드럽게 민다 (중심이 dx, dy만큼 움직인다) */
+  panBy?(dx: number, dy: number): void;
+  getProjection?(): { containerPointFromCoords(c: KLatLng): { x: number; y: number } };
 }
 export interface KOverlay { setMap(m: KMap | null): void }
 interface Kakao {
@@ -155,6 +158,44 @@ export function getItems(url: string) {
   return p;
 }
 
+/**
+ * 고른 핀을 진하게 표시하고, 아래에 뜬 카드가 그 핀을 가리면 지도를 밀어 보이게 한다.
+ * 핀은 자료를 받은 뒤 늦게 생기기도 해서, 만들 때도 pickedId로 표시한다 (markPin)
+ */
+export const markPin = (el: HTMLElement, id: string, pickedId: string | undefined) => {
+  el.dataset.pin = id;
+  el.classList.toggle('sel', id === pickedId);
+};
+export function usePickedPin(
+  mapRef: React.RefObject<KMap | null>,
+  box: React.RefObject<HTMLDivElement | null>,
+  card: React.RefObject<HTMLDivElement | null>,
+  picked: { id: string; lat: number; lng: number } | null,
+  /** 카드 높이를 바꾸는 자료 (오면 한 번 더 본다) */
+  grown: unknown,
+) {
+  useEffect(() => {
+    for (const el of box.current?.querySelectorAll<HTMLElement>('[data-pin]') ?? []) el.classList.toggle('sel', el.dataset.pin === picked?.id);
+  }, [box, picked]);
+  useEffect(() => {
+    if (!picked) return;
+    const t = requestAnimationFrame(() => {
+      const map = mapRef.current;
+      const k = window.kakao;
+      const c = card.current;
+      const b = box.current;
+      if (!map?.panBy || !map.getProjection || !k || !c || !b) return;
+      const at = map.getProjection().containerPointFromCoords(new k.maps.LatLng(picked.lat, picked.lng));
+      const right = c.offsetLeft + c.offsetWidth;
+      // 핀은 좌표 위쪽으로 그려진다: 좌표가 카드 위끝보다 위면 다 보인다
+      if (at.y < c.offsetTop || at.x > right + 60) return;
+      if (b.clientWidth - right > 200) map.panBy(at.x - (right + b.clientWidth) / 2, 0); // 넓은 화면: 카드 오른쪽 빈 곳으로
+      else map.panBy(0, at.y - Math.max(60, c.offsetTop - 12)); // 휴대폰: 카드 바로 위로
+    });
+    return () => cancelAnimationFrame(t);
+  }, [mapRef, box, card, picked, grown]);
+}
+
 export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false, search = false, onSdkError, leading, watch, setWatch, focus, onGu, corner }: {
   jsKey: string;
   type: 'apt' | 'villa';
@@ -206,8 +247,8 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   const on = APT_FILTERS.filter((x) => f[x.k] !== 'all');
   // 지도 API에 붙일 필터 (단지 단계에서만)
   const filterQuery = on.map((x) => `&${x.k}=${f[x.k]}`).join('');
-  const latest = useRef({ type, maxPrice, onlyFits, built, filterQuery });
-  latest.current = { type, maxPrice, onlyFits: onlyFits && maxPrice > 0, built: BUILT.some(([k]) => k === built) ? built : 'all', filterQuery };
+  const latest = useRef<{ type: typeof type; maxPrice: number; onlyFits: boolean; built: string; filterQuery: string; pickedId?: string }>({ type, maxPrice, onlyFits, built, filterQuery });
+  latest.current = { pickedId: picked?.id, type, maxPrice, onlyFits: onlyFits && maxPrice > 0, built: BUILT.some(([k]) => k === built) ? built : 'all', filterQuery };
   // 필터 요약 ('필터 · 60~85㎡ · 6~9억')
   const applied = [built !== 'all' && BUILT.find(([k]) => k === built)?.[1], ...on.map((x) => `${x.tag ?? ''}${x.opts.find(([k]) => k === f[x.k])?.[1]}`)].filter(Boolean);
   const refresh = useRef<() => void>(() => {});
@@ -217,6 +258,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   // 고른 단지의 최근 거래 (카드에 최근 순으로)
   const [deals, setDeals] = useState<Array<{ date: string; price: number; areaM2: number; floor: number }>>([]);
   const [areas, setAreas] = useState<ComplexAreaStat[]>([]);
+  usePickedPin(mapRef, box, card, picked, deals);
   const watching = picked ? watch.some((w) => w.id === picked.id) : false;
   const onGuRef = useRef(onGu);
   onGuRef.current = onGu;
@@ -309,21 +351,26 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
           const b = map.getBounds();
           const sw = b.getSouthWest();
           const ne = b.getNorthEast();
-          const bbox = [sw.getLat(), sw.getLng(), ne.getLat(), ne.getLng()].map((x) => x.toFixed(2)).join(',');
+          // 주소를 0.01도로 맞춰 캐시를 살리되 바깥쪽으로 넓힌다: 반올림하면 가까이 확대한 휴대폰 화면(폭 0.005도)이 폭 0이 된다
+          const [s, w, n, e] = [sw.getLat(), sw.getLng(), ne.getLat(), ne.getLng()];
+          const bbox = [Math.floor(s * 100), Math.floor(w * 100), Math.ceil(n * 100), Math.ceil(e * 100)].map((x) => (x / 100).toFixed(2)).join(',');
+          // 받은 것 중 화면 안(가장자리에 걸친 핀까지 조금 넉넉히)만 쓴다
+          const inView = (it: Item) => lv === 'gu' || (Math.abs(it.lat - (s + n) / 2) <= (n - s) * 0.55 && Math.abs(it.lng - (w + e) / 2) <= (e - w) * 0.55);
           const q = latest.current.type === 'apt' ? `${latest.current.built !== 'all' ? `&built=${latest.current.built}` : ''}${latest.current.filterQuery}` : '';
           const byYear = q !== '';
           const url = `/api/market/map?level=${lv}&type=${latest.current.type}${lv === 'gu' ? '' : `&bbox=${bbox}`}${lv === 'complex' ? q : ''}`;
           const my = ++seq;
           getItems(url).then(
-            (d) => {
+            (res) => {
               if (my !== seq || !alive) return;
+              const d = { ...res, items: res.items.filter(inView) };
               // 단지 단계를 벗어나면 열어 둔 단지 카드는 닫는다 (지도를 가리지 않게)
               if (lv !== 'complex') setPicked(null);
               setNote(d.truncated ? '단지가 많아 거래가 많은 곳부터 일부만 보여요. 더 확대해 보세요.' : byYear && lv !== 'complex' ? '필터는 단지가 보일 만큼 확대하면 적용돼요.' : '');
               if (d.items.length === 0) {
                 // 구 단계는 화면과 상관없이 전체라, 그것도 비면 이 종류 자료가 아직 하나도 없다 (구 단계 응답은 캐시에서)
                 const t = latest.current.type;
-                const gu = lv === 'gu' ? Promise.resolve(d) : getItems(`/api/market/map?level=gu&type=${t}`);
+                const gu = lv === 'gu' ? Promise.resolve(res) : getItems(`/api/market/map?level=gu&type=${t}`);
                 gu.then(
                   (g) =>
                     my === seq && alive && setNote(
@@ -363,6 +410,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
                 el.type = 'button';
                 const price = priceOf(it);
                 el.className = cls;
+                markPin(el, it.id, latest.current.pickedId);
                 const nm = document.createElement('span');
                 nm.className = 'n';
                 // 구 단계는 핀이 몰려 있어 짧은 이름 ('강남구' → '강남'), 화면 읽기에는 전체 이름

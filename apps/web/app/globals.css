@@ -116,3 +116,6 @@ summary:focus-visible {
 .hr-pin:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
 /* 분양 핀: 진행 단계 한 줄 더 */
 .hr-pin.presale .s { font-size: 11px; color: var(--color-mute); }
+/* 카드가 열린 핀 */
+.hr-pin.sel { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-panel); box-shadow: 0 2px 8px rgb(0 0 0 / 0.35); }
+.hr-pin.sel :is(.n, .p, .s) { color: inherit; }
