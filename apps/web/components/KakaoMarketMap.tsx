@@ -180,7 +180,8 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
 }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KMap | null>(null);
-  const overlays = useRef<KOverlay[]>([]);
+  /** 지도에 올린 핀 (모양·내용이 같으면 같은 열쇠) */
+  const overlays = useRef(new Map<string, KOverlay>());
   const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
   const [picked, setPicked] = useState<Item | null>(null);
   const [note, setNote] = useState('');
@@ -341,14 +342,27 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
               setMore(LIST_STEP);
               if (d.items.length > 0 && shown.length === 0)
                 setNote(lv === 'complex' ? '이 화면에는 최대 매매가 안의 단지가 없어요. 지도를 옮기거나 축소해 보세요.' : '최대 매매가 안인 곳이 이 화면에 없어요.');
-              for (const o of overlays.current) o.setMap(null);
-              overlays.current = shown.map((it) => {
+              // 지도를 조금 옮기면 핀은 대부분 그대로다: 같은 핀은 두고 바뀐 것만 빼고 넣는다
+              const before = overlays.current;
+              const after = new Map<string, KOverlay>();
+              const entries = shown.map((it) => {
+                const fits = fitsMax(it);
+                const cls = `hr-pin ${lv} ${fits ? 'fits' : latest.current.maxPrice > 0 ? 'over' : ''}`;
+                return { it, fits, cls, key: `${cls}|${JSON.stringify(it)}` };
+              });
+              const keep = new Set(entries.map((x) => x.key));
+              for (const [key, o] of before) if (!keep.has(key)) o.setMap(null);
+              for (const { it, fits, cls, key } of entries) {
+                if (after.has(key)) continue;
+                const old = before.get(key);
+                if (old) {
+                  after.set(key, old);
+                  continue;
+                }
                 const el = document.createElement('button');
                 el.type = 'button';
                 const price = priceOf(it);
-                const fits = fitsMax(it);
-                el.className = `hr-pin ${lv} ${fits ? 'fits' : latest.current.maxPrice > 0 ? 'over' : ''}`;
-                el.innerHTML = '';
+                el.className = cls;
                 const nm = document.createElement('span');
                 nm.className = 'n';
                 // 구 단계는 핀이 몰려 있어 짧은 이름 ('강남구' → '강남'), 화면 읽기에는 전체 이름
@@ -367,10 +381,11 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
                     map.setLevel(lv === 'gu' ? 7 : 5, { anchor: new k.maps.LatLng(it.lat, it.lng) });
                   }
                 };
-                const o = new k.maps.CustomOverlay({ position: new k.maps.LatLng(it.lat, it.lng), content: el, yAnchor: 1, clickable: true });
+                const o = new k.maps.CustomOverlay({ position: new k.maps.LatLng(it.lat, it.lng), content: el, yAnchor: 1, clickable: true, zIndex: fits ? 2 : 1 }); // 살 수 있는 곳이 비싼 곳 밑에 깔리지 않게
                 o.setMap(map);
-                return o;
-              });
+                after.set(key, o);
+              }
+              overlays.current = after;
               setState('ok');
             },
             () => {
@@ -390,8 +405,8 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
     );
     return () => {
       alive = false;
-      for (const o of overlays.current) o.setMap(null);
-      overlays.current = [];
+      for (const o of overlays.current.values()) o.setMap(null);
+      overlays.current.clear();
     };
   }, [jsKey]);
 

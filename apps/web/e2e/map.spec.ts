@@ -33,7 +33,7 @@ window.kakao = { maps: {
     this.getCenter = () => o.center;
   },
   CustomOverlay: function (o) {
-    const w = document.createElement('div'); w.style.cssText = 'position:absolute;left:80px;top:140px;'; w.appendChild(o.content);
+    const w = document.createElement('div'); w.style.cssText = 'position:absolute;left:80px;top:140px;'; w.dataset.z = String(o.zIndex ?? 0); w.appendChild(o.content);
     this.setMap = (m) => { if (m) m._layer.appendChild(w); else w.remove(); };
   },
   event: { addListener(m, e, cb) { m._ls.push(cb); } },
@@ -756,4 +756,35 @@ test('시세 지도: 구를 누르면 지도 위 버튼이 그 구 시세를 가
   await expect(page.locator('#market-gu')).toContainText('강남구');
   await jump.click();
   await expect(page.locator('#market-gu')).toBeInViewport();
+});
+
+test('시세 지도: 지도를 옮겨도 그대로인 핀은 다시 만들지 않고, 살 수 있는 단지 핀은 비싼 단지 위에 둔다', async ({ page }) => {
+  await mockMap(page);
+  const pin = (id: string, name: string, lastPrice: number) => ({ id, lawd: '11680', jibun: id, name, lat: 37.5, lng: 127.04, deals: 12, lastPrice, lastArea: 84.9, lastDate: '2026-11-07', perPyeong: 3700, dong: '역삼동', buildYear: 2015, place: '서울특별시 강남구' });
+  let moved = false;
+  await page.route('**/api/market/map?**', (r) =>
+    new URL(r.request().url()).searchParams.get('level') === 'complex'
+      ? r.fulfill({ json: { level: 'complex', items: [pin('a', '싼단지', 30000), moved ? pin('c', '새단지', 40000) : pin('b', '비싼단지', 300000)] }, headers: { 'cache-control': 'no-store' } })
+      : r.fallback());
+  await page.addInitScript(() => {
+    localStorage.setItem('homeready.calculator.v2', JSON.stringify({ input: { region: 'regulated', owner: 'firstTime', price: 90000, cash: 35000, annualIncome: 9000, ratePct: 4, termYears: 30, rateType: 'mixed', lender: 'bank', creditBalance: 0, creditRatePct: 5, otherAnnualDebt: 0, over85: false } }));
+  });
+  await page.goto('/map');
+  await page.getByRole('button', { name: /^강남 / }).click();
+  await page.getByRole('button', { name: /^역삼동/ }).click();
+  const cheap = page.locator('.hr-pin', { hasText: '싼단지' }).filter({ hasNotText: '비싼' });
+  const dear = page.locator('.hr-pin', { hasText: '비싼단지' });
+  await expect(dear).toBeAttached();
+  const z = (l: typeof cheap) => l.evaluate((el) => Number(el.parentElement!.dataset.z));
+  expect(await z(cheap)).toBeGreaterThan(await z(dear));
+  // 표시해 두고 지도를 옮긴 것처럼 새 자료를 받게 한다: 그대로인 핀은 같은 요소로 남는다
+  await cheap.evaluate((el) => (el.dataset.mark = '1'));
+  moved = true;
+  await page.getByText('필터', { exact: true }).click();
+  await page.locator('#map-deals').click();
+  await page.getByRole('option').nth(1).click();
+  await expect(page.locator('.hr-pin', { hasText: '새단지' })).toBeAttached();
+  await expect(dear).toHaveCount(0);
+  await expect(cheap).toHaveCount(1);
+  expect(await cheap.evaluate((el) => el.dataset.mark)).toBe('1');
 });
