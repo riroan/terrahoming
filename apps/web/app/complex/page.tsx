@@ -19,7 +19,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Search 
   return { title: k.name ? `${k.name} 실거래가 | 테라호밍` : '단지 | 테라호밍', description: k.name ? `${k.name}(${k.dong}) 최근 12개월 매매·전세 실거래가와 면적별 중앙값` : undefined };
 }
 
-const main = 'mx-auto max-w-[880px] pt-8 pb-[calc(2rem+env(safe-area-inset-bottom))] pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] sm:pt-12 sm:pl-[max(2rem,env(safe-area-inset-left))] sm:pr-[max(2rem,env(safe-area-inset-right))]';
+const main = 'mx-auto max-w-[880px] pt-8 pb-[calc(2rem+env(safe-area-inset-bottom))] pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] sm:pt-12 [@media(max-height:500px)]:pt-4! sm:pl-[max(2rem,env(safe-area-inset-left))] sm:pr-[max(2rem,env(safe-area-inset-right))]';
 
 /** 단지 페이지: 지도 카드를 주소가 있는 화면으로 (공유·북마크). 새벽 배치가 모은 자료만 읽는다 */
 export default async function ComplexPage({ searchParams }: { searchParams: Search }) {

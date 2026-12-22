@@ -635,17 +635,17 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
             전세대출은 보통 보증금의 {LEASE_RULES.jeonseLoanMaxRatioPct}%까지라, 내 돈 {won(x.rent.ownDeposit)}으로는 전세대출 {won(x.rent.jeonseLoan)}을 받기 어려울 수 있어요. 상품별 금액 상한도 있어요.
           </p>
         )}
-        {/* 순비용을 막대로 나란히 (긴 쪽이 더 드는 쪽) */}
-        <div className="mt-4 grid gap-1.5 text-sm" aria-hidden>
+        {/* 순비용을 막대로 나란히 (긴 쪽이 더 드는 쪽). 두 줄이 한 격자를 나눠 써야 숫자 길이가 달라도 막대 자리 폭이 같다 */}
+        <div data-cost-bars className="mt-4 grid grid-cols-[6.5em_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 text-sm" aria-hidden>
           {([['사서 살 때', x.buy.net], [wolse ? '월세로 살 때' : '전세로 살 때', x.rent.net]] as const).map(([k, v]) => {
             const top = Math.max(x.buy.net, x.rent.net, 1);
             return (
-              <div key={k} className="grid grid-cols-[6.5em_minmax(0,1fr)_auto] items-center gap-2">
+              <div key={k} className="contents">
                 <span className="text-mute">{k}</span>
                 <span className="h-3 overflow-hidden rounded-full bg-line/60">
                   <span className={`block h-full rounded-full ${v === top ? 'bg-brick' : 'bg-ink/60'}`} style={{ width: `${Math.max(0, (v / top) * 100)}%` }} />
                 </span>
-                <b className="num">{won(v)}</b>
+                <b className="num text-right">{won(v)}</b>
               </div>
             );
           })}

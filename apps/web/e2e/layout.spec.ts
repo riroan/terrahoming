@@ -170,3 +170,22 @@ test('320px: 청약 가점 전망과 저장한 조건 두 개 비교가 잘리�
   expect(await box.evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth)).toBeLessThanOrEqual(1);
   await expect(panel.getByText(/가장 유리한 값/)).toHaveCount(0);
 });
+
+test('살까 말까: 사는 쪽과 빌리는 쪽 막대가 같은 폭의 자리에서 그려진다', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
+  await page.goto('/decide');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  const tracks = page.locator('[data-cost-bars] > div > span:nth-child(2)');
+  await expect(tracks).toHaveCount(2);
+  const [a, b] = await tracks.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+  expect(a).toBeGreaterThan(50);
+  expect(a).toBe(b);
+});
+
+test('휴대폰을 가로로 눕히면 맨 위 빈자리를 줄인다', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone');
+  await page.setViewportSize({ width: 874, height: 402 });
+  await page.goto('/map');
+  const top = await page.getByRole('button', { name: '메뉴' }).evaluate((e) => e.getBoundingClientRect().top);
+  expect(top).toBeLessThanOrEqual(20);
+});
