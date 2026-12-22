@@ -5,6 +5,8 @@ import { RegisterSW } from '@/components/RegisterSW';
 import { UsageTracker } from '@/components/Usage';
 import { SessionGuard } from '@/components/SessionGuard';
 import { OfflineNote } from '@/components/OfflineNote';
+import { RestFonts } from '@/components/RestFonts';
+import { APP_FONT } from '@/lib/fontFiles';
 
 const DESCRIPTION = 'LTV, 시가별 주담대 한도, 스트레스 DSR로 실제 대출 한도와 필요한 현금을 계산하고, 서울·경기 실거래가로 살 수 있는 동네를 찾아요.';
 
@@ -34,6 +36,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // hr-returning: 저장된 조건이나 공유 링크가 있으면 빠른 시작을 그리기 전에 숨긴다
     <html lang="ko" suppressHydrationWarning>
       <head>
+        {/* 글꼴 한 파일을 CSS보다 먼저 받기 시작한다 (글자가 바뀌어 보이는 시간을 줄인다) */}
+        <link rel="preload" href={APP_FONT} as="font" type="font/woff2" crossOrigin="anonymous" />
         <script
           dangerouslySetInnerHTML={{
             __html:
@@ -46,6 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <OfflineNote />
         {children}
         <RegisterSW />
+        <RestFonts />
         <UsageTracker />
         <SessionGuard />
       </body>
