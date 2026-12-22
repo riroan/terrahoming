@@ -79,6 +79,55 @@ export const apiCalls = { count: 0 };
 const DB_MONTH_CACHE = { max: 48, ttlMs: 10 * 60_000 };
 const dbMonths = new Map<string, { at: number; value: { rows: unknown[]; fetchedAt: number } }>();
 
+type DbMonth = { rows: unknown[]; fetchedAt: number };
+type Waiting = { args: [string, string, string]; done: Array<{ ok: (v: DbMonth | null) => void; fail: (e: unknown) => void }> };
+/** 한 번에 읽는 달 수 (한 달이 수백 KB라 너무 크게 묶지 않는다) */
+const DB_BATCH = 24;
+let waiting = new Map<string, Waiting>();
+/**
+ * 같은 순간에 찾는 달들을 모아 쿼리 하나로 읽는다. 구 하나를 열면 24~48달이 필요해 달마다 따로 물으면
+ * 몇 명만 겹쳐도 연결 4개의 대기열(50)이 넘쳐 화면이 비고 국토부까지 불렀다.
+ */
+function readMonthBatched(kind: string, lawd: string, ymd: string): Promise<DbMonth | null> {
+  return new Promise((ok, fail) => {
+    if (!waiting.size) setImmediate(flushMonths);
+    const key = `${kind}:${lawd}:${ymd}`;
+    const w = waiting.get(key) ?? { args: [kind, lawd, ymd], done: [] };
+    w.done.push({ ok, fail });
+    waiting.set(key, w);
+  });
+}
+function flushMonths() {
+  const all = [...waiting];
+  waiting = new Map();
+  for (let i = 0; i < all.length; i += DB_BATCH) {
+    const part = new Map(all.slice(i, i + DB_BATCH));
+    query<RowDataPacket>(
+      `SELECT kind, lawd, ymd, rows_json, fetched_at FROM molit_months WHERE (kind, lawd, ymd) IN (${[...part].map(() => '(?, ?, ?)').join(', ')})`,
+      [...part.values()].flatMap((w) => w.args),
+    ).then(
+      (rows) => {
+        for (const r of rows) {
+          const key = `${r.kind}:${r.lawd}:${r.ymd}`;
+          const w = part.get(key);
+          if (!w) continue;
+          part.delete(key);
+          try {
+            const v = { rows: JSON.parse(r.rows_json as string) as unknown[], fetchedAt: new Date(r.fetched_at as Date).getTime() };
+            for (const d of w.done) d.ok(v);
+          } catch (e) {
+            for (const d of w.done) d.fail(e);
+          }
+        }
+        for (const w of part.values()) for (const d of w.done) d.ok(null);
+      },
+      (e: unknown) => {
+        for (const w of part.values()) for (const d of w.done) d.fail(e);
+      },
+    );
+  }
+}
+
 /** DB에 저장된 달 자료. 없으면 null */
 export async function readMonthFromDb<K extends Kind>(kind: K, lawd: string, ymd: string): Promise<{ rows: Row<K>[]; fetchedAt: number } | null> {
   const key = `${kind}:${lawd}:${ymd}`;
@@ -88,9 +137,8 @@ export async function readMonthFromDb<K extends Kind>(kind: K, lawd: string, ymd
     dbMonths.set(key, hit); // 최근에 쓴 것으로
     return hit.value as { rows: Row<K>[]; fetchedAt: number };
   }
-  const r = await query<RowDataPacket>('SELECT rows_json, fetched_at FROM molit_months WHERE kind = ? AND lawd = ? AND ymd = ?', [kind, lawd, ymd]);
-  if (!r[0]) return null;
-  const value = { rows: JSON.parse(r[0].rows_json as string) as Row<K>[], fetchedAt: new Date(r[0].fetched_at as Date).getTime() };
+  const value = (await readMonthBatched(kind, lawd, ymd)) as { rows: Row<K>[]; fetchedAt: number } | null;
+  if (!value) return null;
   dbMonths.delete(key);
   dbMonths.set(key, { at: Date.now(), value });
   while (dbMonths.size > DB_MONTH_CACHE.max) dbMonths.delete(dbMonths.keys().next().value!);
@@ -218,8 +266,11 @@ export async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>
   return out;
 }
 
+/** DB에서는 필요한 달을 한꺼번에(쿼리 하나로), DB가 없으면 국토부에 무리가 가지 않게 셋씩 */
+const monthsAtOnce = () => (dbEnabled() ? 12 : 3);
+
 export async function fetchTrades(lawd: string, months: number, type: HouseType = 'apt'): Promise<Trade[]> {
-  const list = await pool(recentDealMonths(months), 3, (ymd) => fetchMonth(tradeKind(type), lawd, ymd));
+  const list = await pool(recentDealMonths(months), monthsAtOnce(), (ymd) => fetchMonth(tradeKind(type), lawd, ymd));
   return type === 'villa' ? withLotInName(list.flat()) : list.flat();
 }
 
@@ -227,7 +278,7 @@ let lastRentWarn = 0;
 /** 전월세. 활용 신청을 따로 해야 하는 API라 실패하면 null (매매 시세는 그대로 보여 준다) */
 export async function fetchRentsOrNull(lawd: string, months: number, type: HouseType = 'apt'): Promise<Rent[] | null> {
   try {
-    const list = await pool(recentDealMonths(months), 3, (ymd) => fetchMonth(rentKind(type), lawd, ymd));
+    const list = await pool(recentDealMonths(months), monthsAtOnce(), (ymd) => fetchMonth(rentKind(type), lawd, ymd));
     return type === 'villa' ? withLotInName(list.flat()) : list.flat();
   } catch (e) {
     // 전월세 API를 신청하지 않았으면 모든 구가 실패하므로 10분에 한 번만 남긴다

@@ -17,7 +17,8 @@ export function db(): Pool {
       // 앱 파드 하나가 기존 MySQL을 같이 쓰므로 연결은 적게
       connectionLimit: 4,
       waitForConnections: true,
-      queueLimit: 50,
+      // 넘치면 화면이 비므로 넉넉히 (자료 읽기는 lib/molit.ts가 쿼리 하나로 묶는다)
+      queueLimit: 500,
       connectTimeout: 5_000,
       timezone: 'Z',
       charset: 'utf8mb4',
