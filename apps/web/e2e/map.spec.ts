@@ -27,6 +27,7 @@ window.kakao = { maps: {
     layer.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;';
     el.style.position = 'relative'; el.appendChild(layer); this._layer = layer; this._ls = ls;
     this.getLevel = () => lv;
+    window.__map = this;
     this.getBounds = () => ({ getSouthWest: () => new window.kakao.maps.LatLng(37.4, 126.8), getNorthEast: () => new window.kakao.maps.LatLng(37.7, 127.2) });
     this.setLevel = (l) => { lv = l; ls.forEach((f) => setTimeout(f)); };
     this.setCenter = () => {}; this.relayout = () => {}; this.addControl = () => {};
@@ -787,4 +788,34 @@ test('시세 지도: 지도를 옮겨도 그대로인 핀은 다시 만들지 �
   await expect(dear).toHaveCount(0);
   await expect(cheap).toHaveCount(1);
   expect(await cheap.evaluate((el) => el.dataset.mark)).toBe('1');
+});
+
+test('분양 지도: 지도를 옮겨도 핀을 다시 만들지 않고, 최대 매매가 안인 공고 핀을 위에 둔다', async ({ page }) => {
+  await mockMap(page);
+  const kst = (d: number) => new Date(Date.now() + 9 * 3600_000 + d * 86_400_000).toISOString().slice(0, 10);
+  const base = { kind: 'apt', region: '서울', url: 'https://www.applyhome.co.kr/x', lat: 37.5, lng: 127.04, address: '서울특별시 강남구 역삼동 1', noticeDate: kst(-3), receiptBegin: kst(5), receiptEnd: kst(7), winnerDate: kst(12), units: 500 };
+  const at = (price: number) => ({ models: [{ type: '084.9800A', areaM2: 84.98, units: 120, price }], minPrice: price, maxPrice: price });
+  await page.route('**/api/market/presales', (r) => r.fulfill({ json: { items: [{ ...base, id: 'p1', name: '싼공고', ...at(30000) }, { ...base, id: 'p2', name: '비싼공고', ...at(300000) }] } }));
+  await page.addInitScript(() => {
+    localStorage.setItem('homeready.map.type.v1', JSON.stringify('presale'));
+    localStorage.setItem('homeready.calculator.v2', JSON.stringify({ input: { region: 'regulated', owner: 'firstTime', price: 90000, cash: 35000, annualIncome: 9000, ratePct: 4, termYears: 30, rateType: 'mixed', lender: 'bank', creditBalance: 0, creditRatePct: 5, otherAnnualDebt: 0, over85: false } }));
+  });
+  await page.goto('/map');
+  const cheap = pins(page).getByRole('button', { name: /^싼공고 / });
+  const dear = pins(page).getByRole('button', { name: /^비싼공고 / });
+  await expect(cheap).toHaveClass(/fits/);
+  const z = (l: typeof cheap) => l.evaluate((el) => Number(el.parentElement!.dataset.z));
+  expect(await z(cheap)).toBeGreaterThan(await z(dear));
+  await cheap.evaluate((el) => (el.dataset.mark = '1'));
+  // 같은 단계로 옮기면 idle만 다시 온다
+  await page.evaluate(async () => {
+    const m = (window as unknown as { __map: { getLevel(): number; setLevel(l: number): void } }).__map;
+    m.setLevel(m.getLevel());
+    await new Promise((r) => setTimeout(r, 100));
+  });
+  expect(await cheap.evaluate((el) => el.dataset.mark)).toBe('1');
+  // 멀리 보면 시·도로 묶인다
+  await page.evaluate(() => (window as unknown as { __map: { setLevel(l: number): void } }).__map.setLevel(11));
+  await expect(pins(page).getByRole('button', { name: /^서울 2곳/ })).toBeVisible();
+  await expect(cheap).toHaveCount(0);
 });

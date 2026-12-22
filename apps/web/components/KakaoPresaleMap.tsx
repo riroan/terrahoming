@@ -174,6 +174,8 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
         latest.current.items = d.items;
         setItems(d.items);
         if (d.updatedAt) setUpdated(md(new Date(Date.parse(d.updatedAt) + 9 * 3600_000).toISOString().slice(0, 10)));
+        /** 지금 그려 둔 핀의 조건 */
+        let drawn = '';
         draw.current = () => {
           const zoom = map.getLevel();
           const c = map.getCenter();
@@ -181,6 +183,10 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
             sessionStorage.setItem(VIEW_KEY, JSON.stringify({ lat: c.getLat(), lng: c.getLng(), level: zoom }));
           } catch {}
           const { items: all, maxPrice: max, showDone: done, filter: f } = latest.current;
+          // 핀은 화면 자리와 상관없이 전국을 그려 둔다: 묶음 단계나 조건이 그대로면 지도를 옮겨도 다시 만들지 않는다
+          const now = JSON.stringify([zoom >= 10, all.length, max, done, f]);
+          if (now === drawn) return;
+          drawn = now;
           const shown = all.flatMap((p) => {
             const m = matchPresale(p, f, today, max);
             return m.ok && (done || !presaleStage(p, today).done) ? [{ ...p, minPrice: m.minPrice }] : [];
@@ -213,8 +219,8 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
             el.append(' ', s);
             el.setAttribute('aria-label', `${p.name} ${price} ${st.label}, 분양 최저 분양가 ${p.minPrice != null ? won(p.minPrice) : '없음'}`);
             el.onclick = () => setPicked(p);
-            // 마감한 공고는 진행 중인 공고 밑으로
-            const o = new k.maps.CustomOverlay({ position: new k.maps.LatLng(p.lat, p.lng), content: el, yAnchor: 1, clickable: true, zIndex: st.done ? 0 : 1 });
+            // 마감한 공고는 진행 중인 공고 밑으로, 내 최대 매매가 안인 공고는 맨 위로
+            const o = new k.maps.CustomOverlay({ position: new k.maps.LatLng(p.lat, p.lng), content: el, yAnchor: 1, clickable: true, zIndex: st.done ? 0 : fits ? 2 : 1 });
             o.setMap(map);
             return o;
           });
