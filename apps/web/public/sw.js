@@ -107,8 +107,9 @@ self.addEventListener('fetch', (e) => {
   // Google 로그인 왕복(리디렉션·쿠키)은 네트워크로만 — 3초 넘으면 저장한 화면을 주는 규칙에 걸리면 안 된다
   if (url.pathname.startsWith('/api/auth/')) return;
   if (req.mode === 'navigate') {
-    // 주소의 ?q= 같은 조건은 화면이 읽으므로 '/' 화면은 하나로 저장한다
-    e.respondWith(networkFirst(req, SHELL, url.pathname === '/' ? '/' : req, NAV_TIMEOUT));
+    // 주소의 ?gu= 같은 조건은 화면이 브라우저에서 읽으므로 화면마다 하나로 저장한다 (받아 둔 /map 이면 /map?gu=… 도 오프라인에서 열린다).
+    // 단지 페이지만 서버가 조건마다 다른 내용을 그리므로 주소 그대로 저장한다
+    e.respondWith(networkFirst(req, SHELL, url.pathname === '/complex' ? req : url.pathname, NAV_TIMEOUT));
     return;
   }
   if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/fonts/')) {

@@ -43,3 +43,9 @@ test('다른 이유의 401(예: 로그인 왕복)은 화면을 옮기지 않는�
   await page.waitForTimeout(500);
   await expect(page).toHaveURL(/\/map$/);
 });
+
+test('Google 화면에서 취소해도 보던 화면(next)을 잊지 않는다', async ({ request }) => {
+  const go = async (next: string) => (await request.get('/api/auth/google/callback?error=access_denied&state=s', { maxRedirects: 0, headers: { cookie: `homeready_google_state=s; homeready_next=${encodeURIComponent(next)}` } })).headers()['location'];
+  expect(await go('/map?gu=11680')).toMatch(/\/login\?error=1&next=%2Fmap%3Fgu%3D11680$/);
+  expect(await go('//evil.com')).toMatch(/\/login\?error=1$/);
+});

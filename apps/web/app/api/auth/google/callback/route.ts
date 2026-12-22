@@ -11,18 +11,21 @@ export async function GET(req: NextRequest) {
     for (const name of [STATE_COOKIE, NEXT_COOKIE]) res.cookies.set({ name, value: '', path: '/api/auth/google', maxAge: 0 });
     return res;
   };
+  const next = safeNext(req.cookies.get(NEXT_COOKIE)?.value);
+  // 취소하거나 실패해도 보던 화면을 잊지 않게 next를 로그인 화면에 돌려준다
+  const fail = () => go(`/login?error=1${next === '/' ? '' : `&next=${encodeURIComponent(next)}`}`);
   const state = req.nextUrl.searchParams.get('state');
   const code = req.nextUrl.searchParams.get('code');
-  if (!dbEnabled() || !state || !code || state !== req.cookies.get(STATE_COOKIE)?.value) return go('/login?error=1');
+  if (!dbEnabled() || !state || !code || state !== req.cookies.get(STATE_COOKIE)?.value) return fail();
   try {
     const google = await exchangeCode(req, code);
-    if (!google) return go('/login?error=1');
+    if (!google) return fail();
     const { token, maxAge } = await signIn(google);
-    const res = go(safeNext(req.cookies.get(NEXT_COOKIE)?.value));
+    const res = go(next);
     res.cookies.set({ name: SESSION_COOKIE, value: token, httpOnly: true, secure: secure(), sameSite: 'lax', path: '/', maxAge });
     return res;
   } catch (err) {
     console.warn('[auth] Google 로그인 실패', err instanceof Error ? err.message : err);
-    return go('/login?error=1');
+    return fail();
   }
 }

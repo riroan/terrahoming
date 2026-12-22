@@ -12,8 +12,8 @@ export const TRANSFER_HASH = /^#t=([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/;
  * 로그인 화면이 이 탭의 sessionStorage에 잠시 두고, 로그인 뒤 첫 화면의 <head> 스크립트(layout.tsx)가 주소에 되돌려 놓고 지운다
  */
 export const PENDING_HASH_KEY = 'homeready.pendingHash';
-/** 맡겨 둘 주소 끝: 옮기기 링크와 조건 공유 링크 */
-export const KEEP_HASH = /^#(t|s)=/;
+/** 맡겨 둘 주소 끝: 옮기기 링크, 조건 공유 링크, 지도·단지 페이지의 '이 값으로 살 수 있나 보기'(#price=) */
+export const KEEP_HASH = /^#(t|s|price)=/;
 
 const toB64u = (bytes: Uint8Array) => {
   let s = '';

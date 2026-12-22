@@ -22,3 +22,16 @@ test('PWA: 한 번 연 뒤에는 오프라인에서도 계산기가 열린다', 
   await context.setOffline(false);
   await expect(page.getByRole('status').filter({ hasText: '오프라인이에요' })).toHaveCount(0);
 });
+
+test('PWA: 받아 둔 화면은 주소 뒤에 조건이 붙어도(/map?gu=…) 오프라인에서 열린다', async ({ page, context }) => {
+  await page.goto('/map');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await page.reload();
+  await expect.poll(() => page.evaluate(async () => Boolean(await caches.match('/map')))).toBe(true);
+  await context.setOffline(true);
+  await page.goto('/map?gu=11680');
+  await expect(page.getByRole('button', { name: '메뉴' })).toBeVisible();
+  await context.setOffline(false);
+});

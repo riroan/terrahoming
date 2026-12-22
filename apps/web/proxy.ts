@@ -18,8 +18,8 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // 로그인 전에도 필요한 것: 로그인 화면·로그인 왕복, 상태 확인, 정적 파일, 홈 화면 앱(PWA) 파일, 검색·공유 미리보기
+  // 로그인 전에도 필요한 것: 로그인 화면·로그인 왕복, 상태 확인, 사용 집계(보기는 USAGE_TOKEN으로 따로 막고, 세기는 로그인 화면 오류도 받는다), 정적 파일, 홈 화면 앱(PWA) 파일, 검색·공유 미리보기
   matcher: [
-    '/((?!login|api/auth/|api/health|healthz|_next/|fonts/|icon|apple-icon|manifest\\.webmanifest|sw\\.js|robots\\.txt|sitemap\\.xml|opengraph-image|favicon\\.ico).*)',
+    '/((?!login|api/auth/|api/health|api/usage|healthz|_next/|fonts/|icon|apple-icon|manifest\\.webmanifest|sw\\.js|robots\\.txt|sitemap\\.xml|opengraph-image|favicon\\.ico).*)',
   ],
 };
