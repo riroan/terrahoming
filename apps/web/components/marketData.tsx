@@ -93,16 +93,16 @@ export function PriceHint({ district, onPick }: { district: string; onPick: (pri
   const bands = (Object.keys(AREA_BANDS) as AreaBand[]).filter((b) => m.summary.bands[b].count >= 3);
   if (bands.length === 0) return null;
   return (
-    <div className="mt-1.5 print:hidden" role="group" aria-label={`매매가를 ${district} 시세 중앙값으로`}>
+    <div className="@container mt-1.5 print:hidden" role="group" aria-label={`매매가를 ${district} 시세 중앙값으로`}>
       <p aria-hidden className="text-[13px] text-mute">{district} 중앙값으로 채우기</p>
-      {/* 면적 위·가격 아래 두 줄 버튼. 좁은 칸(넓은 화면의 반쪽)에서는 두 개씩 */}
+      {/* 면적 위·가격 아래 두 줄 버튼. 좁은 칸(넓은 화면의 반쪽)에서는 두 개씩, 남는 셋째는 한 줄을 다 쓴다 */}
       <div className="mt-1 grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-1.5">
         {bands.map((b) => (
           <button
             key={b}
             type="button"
             onClick={() => onPick(Math.round(m.summary.bands[b].median), b === 'large')}
-            className="flex min-h-11 flex-col items-start justify-center rounded-lg border border-line px-2.5 py-1 text-left hover:border-ink"
+            className="flex min-h-11 flex-col items-start justify-center rounded-lg border border-line px-2.5 py-1 text-left hover:border-ink @max-[324px]:last:odd:col-span-full"
           >
             <span className="text-[12px] text-mute">{AREA_BANDS[b].short}</span>
             <b className="num text-[13px]">{won(m.summary.bands[b].median)}</b>

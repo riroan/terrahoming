@@ -812,8 +812,17 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     );
 
   // '살까 말까' 탭 위: 비교할 집과 내 돈 (나머지 조건은 계산기에 저장된 값)
+  // 처음 온 사람에게는 아직 손대지 않은 칸이 예시값이라고 알린다 (결론을 내 얘기로 읽지 않게)
+  const sample = firstVisit
+    ? ([['price', '매매가'], ['cash', '보유 현금'], ['annualIncome', '연소득']] as const).filter(([k]) => !(k === 'price' && mode === 'reverse') && rawInput[k] === DEFAULT_STATE.input[k] && !blank[k]).map(([, label]) => label)
+    : [];
   const decideHeader = (
     <section className={`${panel} grid gap-3`} aria-label="비교할 집과 내 돈">
+      {sample.length > 0 && (
+        <p className="rounded-lg bg-stone px-3 py-2 text-sm" role="note">
+          <b>{sample.join(', ')}</b>{eulReul(sample.at(-1)!) === '을' ? '은' : '는'} 예시값이에요. 내 값으로 바꿔 보세요.
+        </p>
+      )}
       <div className="grid grid-cols-1 gap-x-3.5 gap-y-3 sm:grid-cols-3">
         {mode === 'reverse' ? (
           <div className="sm:col-span-1">
@@ -1365,13 +1374,17 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             </div>
           </details>
 
+          {/* 휴대폰에서는 버튼 둘이 한 줄을 반씩, 글자 링크 셋이 다음 줄 (제멋대로 꺾이지 않게) */}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3 print:hidden">
-            <button type="button" onClick={share} className="min-h-11 rounded-lg border border-ink px-4 text-sm font-bold hover:bg-ink hover:text-stone">
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:gap-3">
+            <button type="button" onClick={share} className="min-h-11 rounded-lg border border-ink px-2 sm:px-4 text-sm font-bold hover:bg-ink hover:text-stone">
               조건 링크 복사
             </button>
-            <button type="button" onClick={() => { toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); toolsRef.current?.focus({ preventScroll: true }); }} className="min-h-11 rounded-lg border border-line px-4 text-sm hover:border-ink">
-              도구 {visibleTabs.length}가지 보기 <span aria-hidden>↓</span>
+            <button type="button" onClick={() => { toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); toolsRef.current?.focus({ preventScroll: true }); }} className="min-h-11 rounded-lg border border-line px-2 sm:px-4 text-sm hover:border-ink">
+              도구 {visibleTabs.length}가지<span className="max-[359px]:hidden"> 보기</span> <span aria-hidden>↓</span>
             </button>
+            </div>
+            <div className="flex w-full flex-wrap justify-between gap-x-1 sm:w-auto sm:gap-x-3">
             <button
               type="button"
               onClick={async () => {
@@ -1393,6 +1406,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             <button type="button" onClick={() => window.print()} className="min-h-11 px-1 text-sm text-mute underline underline-offset-4 hover:text-ink">
               인쇄·PDF 저장
             </button>
+            </div>
           </div>
           </>
           )}

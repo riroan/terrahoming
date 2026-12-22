@@ -1296,3 +1296,20 @@ test('매수 절차: 체크한 게 있을 때만 모두 지우기가 나오고, 
   await expect(first.getByRole('checkbox')).not.toBeChecked();
   await expect(clear).toHaveCount(0);
 });
+
+test('살까 말까를 처음 열면 예시값인 칸을 알려 주고, 바꾼 칸부터 빠진다', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('e2e.first')) localStorage.clear();
+    sessionStorage.setItem('e2e.first', '1');
+  });
+  await page.goto('/decide');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  const note = page.getByRole('region', { name: '비교할 집과 내 돈' }).getByRole('note');
+  await expect(note).toHaveText('매매가, 보유 현금, 연소득은 예시값이에요. 내 값으로 바꿔 보세요.');
+  await page.getByLabel('보유 현금').fill('52000');
+  await expect(note).toHaveText('매매가, 연소득은 예시값이에요. 내 값으로 바꿔 보세요.');
+  await page.getByLabel('세전 연소득').fill('12000');
+  await expect(note).toHaveText('매매가는 예시값이에요. 내 값으로 바꿔 보세요.');
+  await page.getByLabel('매매가').first().fill('80000');
+  await expect(note).toHaveCount(0);
+});
