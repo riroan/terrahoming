@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AREA_BANDS,
+  comma,
   LAWD_CODES,
   affordableUnits,
   BASE_PRICE_WINDOW,
@@ -181,7 +182,7 @@ function RecentRents({ rents, onUse }: { rents: Rent[]; onUse?: (r: Rent) => voi
   const list = rents.filter((r) => kind === 'all' || (kind === 'wolse') === r.monthlyRent > 0);
   const shown = more ? list : list.slice(0, 5);
   return (
-    <div className="mt-5">
+    <div className="mt-5 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-0.5 text-sm font-bold">
           최근 전월세 거래
@@ -222,7 +223,7 @@ function RecentRents({ rents, onUse }: { rents: Rent[]; onUse?: (r: Rent) => voi
                 )}
               </p>
               <p className="text-[13px] text-mute [font-variant-numeric:tabular-nums] sm:col-start-1 sm:row-start-2">
-                {r.date.slice(2).replace(/-/g, '.')} · 전용 {m2(r.areaM2)} · {r.floor}층 · {r.dong}
+                <Dots items={[r.date.slice(2).replace(/-/g, '.'), m2(r.areaM2), `${r.floor}층`, r.dong]} />
                 {r.renewal && <span className="ml-1.5 rounded bg-line/60 px-1.5 py-0.5 text-[12px] font-bold text-ink">갱신</span>}
               </p>
               {onUse && (
@@ -269,7 +270,7 @@ function VolumeBars({ monthly: given, months }: { monthly: MarketSummary['monthl
           const partial = m.month.replace('-', '') === thisMonth;
           return (
             <li key={m.month} className="flex h-full flex-1 flex-col items-center justify-end">
-              <span aria-hidden className="num text-xs text-mute">{m.count}</span>
+              <span aria-hidden className="num text-xs text-mute">{comma(m.count)}</span>
               <span
                 aria-hidden
                 className={`w-full max-w-8 rounded-t ${partial ? 'bg-line' : 'bg-mute/60'}`}
@@ -483,6 +484,13 @@ const asOfLabel = (iso: string) =>
   new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 // 숫자와 ㎡ 사이에서 줄이 바뀌지 않게 낱말 이음(U+2060)을 넣는다
+/** '26.12.27 · 59.9㎡ · 12층 · 도곡동'. 좁으면 항목 사이에서만 줄이 바뀌고, 가운뎃점이 줄 맨 앞에 오지 않는다 */
+const Dots = ({ items }: { items: string[] }) =>
+  items.map((x, i) => (
+    <Fragment key={i}>
+      <span className="whitespace-nowrap">{x}{i < items.length - 1 ? ' ·' : ''}</span>{' '}
+    </Fragment>
+  ));
 const m2 = (a: number) => `${a.toFixed(a < 100 ? 1 : 0)}\u2060㎡`;
 
 /** 이 가격·면적으로 사면: 남거나 모자라는 현금(+면 남음), 월 상환액, 기본 조건으로 되는 정책대출 이름 */
@@ -878,6 +886,17 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
           ))}
         </svg>
         {overview?.state === 'ok' && legend.length > 0 && (
+          (colorBy === 'share' || colorBy === 'change' || colorBy === 'jeonseRatio') ? (
+          // 말이 짧은 범례는 이어진 띠로 (다섯 번째만 다음 줄로 떨어지지 않게)
+          <ul className="mt-3 grid max-w-lg grid-cols-5 gap-0.5 text-center text-[12px] leading-tight text-mute" aria-label="색 범례">
+            {legend.map((l, i) => (
+              <li key={l}>
+                <span className="mb-1 block h-2 rounded-sm" style={{ background: paint(i)[0], opacity: paint(i)[1] }} aria-hidden />
+                <span className="num whitespace-normal">{l}</span>
+              </li>
+            ))}
+          </ul>
+          ) : (
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-mute" aria-label="색 범례">
             {legend.map((l, i) => (
               <li key={l} className="flex items-center gap-1.5">
@@ -886,6 +905,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
               </li>
             ))}
           </ul>
+          )
         )}
         </div>
         {ranking.length > 0 && (
@@ -1135,11 +1155,11 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
                 <div className="flex items-baseline justify-between gap-2 sm:block">
                   <p className="text-[13px] text-mute">
                     {AREA_BANDS[b].short}
-                    <span className="num sm:hidden"> · {s.bands[b].count}건</span>
+                    <span className="num sm:hidden"> · {comma(s.bands[b].count)}건</span>
                   </p>
                   <p className="num text-[17px] font-extrabold sm:mt-1 sm:text-lg">{s.bands[b].count ? won(s.bands[b].median) : '–'}</p>
                 </div>
-                <p className="num hidden text-[12px] text-mute sm:block">{s.bands[b].count}건</p>
+                <p className="num hidden text-[12px] text-mute sm:block">{comma(s.bands[b].count)}건</p>
                 <p className="mt-0.5 flex flex-wrap gap-x-3 text-[12px] text-mute sm:mt-1 sm:block">
                   {j && j.bands[b].count > 0 && <span className="num sm:block">전세 {won(j.bands[b].median)}</span>}
                   {j?.wolse && j.wolse.bands[b].count > 0 && (
@@ -1159,7 +1179,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
           )}
           {/* 항목마다 줄바꿈되지 않게 묶어 도움말 아이콘이 값과 떨어지지 않게 */}
           <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm text-mute">
-            <li className="whitespace-nowrap">거래 <b className="num text-ink">{s.count}</b>건</li>
+            <li className="whitespace-nowrap">거래 <b className="num text-ink">{comma(s.count)}</b>건</li>
             <li className="whitespace-nowrap">평당 <b className="num text-ink">{won(s.medianPerPyeong)}</b></li>
             {change && change.pairs >= CHANGE_MIN_PAIRS && (
               <li>
@@ -1193,7 +1213,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
               <ul className="mt-1 grid gap-0.5">
                 {load.data.signals.volume && (
                   <li className="num">
-                    {Number(load.data.signals.volume.month.slice(5))}월 거래 {load.data.signals.volume.count}건, 평소(월 {load.data.signals.volume.mean}건)보다 크게 많아요
+                    {Number(load.data.signals.volume.month.slice(5))}월 거래 {comma(load.data.signals.volume.count)}건, 평소(월 {comma(load.data.signals.volume.mean)}건)보다 크게 많아요
                   </li>
                 )}
                 {load.data.signals.jumps.slice(0, 5).map((x) => (
@@ -1206,7 +1226,8 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
           )}
 
           {s.monthly.length >= 2 && (
-            <div className="mt-4">
+            <div className="mt-4 lg:grid lg:grid-cols-2 lg:gap-x-8">
+              <div className="min-w-0">
               <p className="text-sm font-bold">월별 평당 가격</p>
               <LineChart
                 height={160}
@@ -1217,11 +1238,15 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
                 format={won}
                 series={[{ label: '평당 중앙값', values: s.monthly.map((m) => m.medianPerPyeong), color: 'var(--color-brick)', area: true }]}
               />
+              </div>
+              <div className="min-w-0 lg:-mt-3">
               <VolumeBars monthly={s.monthly} months={load.data.months} />
               {s.hist && <PriceHist hist={s.hist} maxPrice={maxPrice} noBasis={annualIncome <= 0} />}
+              </div>
             </div>
           )}
 
+          <div className="lg:grid lg:grid-cols-2 lg:gap-x-8">
           {load.data.complexes && load.data.complexes.length > 0 && (
             <AffordableList complexes={load.data.complexes} maxPrice={maxPrice} noBasis={annualIncome <= 0} evaluate={evaluate} onOpen={onFocus} unit={unit} />
           )}
@@ -1240,20 +1265,25 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
               onToggleWatch={onToggleWatch}
             />
           )}
+          </div>
 
-          <div className="mt-5 flex flex-wrap items-end justify-between gap-3">
+          {/* 넓은 화면에서는 매매와 전월세를 나란히 */}
+          <div className="lg:grid lg:grid-cols-2 lg:gap-x-8">
+          <div className="mt-5 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-0.5 text-sm font-bold">
               최근 거래
               <Help term="최근 거래">
-                {`최근 ${s.recent.length}건 중 지금 최대 매매가(${won(maxPrice)}) 이하는 ${pct(affordable)}예요. "이 값으로 계산"을 누르면 그 거래 가격으로 위 계산을 다시 해요. 같은 단지·면적 중앙값보다 8% 넘게 싼 거래와, 이 기간 같은 단지·면적에서 가장 비싼 거래(앞선 거래 3건 이상)를 표시해요.`}
+                {`최근 ${s.recent.length}건 중 지금 최대 매매가(${won(maxPrice)}) 이하는 ${pct(affordable)}예요. "이 값으로 계산"을 누르면 그 거래 가격으로 위 계산을 다시 해요. 같은 단지·면적 중앙값보다 8% 넘게 싼 거래와, 이 기간 같은 단지·면적에서 가장 비싼 거래(앞선 거래 3건 이상)를 표시해요. 면적은 전용면적이에요.`}
               </Help>
             </p>
-            <div className="w-44">
+            <div className="w-36">
               <Select
                 id="market-band"
                 label="면적"
+                hideLabel
                 value={band}
-                options={[['all', '전체'], ['small', '60㎡ 이하'], ['mid', '60~85㎡'], ['large', '85㎡ 초과']]}
+                options={[['all', '모든 면적'], ['small', '60㎡ 이하'], ['mid', '60~85㎡'], ['large', '85㎡ 초과']]}
                 onChange={(v) => { setBand(v); setMore(false); }}
               />
             </div>
@@ -1278,7 +1308,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
                     })()}
                   </div>
                   <p className="text-[13px] text-mute [font-variant-numeric:tabular-nums] sm:col-start-1 sm:row-start-2">
-                    {t.date.slice(2).replace(/-/g, '.')} · 전용 {m2(t.areaM2)} · {t.floor}층 · {t.dong}
+                    <Dots items={[t.date.slice(2).replace(/-/g, '.'), m2(t.areaM2), `${t.floor}층`, t.dong]} />
                   </p>
                   <button
                     type="button"
@@ -1294,9 +1324,10 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
           )}
           {!more && recent.length > shown.length && (
             <button type="button" onClick={() => setMore(true)} className="mt-2 min-h-11 text-sm text-mute underline underline-offset-4 print:hidden">
-              {recent.length - shown.length}건 더 보기
+              {comma(recent.length - shown.length)}건 더 보기
             </button>
           )}
+          </div>
           {j?.recent && j.recent.length > 0 && (
             <RecentRents
               rents={j.recent}
@@ -1313,6 +1344,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
               }
             />
           )}
+          </div>
           {j && load.data.complexes && <JeonseRisk complexes={load.data.complexes} byComplexArea={j.byComplexArea} unit={unit} onOpen={onFocus} />}
         </>
       )}
@@ -1348,7 +1380,7 @@ function ComplexFinder({ unit = '단지', complexes, jeonse, maxPrice, onUsePric
     cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [initial]);
   return (
-    <div className="mt-6">
+    <div className="mt-6 min-w-0">
       <div className={labelCls}>
         <label htmlFor="complex-q" className="font-bold text-ink">{unit} 찾기</label>
         <Help term={`${unit} 찾기`}>{`이 구에서 최근 거래가 있는 ${unit}만 나와요. ${unit === '건물' ? '건물 이름이나 지번' : '단지명'}, 동 이름 일부로 찾을 수 있어요.`}</Help>
@@ -1363,7 +1395,7 @@ function ComplexFinder({ unit = '단지', complexes, jeonse, maxPrice, onUsePric
         autoComplete="off"
       />
       {!picked && (
-        <ul className="mt-2 grid gap-1 sm:grid-cols-2" aria-label={`찾은 ${unit}`}>
+        <ul className="mt-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-1" aria-label={`찾은 ${unit}`}>
           {shown.map((c) => (
             <li key={`${c.dong}|${c.aptName}|${c.buildYear}`}>
               <button
@@ -1479,7 +1511,7 @@ function AffordableList({ unit = '단지', complexes, maxPrice, noBasis, evaluat
 }) {
   const units = useMemo(() => affordableUnits(complexes, maxPrice), [complexes, maxPrice]);
   return (
-    <div className="mt-6">
+    <div className="mt-6 min-w-0">
       <p className="flex items-center gap-0.5 text-sm font-bold">
         예산 안의 {unit}
         <Help term={`예산 안의 ${unit}`}>

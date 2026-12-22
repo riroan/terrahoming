@@ -557,3 +557,18 @@ test('시세 지도: 계산기 조건이 없으면 예산 안의 단지·매매�
   await expect(page.getByText(/최대 매매가 0/)).toHaveCount(0);
   await expect(page.getByText(/예산 안에 드는 단지가 없어요/)).toHaveCount(0);
 });
+
+test('구 시세: 넓은 화면에서는 매매와 전월세 거래가 나란히, 좁은 화면에서는 위아래로', async ({ page }, info) => {
+  await mockMarket(page);
+  await openMarket(page);
+  const sale = page.getByRole('list', { name: '최근 매매 거래 목록' });
+  const rent = page.getByRole('list', { name: '최근 전월세 거래 목록' });
+  await expect(sale).toBeVisible();
+  await expect(rent).toBeVisible();
+  const [a, b] = [(await sale.boundingBox())!, (await rent.boundingBox())!];
+  if (info.project.name === 'desktop') expect(b.x).toBeGreaterThan(a.x + a.width);
+  else expect(b.y).toBeGreaterThan(a.y + a.height);
+  // 면적 고르기는 이름을 읽어 주기만 한다
+  await expect(page.locator('#market-band')).toHaveAccessibleName('면적');
+  await expect(page.locator('#market-band')).toContainText('모든 면적');
+});
