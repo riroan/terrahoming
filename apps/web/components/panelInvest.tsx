@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { buyVsInvest, buyVsInvestBreakEven, formatManwon as won, INVEST_TAX, type BuyVsInvestInput, type InvestAccount, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
+import { buyVsInvest, buyVsInvestBreakEven, comma, formatManwon as won, INVEST_TAX, type BuyVsInvestInput, type InvestAccount, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
 import { Help, LineChart, MoneyInput, NumberInput, Select } from './ui';
 import { useDecideShared } from '@/lib/decideShared';
 
@@ -21,16 +21,18 @@ const DEFAULTS: Saved = { years: 10, growth: 3, stock: 7, account: 'overseas', w
 /** 표에 넣을 짧은 차이: +1.2억, −3,200만 */
 const signed = (v: number) => {
   const a = Math.abs(v);
-  return `${v >= 0 ? '+' : '−'}${a >= 10_000 ? `${+(a / 10_000).toFixed(1)}억` : `${(Math.round(a / 100) * 100).toLocaleString('ko-KR')}만`}`;
+  return `${v >= 0 ? '+' : '−'}${a >= 10_000 ? `${+(a / 10_000).toFixed(1)}억` : `${comma(Math.round(a / 100) * 100)}만`}`;
 };
 
-export function BuyVsInvestPanel({ input, result, prefill, linked = false }: {
+export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUseMax }: {
   input: PurchaseInput;
   result: PurchaseResult;
   /** 지도·실거래가에서 고른 같은 단지 전세 (있으면 보증금 처음 값으로) */
   prefill?: { deposit: number; monthlyRent: number };
   /** '살까 말까'에서 위 '전월세 vs 매수'와 보증금·월세·전세대출 금리·집값 상승률을 같이 쓴다 (이 칸들은 숨긴다) */
   linked?: boolean;
+  /** 현금이 모자랄 때 '살 수 있는 최대 매매가'로 바꿔 비교한다 */
+  onUseMax?: () => void;
 }) {
   const [own, setV] = useState<Saved>(DEFAULTS);
   const shared = useDecideShared();
@@ -176,9 +178,16 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false }: {
 
       <div>
         {x.shortfall > 0 ? (
-          <p className="rounded-lg bg-stone px-3 py-3 text-[15px]" role="status">
-            이 집을 사려면 현금이 <b className="num">{won(x.shortfall)}</b> 모자라요. 매매가를 낮추거나 &lsquo;살 수 있는 최대 매매가로 비교&rsquo;를 누르면 비교해요.
-          </p>
+          <div className="grid justify-items-start gap-3 rounded-xl bg-stone p-4">
+            <p className="text-[15px]" role="status">
+              이 집을 사려면 현금이 <b className="num">{won(x.shortfall)}</b> 모자라요.
+            </p>
+            {onUseMax && (
+              <button type="button" onClick={onUseMax} className="min-h-11 rounded-lg bg-ink px-4 text-[15px] font-bold text-stone print:hidden">
+                살 수 있는 집값으로 비교
+              </button>
+            )}
+          </div>
         ) : (
           <>
             <p className="text-sm text-mute">{v.years}년 뒤 순자산 (세금·비용을 빼고 판다고 볼 때)</p>

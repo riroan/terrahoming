@@ -1,4 +1,4 @@
-import { formatManwon, calcPurchase, getRuleSetById, prepay, rateShock, readiness, amortize, type PurchaseInput } from '../src';
+import { comma, comma2, formatManwon, calcPurchase, getRuleSetById, prepay, rateShock, readiness, amortize, type PurchaseInput } from '../src';
 
 const rules = getRuleSetById('2026H2');
 const seoul: PurchaseInput = {
@@ -130,4 +130,9 @@ test('반올림해 0이면 부호를 붙이지 않는다 (-0만 방지)', () => 
   expect(formatManwon(-0.4)).toBe('0만');
   expect(formatManwon(-0.6)).toBe('-1만');
   expect(formatManwon(-12_345)).toBe('-1억 2,345만');
+});
+
+test('쉼표 찍기는 한국어 숫자 표기와 같다', () => {
+  for (const v of [0, 7, 999, 1_000, 12_345, 999_999, 1_000_000, 123_456_789, -1_234, -999]) expect(comma(v)).toBe(v.toLocaleString('ko-KR'));
+  for (const v of [0.5, 3.14, 1_234.5, 12_345.67, 1_000]) expect(comma2(v)).toBe(v.toLocaleString('ko-KR', { maximumFractionDigits: 2 }));
 });

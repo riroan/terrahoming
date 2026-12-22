@@ -1,3 +1,4 @@
+import { comma } from './format';
 import { POLICY_LTV, POLICY_PRODUCTS, type PolicyProduct } from './rules/policy';
 import type { OwnerStatus, Region } from './types';
 
@@ -41,8 +42,8 @@ const won = (m: number) => {
   const r = Math.round(m);
   const eok = Math.floor(r / 10_000);
   const man = r % 10_000;
-  if (!eok) return `${man.toLocaleString('ko-KR')}만`;
-  return man ? `${eok}억 ${man.toLocaleString('ko-KR')}만` : `${eok}억`;
+  if (!eok) return `${comma(man)}만`;
+  return man ? `${eok}억 ${comma(man)}만` : `${eok}억`;
 };
 
 export function checkPolicyLoans(h: HouseholdInput): PolicyCheck[] {

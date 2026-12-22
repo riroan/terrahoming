@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { PanelBoundary } from './ErrorBoundary';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   calcPurchase,
   presalePlan,
@@ -92,6 +92,15 @@ const DEFAULT_STATE: State = {
   sale: DEFAULT_SALE,
   household: DEFAULT_HOUSEHOLD,
 };
+
+/**
+ * 도구 화면은 표와 그래프가 많아 무겁다. 조건을 치는 동안에는 입력 칸과 위 결과를 먼저 그리고 도구는 그다음에 그린다.
+ * now: 도구 안의 입력 칸 값을 계산기가 들고 있으면(기존 집 매도, 정책대출) 글자가 늦지 않게 바로 그린다
+ */
+function Later({ now, children }: { now: boolean; children: ReactNode }) {
+  const later = useDeferredValue(children);
+  return now ? children : later;
+}
 
 /** 지금은 매수 후 1주택이 되는 경우만 다룬다 (다주택은 이후 단계) */
 const OWNERS: Array<[OwnerStatus, string]> = [
@@ -853,7 +862,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
       <section aria-labelledby="decide-invest-h" className="border-t border-line pt-8">
         <h2 id="decide-invest-h" className="mb-3 text-lg font-bold">매수 vs 주식</h2>
         <PanelBoundary key="invest">
-          <BuyVsInvestPanel input={effectiveInput} result={result} prefill={rentPrefill ?? undefined} linked />
+          <BuyVsInvestPanel input={effectiveInput} result={result} prefill={rentPrefill ?? undefined} linked onUseMax={mode === 'forward' ? () => setState((s) => ({ ...s, mode: 'reverse' })) : undefined} />
         </PanelBoundary>
       </section>
     </div>
@@ -1474,6 +1483,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               지금 현금으로는 살 수 있는 집값이 나오지 않아 이 도구는 계산하지 않아요. 위 &apos;보유 현금별로 살 수 있는 집값&apos; 표에서 현금이 얼마면 되는지 보거나, 저축 계획은 &apos;이 집 살 수 있나&apos;에 목표 집값을 넣고 보세요.
             </p>
           ) : (
+          <Later now={activeTab === 'sale' || activeTab === 'policy'}>
           <PanelBoundary key={activeTab}>
           {activeTab === 'levers' && <LeversPanel input={effectiveInput} ownCash={rawInput.cash} rules={rules} result={result} onApply={(p) => { patch(p.cash !== undefined ? { ...p, cash: Math.max(0, rawInput.cash + (p.cash - effectiveInput.cash)) } : p); setToast('적용했어요. 위 결과가 바뀌었어요.', state); // 누른 줄이 사라지므로 포커스를 도구 영역에 둔다
             requestAnimationFrame(() => { if (document.activeElement === document.body) toolsRef.current?.focus({ preventScroll: true }); }); }} />}
@@ -1557,6 +1567,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             />
           )}
           </PanelBoundary>
+          </Later>
           )}
         </div>
         )}

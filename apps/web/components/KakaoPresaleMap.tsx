@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AREA_BANDS, bandOf, DEAL_RULES, formatManwon as won, median, PYEONG_M2, SUBSCRIPTION_SCORE, subscriptionScore, type AreaBand, type Trade } from '@terrahoming/engine';
+import { AREA_BANDS, bandOf, comma, DEAL_RULES, formatManwon as won, median, PYEONG_M2, SUBSCRIPTION_SCORE, subscriptionScore, type AreaBand, type Trade } from '@terrahoming/engine';
 import { getItems, loadSdk, savedView, short, useStored, VIEW_KEY, type KMap, type KOverlay } from './KakaoMarketMap';
 import { downloadIcs, type DayEvent } from './ics';
 import { presaleStage, typeLabel } from './presaleStage';
@@ -270,7 +270,7 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
       <button type="button" onClick={() => show(p)} className="flex min-h-14 w-full items-center justify-between gap-3 py-2 text-left hover:bg-stone/60">
         <span className="min-w-0">
           <b className="block truncate">{p.name}</b>
-          <span className="block truncate text-[13px] text-mute">{p.region} {p.address.split(' ')[1] ?? ''} · {p.units.toLocaleString('ko-KR')}세대{p.kind === 'remndr' ? ' · 무순위' : ''}{p.rules?.length ? ` · ${p.rules.join('·')}` : ''}</span>
+          <span className="block truncate text-[13px] text-mute">{p.region} {p.address.split(' ')[1] ?? ''} · {comma(p.units)}세대{p.kind === 'remndr' ? ' · 무순위' : ''}{p.rules?.length ? ` · ${p.rules.join('·')}` : ''}</span>
         </span>
         <span className="num flex-none text-right text-sm">
           <b className={`block ${maxPrice > 0 && p.minPrice != null ? (p.minPrice <= maxPrice ? 'text-ok' : '') : ''}`}>{p.minPrice != null ? `${short(p.minPrice)}~` : '—'}</b>
@@ -331,7 +331,7 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
             </p>
             <p className="mt-0.5 text-[13px] text-mute">
               {picked.kind === 'remndr' ? '무순위·잔여세대 · ' : ''}
-              {picked.address} · {picked.units.toLocaleString('ko-KR')}세대
+              {picked.address} · {comma(picked.units)}세대
             </p>
             <dl className="num mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
               <dt className="text-mute">단계</dt>

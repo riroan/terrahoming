@@ -911,7 +911,8 @@ test('금액 칸: 0이 든 칸에 이어 쳐도 앞에 0이 붙어 보이지 않
   await credit.pressSequentially('3000');
   // 치는 동안은 친 그대로, 칸을 벗어나면 쉼표
   await expect(credit).toHaveValue('3000');
-  await expect(page.getByText('3,000만원', { exact: true })).toBeVisible();
+  // 1억이 안 되면 칸과 같은 말을 옆에 또 쓰지 않는다
+  await expect(page.getByText('3,000만원', { exact: true })).toHaveCount(0);
   await credit.blur();
   await expect(credit).toHaveValue('3,000');
 });
@@ -1166,7 +1167,7 @@ test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주�
   await openDecide(page, '매수 vs 주식');
   // 예시 집값은 현금이 모자라 비교 대신 안내가 나온다
   await expect(page.getByRole('status').filter({ hasText: /현금이 .+모자라요/ })).toBeVisible();
-  await page.getByRole('button', { name: '살 수 있는 최대 매매가로 비교' }).click();
+  await page.getByRole('button', { name: '살 수 있는 집값으로 비교' }).click();
   await expect(page.getByText(/10년 뒤 순자산/)).toBeVisible();
   // 두 쪽 다 같은 '매달 쓸 수 있는 돈'에서 주거비를 내고 남는 돈을 주식에 (처음 값은 첫 달 주거비 중 큰 쪽)
   await expect(page.getByText(/첫 달: 집을 사면 원리금·보유세 .+ → 주식 .+ · 전세면 이자 .+ → 주식/)).toBeVisible();

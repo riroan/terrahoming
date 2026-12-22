@@ -1,3 +1,13 @@
+// Intl(toLocaleString)은 표시기를 만들 때 무거워, 금액이 많은 화면에서 첫 로딩과 입력이 느려진다. 쉼표만 찍으면 되므로 직접 한다
+const group = (v: number, digits: number): string => {
+  const [int, frac] = String(Math.round(v * 10 ** digits) / 10 ** digits).split('.');
+  return int!.replace(/\B(?=(\d{3})+$)/g, ',') + (frac ? `.${frac}` : '');
+};
+/** 1234567 → '1,234,567' */
+export const comma = (v: number): string => group(v, 0);
+/** 소수 둘째 자리까지 */
+export const comma2 = (v: number): string => group(v, 2);
+
 /** 만원 단위 금액을 "3억 7,700만" 형식으로 */
 export function formatManwon(manwon: number): string {
   if (!Number.isFinite(manwon)) return '없음';
@@ -6,9 +16,9 @@ export function formatManwon(manwon: number): string {
   const sign = manwon < 0 && v > 0 ? '-' : '';
   const eok = Math.floor(v / 10_000);
   const rest = v % 10_000;
-  if (eok && rest) return `${sign}${eok}억 ${rest.toLocaleString('ko-KR')}만`;
+  if (eok && rest) return `${sign}${eok}억 ${comma(rest)}만`;
   if (eok) return `${sign}${eok}억`;
-  return `${sign}${rest.toLocaleString('ko-KR')}만`;
+  return `${sign}${comma(rest)}만`;
 }
 
 const KO_UNITS: Record<string, number> = { 억: 10_000, 천만: 1_000, 백만: 100, 십만: 10, 만: 1, 천: 1_000, 백: 100 };

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { districtsOf, formatManwon, parseManwon, type Province } from '@terrahoming/engine';
+import { comma2, districtsOf, formatManwon, parseManwon, type Province } from '@terrahoming/engine';
 
 export const field =
   'w-full min-h-11 rounded-lg border border-line bg-stone px-3 py-2 text-ink outline-none focus:ring-2 focus:ring-brick';
@@ -155,10 +155,12 @@ export function MoneyInput(props: {
 }) {
   const steps = props.steps ?? [1_000, 10_000];
   // '2억 5천'처럼 한글 단위도 받는다
-  const f = useNumberField(props.value, props.onChange, props.onClear, props.required, props.showMissing, 0, parseManwon, (v) => v.toLocaleString('ko-KR', { maximumFractionDigits: 2 }));
+  const f = useNumberField(props.value, props.onChange, props.onClear, props.required, props.showMissing, 0, parseManwon, comma2);
   const errId = `${props.id}-missing`;
   // 100억(만원) 이상이면 원 단위로 넣었을 가능성이 크다 (예: 2억을 200000000으로)
   const asWon = props.value !== null && props.value >= WON_SUSPECT ? Math.round(props.value / 10_000) : null;
+  // 1억이 안 되면 칸의 '9,000 만원'과 똑같은 말이라 읽어 주지 않는다 (한글 단위로 친 동안에는 어떻게 알아들었는지 보여 준다)
+  const readout = props.value !== null && f.shown.trim() !== '' && (props.value >= 10_000 || /[가-힣]/.test(f.shown)) ? `${formatManwon(props.value)}원` : '';
   return (
     <div>
       <div className={labelCls}>
@@ -169,7 +171,7 @@ export function MoneyInput(props: {
         {props.help}
         {/* 읽어 주는 영역은 늘 두고 글자만 바꾼다 (빈칸이면 비움) */}
         <span className="num ml-auto text-[13px] font-bold text-ink" aria-live="polite">
-          {props.value !== null && f.shown.trim() !== '' ? `${formatManwon(props.value)}원` : ''}
+          {readout}
         </span>
       </div>
       <div className="relative">
@@ -209,12 +211,14 @@ export function MoneyInput(props: {
             key={b.t}
             type="button"
             onClick={() => {
-              // 빈칸에서 빼기는 아무것도 안 한다 (0이 들어가 필수 칸이 채워진 것처럼 되지 않게)
-              if (props.value === null && b.d < 0) return;
+              // 빈칸·0에서 빼기는 아무것도 안 한다 (0이 들어가 필수 칸이 채워진 것처럼 되지 않게)
+              if (!props.value && b.d < 0) return;
               f.reset();
               props.onChange(Math.max(0, (props.value ?? 0) + b.d));
             }}
-            className="num min-h-9 min-w-10 rounded-full border border-line px-2.5 text-[12px] text-mute hover:border-mute hover:text-ink active:bg-stone"
+            // 뺄 것이 없으면 흐리게. disabled로 두면 0까지 줄인 순간 포커스를 잃어 aria로만 알린다
+            aria-disabled={!props.value && b.d < 0 ? true : undefined}
+            className="num min-h-9 min-w-10 rounded-full border border-line px-2.5 text-[12px] text-mute hover:border-mute hover:text-ink active:bg-stone aria-disabled:pointer-events-none aria-disabled:opacity-40"
             aria-label={`${props.label} ${b.t}`}
           >
             {b.t}

@@ -2,7 +2,7 @@
 
 import { kaptLine, type KaptSummary } from '@/lib/kaptLine';
 import { useEffect, useRef, useState } from 'react';
-import { AREA_BANDS, formatManwon as won, type AreaBand, type ComplexAreaStat, type Trade } from '@terrahoming/engine';
+import { AREA_BANDS, comma, formatManwon as won, type AreaBand, type ComplexAreaStat, type Trade } from '@terrahoming/engine';
 import { Select } from './ui';
 
 /**
@@ -98,7 +98,7 @@ export function savedView(): typeof HOME {
   }
 }
 /** 핀에 들어갈 짧은 금액: 9.5억, 12억, 2,700만 */
-export const short = (v: number) => (v >= 10_000 ? `${+(v / 10_000).toFixed(1)}억` : `${(Math.round(v / 100) * 100).toLocaleString('ko-KR')}만`);
+export const short = (v: number) => (v >= 10_000 ? `${+(v / 10_000).toFixed(1)}억` : `${comma(Math.round(v / 100) * 100)}만`);
 
 /** 다음 접속에도 기억하는 값 (localStorage, JSON). 처음 그릴 때는 init (서버 렌더와 맞추려고) */
 export function useStored<T>(key: string, init: T): [T, (v: T) => void] {
