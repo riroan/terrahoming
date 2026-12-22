@@ -60,4 +60,9 @@ describe('부대비용 규칙 (COST_RULES)', () => {
     expect(basicAcquisitionRatePct(COST_RULES.acquisition.flatUpTo)).toBe(1);
     expect(basicAcquisitionRatePct(COST_RULES.acquisition.topOver + 1)).toBe(3);
   });
+
+  test('터무니없이 큰 매매가(숫자를 잘못 이어 쳤을 때)에서도 오래 걸리지 않는다', () => {
+    // 상한이 없으면 1억 단위로 수천만 번을 돌아 이 테스트가 끝나지 않는다
+    expect(priceCliffs({ ...rich, price: 9_000_000_000_000 }, rules)).toEqual([]);
+  });
 });

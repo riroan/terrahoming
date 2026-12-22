@@ -14,6 +14,9 @@ export interface PriceCliff {
   cashSaved: number;
 }
 
+/** 한 번에 훑는 최대 칸 수 */
+const MAX_STEPS = 100;
+
 /**
  * 매매가를 조금만 깎으면 대출 한도나 부대비용이 계단식으로 바뀌는 경계를 찾는다.
  * 규제·세금 경계는 억 단위로 끊기므로, 지금 매매가 아래 maxDropPct% 안의 억 단위 값마다
@@ -24,7 +27,8 @@ export function priceCliffs(input: PurchaseInput, rules: RuleSet, maxDropPct = 1
   if (!(price > step)) return [];
   const now = calcPurchase(input, rules);
   const out: PriceCliff[] = [];
-  const lowest = price * (1 - maxDropPct / 100);
+  // 잘못 이어 친 90조 같은 값에서 수십만 번 돌지 않게 훑는 칸 수를 묶는다 (100칸 = 100억, 실제 집값에는 닿지 않는다)
+  const lowest = Math.max(price * (1 - maxDropPct / 100), price - MAX_STEPS * step);
   for (let t = Math.ceil(price / step) * step; t >= lowest && t > 0; t -= step) {
     // 경계가 '이하'(t까지 낮은 쪽)인지 '미만'(t부터 높은 쪽)인지 둘 다 본다
     for (const low of [t, t - 1]) {
