@@ -236,3 +236,16 @@ test('도움말 풍선은 화면 아래에 자리가 없으면 위로 뜬다', a
   if (btn!.y + btn!.height + tip!.height > (page.viewportSize()!.height)) expect(tip!.y + tip!.height).toBeLessThanOrEqual(btn!.y + 1);
   expect(tip!.y).toBeGreaterThanOrEqual(0);
 });
+
+test('320px: 아래 요약 막대에서 긴 금액 둘이 겹치지 않는다', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone');
+  await page.setViewportSize({ width: 320, height: 693 });
+  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', JSON.stringify({ province: 'seoul', district: '노원구', mode: 'forward', input: { region: 'regulated', owner: 'firstTime', price: 148750, cash: 1000, annualIncome: 8760, ratePct: 4, termYears: 30, rateType: 'mixed', lender: 'bank', creditBalance: 0, creditRatePct: 5, otherAnnualDebt: 0, over85: true } })));
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.getByLabel('도구 묶음').scrollIntoViewIfNeeded(); // 결과가 화면 밖일 때만 막대가 나온다
+  const bar = page.locator('button.fixed').filter({ hasText: '최대 주담대' });
+  await expect(bar).toContainText(/\d억 [\d,]+만원.*현금 부족 1\d억 [\d,]+만/);
+  const over = await bar.evaluate((b) => [...b.children].map((c) => c.scrollWidth - c.clientWidth));
+  expect(Math.max(...over)).toBeLessThanOrEqual(0);
+});

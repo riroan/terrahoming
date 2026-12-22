@@ -1605,14 +1605,14 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
         <button
           type="button"
           onClick={() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-          className="fixed inset-x-0 bottom-0 z-10 print:hidden flex items-center justify-between gap-3 border-t border-line bg-panel/95 px-4 py-3 text-left backdrop-blur lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-10 print:hidden flex items-center justify-between gap-2 border-t border-line bg-panel/95 px-4 py-3 min-[360px]:gap-3 text-left backdrop-blur lg:hidden"
           style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
         >
           <span>
             <span className="block text-xs text-mute">{mode === 'reverse' ? '최대 매매가' : '최대 주담대'}</span>
-            <b className="num text-xl">{won(mode === 'reverse' ? result.price : result.loan)}원</b>
+            <b className="num text-base min-[360px]:text-xl">{won(mode === 'reverse' ? result.price : result.loan)}원</b>
           </span>
-          <span className="ml-auto text-right text-sm">
+          <span className="ml-auto text-right text-[13px] min-[360px]:text-sm">
             <span className="block font-bold text-brick">{badge}</span>
             <span className="num text-mute">{cashTooLow ? '현금을 더 모아야 해요' : result.cashGap >= 0 ? `현금 여유 ${won(result.cashGap)}` : `현금 부족 ${won(-result.cashGap)}`}</span>
           </span>
