@@ -468,7 +468,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
       <div className="flex flex-wrap items-start gap-x-3">
         {leading}
       {search && type === 'apt' && state === 'ok' && (
-        <form role="search" className="mb-2 min-w-[8rem] flex-1" onSubmit={(e) => { e.preventDefault(); if (found?.[0]) goTo(found[0]); }}>
+        <form role="search" className="mb-2 min-w-[13rem] flex-1" onSubmit={(e) => { e.preventDefault(); if (found?.[0]) goTo(found[0]); }}>
           <input
             type="search"
             aria-label="단지 이름으로 찾기"
@@ -483,10 +483,10 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
                 {found.map((it) => (
                   <li key={it.id}>
                     <button type="button" onClick={() => goTo(it)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 text-left hover:bg-stone">
-                      <span>
-                        <b>{it.name}</b> <span className="text-[13px] text-mute">{it.gu} {it.dong}</span>
+                      <span className="min-w-0 py-1">
+                        <b className="break-words">{it.name}</b> <span className="block text-[13px] text-mute sm:inline">{it.gu} {it.dong}</span>
                       </span>
-                      {it.lastPrice != null && <span className="num flex-none text-sm font-bold">{won(it.lastPrice)}</span>}
+                      {it.lastPrice != null && <span className={`num flex-none text-sm font-bold ${maxPrice > 0 && it.lastPrice <= maxPrice ? 'text-ok' : ''}`}>{won(it.lastPrice)}</span>}
                     </button>
                   </li>
                 ))}
@@ -501,7 +501,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
       {type === 'apt' && state === 'ok' && (
         <details className="group mb-2 rounded-lg border border-line bg-panel px-3">
           <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-bold"><span>필터{applied.map((a) => ` · ${a}`).join('')}</span><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden className="flex-none text-mute transition-transform group-open:rotate-180"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg></summary>
-          <div className="grid grid-cols-2 gap-x-3 pb-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2 pb-3 sm:grid-cols-4">
             {APT_FILTERS.map((x) => (
               <Select key={x.k} id={`map-${x.k}`} label={x.label} value={f[x.k]!} options={x.opts} onChange={(v) => setFilter({ ...f, [x.k]: v })} />
             ))}
@@ -574,7 +574,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
             {picked.lastPrice != null && (
               <>
                 <p className="num mt-2 text-lg font-bold">
-                  {won(picked.lastPrice)} <span className="text-sm font-normal text-mute">전용 {picked.lastArea}㎡ · {picked.lastDate}</span>
+                  {won(picked.lastPrice)} <span className="text-sm font-normal text-mute">전용 {picked.lastArea}㎡{picked.lastDate ? ` · ${picked.lastDate.slice(2).replace(/-/g, '.')}` : ''}</span>
                 </p>
                 {maxPrice > 0 && (
                   <p className={`num text-sm font-bold ${picked.lastPrice <= maxPrice ? 'text-ok' : 'text-brick'}`}>
@@ -703,7 +703,7 @@ export function MapWatchRow({ w, maxPrice, onOpen, onRemove }: { w: Watched; max
           <b className="block truncate">{w.name}</b>
           <span className="block truncate text-[13px] text-mute">
             {w.dong}
-            {l ? ` · ${l.date}` : ''}
+            {l ? ` · ${l.date.slice(2).replace(/-/g, '.')}` : ''}
             {fresh && <b className="ml-1 text-brick">새 거래</b>}
           </span>
         </span>

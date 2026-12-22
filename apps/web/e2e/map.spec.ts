@@ -875,3 +875,17 @@ test('가까이 확대해도 화면 안 단지를 빠뜨리지 않고, 화면 �
   const [s, w, n, e] = asked.at(-1)!;
   expect(s! <= view[0]! && w! <= view[1]! && n! >= view[2]! && e! >= view[3]!, String(asked.at(-1))).toBe(true);
 });
+
+test('320px: 단지 검색 결과가 좁은 칸에 갇혀 세로로 쪼개지지 않는다', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone');
+  await page.setViewportSize({ width: 320, height: 693 });
+  await mockMap(page);
+  await page.route('**/api/market/complexes?**', (r) => r.fulfill({ json: { items: [{ id: 'c9', name: '래미안273단지', gu: '수원시 장안구', dong: '삼성동', lawd: '41111', jibun: '1', lat: 37.5, lng: 127.04, deals: 3, lastPrice: 178161, lastArea: 84.9, lastDate: '2026-11-07' }] } }));
+  await page.goto('/map');
+  const box = page.getByRole('searchbox').first();
+  await box.fill('래미안');
+  const row = page.getByRole('search').getByRole('button', { name: /래미안273단지/ });
+  await expect(row).toBeVisible();
+  expect((await row.boundingBox())!.width).toBeGreaterThan(250);
+  expect((await row.boundingBox())!.height).toBeLessThan(80);
+});
