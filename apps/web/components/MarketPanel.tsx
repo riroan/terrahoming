@@ -603,6 +603,8 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
   const overview = useJson<{ months: number; districts: DistrictOverview[]; partial?: boolean }>(available ? `/api/market/overview?months=3&region=${area}${typeQ(houseType)}` : null);
   const detail = useJson<DetailData>(lawd && available ? `/api/market/${lawd}?months=${months}${typeQ(houseType)}` : null);
   const watchHere = watch.filter((w) => watchType(w) === houseType);
+  /** 구별 자료를 기다리는 중: 고르기·범례·순위 자리를 미리 잡아 지도가 내려앉지 않게 한다 */
+  const waiting = overview?.state === 'loading';
   const noKey = !available || overview?.state === 'no_key' || detail?.state === 'no_key';
   const byCode = useMemo(
     () => new Map(overview?.state === 'ok' ? overview.data.districts.map((d) => [d.code, d] as const) : []),
@@ -761,6 +763,15 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
           {viewToggle}
           {toggle('지역', [['seoul', '서울'], ['gyeonggi', '경기 규제지역']], area, (k) => { setArea(k as 'seoul' | 'gyeonggi'); setAllRanks(false); })}
         </div>
+        {waiting && (
+          <div className="mt-1 flex animate-pulse flex-wrap gap-3 motion-reduce:animate-none" aria-hidden>
+            {['w-44', 'w-40'].map((w) => (
+              <div key={w} className={`${w} pt-7`}>
+                <div className="h-11 rounded-lg bg-panel" />
+              </div>
+            ))}
+          </div>
+        )}
         {overview?.state === 'ok' && (
           <div className="mt-1 flex flex-wrap gap-3">
             <div className="w-44">
@@ -797,7 +808,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
             </Help>
           </p>
         )}
-        {overview?.state === 'ok' && colorBy === 'share' && (
+        {(waiting || overview?.state === 'ok') && colorBy === 'share' && (
           <p className="mt-1 text-sm text-mute">
             최근 3개월 {mapBand === 'all' ? '' : `${AREA_BANDS[mapBand].short} `}거래 중 내 최대 매매가(<b className="num text-ink">{won(maxPrice)}</b>) 이하인 비율
           </p>
@@ -885,6 +896,9 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
             </text>
           ))}
         </svg>
+        {waiting && (
+          <p className="mt-3 min-h-7 text-sm text-mute" role="status">{area === 'seoul' ? '서울 25개 구' : '경기 규제지역'} 실거래가를 모으는 중…</p>
+        )}
         {overview?.state === 'ok' && legend.length > 0 && (
           (colorBy === 'share' || colorBy === 'change' || colorBy === 'jeonseRatio') ? (
           // 말이 짧은 범례는 이어진 띠로 (다섯 번째만 다음 줄로 떨어지지 않게)
@@ -908,6 +922,19 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
           )
         )}
         </div>
+        {waiting && (
+          <div className="animate-pulse motion-reduce:animate-none" aria-hidden>
+            <div className="h-5 w-36 rounded bg-panel" />
+            <div className="mt-1">
+              {places.slice(0, area === 'seoul' ? 8 : undefined).map((d) => (
+                <div key={d.code} className="flex h-11 items-center px-1.5">
+                  <div className="h-3 w-full rounded bg-panel" />
+                </div>
+              ))}
+            </div>
+            {area === 'seoul' && <div className="mt-1 h-11" />}
+          </div>
+        )}
         {ranking.length > 0 && (
           <div>
             <p className="text-sm font-bold">{RANK_TITLE[colorBy]}{area === 'seoul' ? '구' : '곳'}</p>
@@ -941,9 +968,6 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
           </div>
         )}
         </div>
-        {overview?.state === 'loading' && (
-          <p className="mt-2 text-sm text-mute" role="status">{area === 'seoul' ? '서울 25개 구' : '경기 규제지역'} 실거래가를 모으는 중…</p>
-        )}
         {noKey && (
           <p className="mt-2 text-sm text-mute" role="status">
             실거래가 데이터는 아직 준비 중이에요. 지도로 지역만 고를 수 있어요.

@@ -201,9 +201,10 @@ export function PrepayPanel({ input, result }: { input: PurchaseInput; result: P
             {[
               ['다 갚는 시점', `${Math.floor(x.months / 12)}년 ${x.months % 12}개월`],
               ['아낀 이자', won(x.baseTotalInterest - x.totalInterest)],
-              ['중도상환수수료', won(x.fees)],
+              ...(x.fees > 0 ? [['중도상환수수료', won(x.fees)]] : []),
             ].map(([k, v]) => (
-              <div key={k} className="rounded-xl bg-stone/70 px-2.5 py-2.5 sm:px-3">
+              // 좁은 화면 두 칸에 셋째가 혼자 남으면 한 줄을 다 쓴다
+              <div key={k} className="rounded-xl bg-stone/70 px-2.5 py-2.5 max-[480px]:last:odd:col-span-full sm:px-3">
                 <b className="num block text-lg sm:text-xl">{v}</b>
                 <span className="text-[13px] text-mute">{k}</span>
               </div>
@@ -348,15 +349,20 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
           />
         </div>
         <NumberInput id="ck-days" label="잔금까지" unit="일" value={balanceDays} step={5} onChange={(v) => setBalanceDays(Math.max(30, Math.min(180, Math.round(v))))} />
-        <p className="text-sm">
-          <b className="num">{count}/{items.length}</b> <span className="text-mute">완료</span> <Help term="체크리스트">기한은 일반적인 기준이니 계약서·대출 약정서를 우선하세요.</Help>
-        </p>
+        {/* 지우기는 체크한 게 있을 때만. 같은 줄에 둬서 나타나도 아래 목록이 밀리지 않는다 */}
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <p className="text-sm">
+            <b className="num">{count}/{items.length}</b> <span className="text-mute">완료</span> <Help term="체크리스트">기한은 일반적인 기준이니 계약서·대출 약정서를 우선하세요.</Help>
+          </p>
+          {count > 0 && (
+            <button type="button" onClick={() => setDone({})} className="min-h-11 px-1 text-sm text-mute underline underline-offset-2">
+              체크 모두 지우기
+            </button>
+          )}
+        </div>
         <div className="h-2 overflow-hidden rounded-full bg-line" aria-hidden>
           <div className="h-full rounded-full bg-ok transition-[width]" style={{ width: `${(count / items.length) * 100}%` }} />
         </div>
-        <button type="button" onClick={() => setDone({})} className="min-h-11 justify-self-start rounded-lg border border-line px-4 text-sm">
-          체크 모두 지우기
-        </button>
       </div>
       <ol className="grid gap-0">
         {items.map((it) => {

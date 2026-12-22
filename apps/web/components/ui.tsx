@@ -532,6 +532,8 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
             <line x1={pad.l} x2={w - pad.r} y1={y(g)} y2={y(g)} stroke="var(--color-line)" strokeWidth={1} />
           </g>
         ))}
+        {/* 0부터 그리는 그래프의 바닥선 */}
+        {!fit && <line x1={pad.l} x2={w - pad.r} y1={y(0)} y2={y(0)} stroke="var(--color-mute)" strokeWidth={1} />}
         {series.map((s) => {
           // 값이 없는 자리(거래가 없던 달)는 건너뛰고 앞뒤를 잇는다. 자리는 비워 둬 시간 간격이 맞는다
           const at = s.values.flatMap((v, i) => (Number.isFinite(v) ? [i] : []));
@@ -596,7 +598,7 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
           <p className="font-bold">{xLabels[hover]}</p>
           {series.map((s) => (
             <p key={s.label} className="flex items-center gap-1.5">
-              <i className="inline-block h-0.5 w-3 flex-none" style={{ background: s.color }} />
+              <i className={`inline-block w-3 flex-none border-t-2 ${s.dashed ? 'border-dashed' : ''}`} style={{ borderColor: s.color }} />
               <span className="min-w-0 flex-1 text-mute">{s.label}</span>
               <span className="num ml-2">{Number.isFinite(s.values[hover]) ? format(s.values[hover]!) : '–'}</span>
             </p>
@@ -606,7 +608,7 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
       <div className={`mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-mute ${hideLegend ? 'sr-only' : ''}`}>
         {series.map((s) => (
           <span key={s.label} className="inline-flex items-center gap-1.5">
-            <i className="inline-block h-0.5 w-4" style={{ background: s.color }} />
+            <i className={`inline-block w-4 border-t-2 ${s.dashed ? 'border-dashed' : ''}`} style={{ borderColor: s.color }} />
             {s.label}
           </span>
         ))}

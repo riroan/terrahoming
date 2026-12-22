@@ -1277,3 +1277,22 @@ test('금리 0%면 상환 계획이 \'총이자 −0만\'을 쓰지 않는다', 
   await expect(page.getByRole('tabpanel')).toContainText('첫 달 상환액');
   await expect(page.getByRole('tabpanel')).not.toContainText('−0만');
 });
+
+test('매수 절차: 체크한 게 있을 때만 모두 지우기가 나오고, 나와도 목록이 밀리지 않는다', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '살 준비' }).click();
+  await page.getByRole('tab', { name: '매수 절차' }).click();
+  const clear = page.getByRole('button', { name: '체크 모두 지우기' });
+  const first = page.getByRole('tabpanel').getByRole('listitem').first();
+  await expect(first).toBeVisible();
+  await expect(clear).toHaveCount(0);
+  const h = async () => (await first.boundingBox())!.y - (await page.getByRole('tabpanel').boundingBox())!.y;
+  const before = await h();
+  await first.getByRole('checkbox').check();
+  await expect(clear).toBeVisible();
+  expect(Math.abs((await h()) - before)).toBeLessThanOrEqual(1);
+  await clear.click();
+  await expect(first.getByRole('checkbox')).not.toBeChecked();
+  await expect(clear).toHaveCount(0);
+});

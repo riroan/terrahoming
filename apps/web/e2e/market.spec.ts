@@ -572,3 +572,24 @@ test('구 시세: 넓은 화면에서는 매매와 전월세 거래가 나란히
   await expect(page.locator('#market-band')).toHaveAccessibleName('면적');
   await expect(page.locator('#market-band')).toContainText('모든 면적');
 });
+
+test('시세 지도: 구별 자료가 늦게 와도 지도와 아래 내용이 밀리지 않는다', async ({ page }) => {
+  await mockMarket(page);
+  let release = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  await page.route('**/api/market/overview?**', async (r) => {
+    await gate;
+    await r.fallback();
+  });
+  await openMarket(page);
+  const map = page.getByRole('group', { name: '서울 구 지도' });
+  const next = page.getByText('서울·경기 전체에서 단지 찾기');
+  await expect(page.getByText('서울 25개 구 실거래가를 모으는 중…')).toBeVisible();
+  const y = async () => [(await map.boundingBox())!.y, (await next.boundingBox())!.y];
+  const [a, b] = await y();
+  release();
+  await expect(page.getByRole('combobox', { name: '색으로 보기' })).toBeVisible();
+  const [c, d] = await y();
+  expect(Math.abs(c! - a!)).toBeLessThanOrEqual(2);
+  expect(Math.abs(d! - b!)).toBeLessThanOrEqual(24);
+});
