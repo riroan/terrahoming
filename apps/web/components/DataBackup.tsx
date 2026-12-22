@@ -71,7 +71,8 @@ export function readBackup(text: string): Record<string, string> | null {
   const out: Record<string, string> = {};
   for (const k of STORAGE_KEYS) {
     const v = (b as Backup).data[k];
-    if (v !== undefined) out[k] = typeof v === 'string' ? v : JSON.stringify(v);
+    // 저장은 모두 JSON이다. 글자 값(예: 지도 종류 "villa")도 따옴표까지 되돌려야 화면이 읽는다
+    if (v !== undefined && v !== null) out[k] = JSON.stringify(v);
   }
   return Object.keys(out).length ? out : null;
 }

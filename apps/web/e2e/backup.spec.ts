@@ -58,3 +58,44 @@ test('내 데이터: 잘못된 값(음수 집값, 없는 구)은 기본값으로
   await expect(page.getByText('없는구')).toHaveCount(0);
   await expect(page.getByText(/없음원/)).toHaveCount(0);
 });
+
+test('내 데이터: 글자로 저장되는 설정(지도 종류·고른 구 등)도 백업에서 그대로 돌아온다', async ({ browser }) => {
+  const a = await (await browser.newContext()).newPage();
+  await a.goto('/healthz');
+  await a.evaluate(() => {
+    const put = (k: string, v: unknown) => localStorage.setItem(`homeready.${k}`, JSON.stringify(v));
+    put('calculator.v2', {});
+    put('map.type.v1', 'villa');
+    put('map.mode.v1', 'svg');
+    put('map.built.v1', '5');
+    put('map.gu.v1', '11680');
+  });
+  await a.goto('/');
+  await a.locator('[data-ready]').waitFor({ state: 'attached' });
+  const before = await a.evaluate(() => ({ ...localStorage }) as Record<string, string>);
+  const [file] = await Promise.all([a.waitForEvent('download'), a.getByRole('button', { name: '내보내기' }).click()]);
+  const b = await (await browser.newContext()).newPage();
+  b.on('dialog', (d) => void d.accept());
+  await b.goto('/');
+  await b.locator('[data-ready]').waitFor({ state: 'attached' });
+  await b.locator('input[type=file]').setInputFiles((await file.path())!);
+  for (const k of Object.keys(before)) await expect.poll(() => b.evaluate((x) => localStorage.getItem(x), k).catch(() => null), k).toBe(before[k]);
+});
+
+test('저장된 값이 깨져 있어도 화면은 열린다', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('/healthz');
+  for (const [key, value, url] of [['checklist.v1', 'null', '/'], ['checklist.v1', '{"contract":7,"balanceDays":"x"}', '/decide'], ['progress.v1', '{}', '/'], ['progress.v1', '[null]', '/'], ['apt.watch.v1', '[null]', '/map']] as const) {
+    await page.evaluate(([k, v]) => { localStorage.clear(); localStorage.setItem('homeready.calculator.v2', '{}'); localStorage.setItem(`homeready.${k}`, v!); }, [key, value]);
+    await page.goto(url);
+    if (url !== '/map') await page.locator('[data-ready]').waitFor({ state: 'attached' });
+    if (key === 'progress.v1') {
+      await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+      await page.getByRole('tab', { name: '저축 로드맵' }).click();
+      await expect(page.getByText('매달 진행 기록')).toBeVisible();
+    }
+    await expect(page.getByText(/문제가 생겼어요/), `${key}=${value}`).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});

@@ -246,7 +246,9 @@ export type CurrentHome = { district: string; areaM2: number; name: string };
 export function loadDealDates(): { contract: string; balanceDays: number; leaseEnd: string; home: CurrentHome } {
   let saved: { contract?: string; balanceDays?: number; leaseEnd?: string; home?: Partial<CurrentHome> } = {};
   try {
-    saved = JSON.parse(localStorage.getItem(CHECK_KEY) ?? '{}') as typeof saved;
+    const v: unknown = JSON.parse(localStorage.getItem(CHECK_KEY) ?? '{}');
+    // null 같은 깨진 값이면 화면 전체가 열리지 않으므로 객체일 때만 쓴다
+    if (v && typeof v === 'object') saved = v;
   } catch {
     /* 무시 */
   }
@@ -255,7 +257,8 @@ export function loadDealDates(): { contract: string; balanceDays: number; leaseE
   const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const h = saved.home ?? {};
   const home = { district: typeof h.district === 'string' ? h.district : '', areaM2: typeof h.areaM2 === 'number' && h.areaM2 > 0 ? h.areaM2 : 84, name: typeof h.name === 'string' ? h.name : '' };
-  return { contract: saved.contract || local, balanceDays: saved.balanceDays || DEFAULT_SCHEDULE.balanceDays, leaseEnd: saved.leaseEnd ?? '', home };
+  const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : '');
+  return { contract: day(saved.contract) || local, balanceDays: Number(saved.balanceDays) > 0 ? Number(saved.balanceDays) : DEFAULT_SCHEDULE.balanceDays, leaseEnd: day(saved.leaseEnd), home };
 }
 export function saveDealDates(patch: { contract?: string; balanceDays?: number; leaseEnd?: string; home?: CurrentHome }) {
   try {
@@ -471,7 +474,9 @@ export function ProgressLog({ cash, needed, stage }: { cash: number; needed: num
   useEffect(() => {
     try {
       const raw = localStorage.getItem(LOG_KEY);
-      if (raw) setLog(JSON.parse(raw) as LogEntry[]);
+      const v: unknown = raw ? JSON.parse(raw) : null;
+      // 깨진 기록 한 줄 때문에 화면이 멈추지 않게 읽을 수 있는 줄만
+      if (Array.isArray(v)) setLog((v as Array<LogEntry | null>).filter((e): e is LogEntry => typeof e?.month === 'string' && Number.isFinite(e.cash) && Number.isFinite(e.needed)));
     } catch {
       /* 무시 */
     }

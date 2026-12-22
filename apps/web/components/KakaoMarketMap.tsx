@@ -107,7 +107,7 @@ export function useStored<T>(key: string, init: T): [T, (v: T) => void] {
     try {
       const s: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
       if (Array.isArray(init)) {
-        if (Array.isArray(s)) setV(s as T);
+        if (Array.isArray(s)) setV(s.filter((x) => x !== null) as T);
       } else if (s !== null && typeof s === typeof init) setV((typeof init === 'object' ? { ...init, ...(s as object) } : s) as T);
     } catch {}
   }, [key]);
