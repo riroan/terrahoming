@@ -423,9 +423,12 @@ export function RepaymentPanel({ input, result }: { input: PurchaseInput; result
           </div>
         ))}
       </div>
-      <p className="mt-3 text-sm text-mute">
-        원금균등: 총이자 −{won(eq.totalInterest - pr.totalInterest)}, 첫 달 +{won(pr.firstMonthly - eq.firstMonthly)}
-      </p>
+      {/* 이자가 없으면(금리 0%, 대출 0) 두 방식이 같아 견줄 게 없다 */}
+      {eq.totalInterest - pr.totalInterest >= 1 && (
+        <p className="mt-3 text-sm text-mute">
+          원금균등: 총이자 −{won(eq.totalInterest - pr.totalInterest)}, 첫 달 +{won(pr.firstMonthly - eq.firstMonthly)}
+        </p>
+      )}
       <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
         <div className="flex gap-1.5">
           {(
@@ -860,7 +863,7 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
     ['필요한 현금', (x) => <span className={x.r.cashNeeded === bestCash && rows.length > 1 ? 'font-bold text-brick' : ''}>{won(x.r.cashNeeded)}</span>],
     // 판 돈·돌려받을 보증금까지 더한 값이라 입력칸의 '보유 현금'과 다를 수 있다
     ['현금 합계', (x) => won(x.s.input.cash)],
-    ['현금 여유·부족', (x) => (x.r.cashGap >= 0 ? `+${won(x.r.cashGap)}` : `−${won(-x.r.cashGap)}`)],
+    ['현금 여유·부족', (x) => (x.r.cashGap >= 0 ? `+${won(x.r.cashGap)}` : won(x.r.cashGap).replace('-', '−'))],
     ['월 상환액', (x) => won(x.r.monthlyPayment)],
     ['준비 단계', (x) => { const rd = readiness(x.s.input, x.r); return `${rd.stage}/5 ${rd.title}`; }],
     ['취득세 등 부대비용', (x) => won(x.r.costs.total)],

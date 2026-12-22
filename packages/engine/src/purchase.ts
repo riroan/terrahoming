@@ -63,7 +63,8 @@ export function maxAffordablePrice(
     best = Math.max(best, lo);
   }
   // 100만원 단위로 내리면 대출(역시 100만원 단위 내림)이 더 줄어 현금이 모자랄 수 있어, 맞을 때까지 한 단위씩 내린다
-  let price = Math.floor(best / 100) * 100;
-  for (let k = 0; k < 20 && price > 0 && !fits(price); k++) price -= 100;
+  // (거꾸로 대출이 한 단위 늘며 한두 단위 비싼 집이 맞기도 해서 조금 위에서 시작한다)
+  let price = Math.min(upper, Math.floor(best / 100) * 100 + 300);
+  for (let k = 0; k < 23 && price > 0 && !fits(price); k++) price -= 100;
   return at(Math.max(0, price));
 }

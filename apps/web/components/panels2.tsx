@@ -540,12 +540,12 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
         {rows.map(([k, v]) => (
           <tr key={k} className="border-b border-line">
             <td className="py-1.5">{k}</td>
-            <td className="num py-1.5 text-right">{v < 0 ? '−' : ''}{won(Math.abs(v))}</td>
+            <td className="num py-1.5 text-right">{won(v).replace('-', '−')}</td>
           </tr>
         ))}
         <tr className="font-bold">
           <td className="py-1.5">순비용</td>
-          <td className="num py-1.5 text-right">{total < 0 ? '−' : ''}{won(Math.abs(total))}</td>
+          <td className="num py-1.5 text-right">{won(total).replace('-', '−')}</td>
         </tr>
       </tbody>
     </table>

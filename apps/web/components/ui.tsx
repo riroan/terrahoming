@@ -226,6 +226,7 @@ export function MoneyInput(props: {
 }
 
 /** 숫자 입력. value가 null이면 빈칸 */
+const UNIT_MAX: Record<string, number> = { '%': 100, 년: 100, 년째: 100, 세: 150, 일: 3_650, '㎡': 1_000 };
 export function NumberInput(props: {
   id: string;
   label: string;
@@ -243,7 +244,9 @@ export function NumberInput(props: {
   min?: number;
 }) {
   const min = props.min ?? 0;
-  const f = useNumberField(props.value, props.onChange, props.onClear, props.required, props.showMissing, min);
+  // 비율·기간 칸에 금액을 잘못 넣으면(예: 45000%) 복리 계산이 무한대가 된다: 단위마다 말이 되는 가장 큰 값까지만
+  const max = UNIT_MAX[props.unit] ?? Infinity;
+  const f = useNumberField(props.value, (v) => props.onChange(Math.min(max, v)), props.onClear, props.required, props.showMissing, min);
   const errId = `${props.id}-missing`;
   return (
     <div>
@@ -260,6 +263,7 @@ export function NumberInput(props: {
           type="number"
           inputMode={min < 0 ? 'text' : 'decimal'}
           min={min}
+          max={Number.isFinite(max) ? max : undefined}
           step={props.step}
           value={f.shown}
           required={props.required}

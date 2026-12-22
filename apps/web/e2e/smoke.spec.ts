@@ -1251,3 +1251,28 @@ test('공유 링크: 로그인 화면을 거쳐도(#s=…가 로그인 화면에
   // 조건은 서버로 가지 않는다
   expect(sent.some((u) => u.includes(hash.slice(3, 20)))).toBe(false);
 });
+
+test('비율 칸에 금액을 잘못 넣어도 말이 되는 값까지만: 살까 말까가 무한대로 깨지지 않는다', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openWithExample(page);
+  await page.goto('/decide');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.locator('#cash').fill('120000');
+  for (const id of ['#rvb-jrate', '#bvi-bg']) {
+    await page.locator(id).fill('45000');
+    await page.locator(id).blur();
+    await expect(page.locator(id)).toHaveValue('100');
+  }
+  expect(await page.locator('main').innerText()).not.toMatch(/Infinity|NaN/);
+  expect(errors).toEqual([]);
+});
+
+test('금리 0%면 상환 계획이 \'총이자 −0만\'을 쓰지 않는다', async ({ page }) => {
+  await openWithExample(page);
+  await page.locator('#rate').fill('0');
+  await page.locator('#rate').blur();
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '대출' }).click();
+  await page.getByRole('tab', { name: '상환 계획' }).click();
+  await expect(page.getByRole('tabpanel')).toContainText('첫 달 상환액');
+  await expect(page.getByRole('tabpanel')).not.toContainText('−0만');
+});

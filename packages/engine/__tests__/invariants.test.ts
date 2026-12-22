@@ -92,3 +92,19 @@ describe.each(RULE_SETS.map((rs) => [rs.id, rs] as const))('%s', (_id, rules) =>
     }
   });
 });
+
+test('최대 매매가는 진짜 최대: 100만원이라도 더 비싼 집은 현금이 모자란다', () => {
+  let seed = 7;
+  const r = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (const rules of RULE_SETS)
+    for (let n = 0; n < 400; n++) {
+      const i = {
+        region: (['regulated', 'metro', 'local'] as const)[Math.floor(r() * 3)]!, owner: (['firstTime', 'noHome'] as const)[Math.floor(r() * 2)]!,
+        cash: Math.round(r() * 150_000), annualIncome: Math.round(r() * 25_000), ratePct: Math.round((1 + r() * 7) * 100) / 100, termYears: 30,
+        rateType: 'mixed' as const, lender: 'bank' as const, creditBalance: 0, creditRatePct: 5.5, otherAnnualDebt: 0, over85: false,
+      };
+      const m = maxAffordablePrice(i, rules);
+      if (m.price > 0) expect(m.cashGap).toBeGreaterThanOrEqual(0);
+      for (const d of [100, 200, 300, 1_000]) expect(calcPurchase({ ...i, price: m.price + d }, rules).cashGap).toBeLessThan(0);
+    }
+});

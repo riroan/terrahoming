@@ -125,3 +125,9 @@ describe('순자산 추이', () => {
     expect(pts[30]!.equity).toBeCloseTo(90_000, 4);
   });
 });
+
+test('반올림해 0이면 부호를 붙이지 않는다 (-0만 방지)', () => {
+  expect(formatManwon(-0.4)).toBe('0만');
+  expect(formatManwon(-0.6)).toBe('-1만');
+  expect(formatManwon(-12_345)).toBe('-1억 2,345만');
+});
