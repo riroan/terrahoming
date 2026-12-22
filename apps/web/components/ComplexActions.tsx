@@ -1,10 +1,34 @@
 'use client';
 
-import { formatManwon as won } from '@terrahoming/engine';
+import { calcPurchase, formatManwon as won, placeOf, regionOf } from '@terrahoming/engine';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { readMapBasis } from '@/lib/mapBasis';
 import { LineChart } from './ui';
 import { VIEW_KEY, WATCH_MAX, useStored, type Item, type Watched } from './KakaoMarketMap';
+
+/** 계산기에 넣어 둔 조건이 있으면 이 가격으로 샀을 때 현금이 남는지 바로 보여 준다 (지역 규제는 이 집 기준) */
+export function MyFit({ price, areaM2, place }: { price: number; areaM2: number; place: string }) {
+  const [r, setR] = useState<{ gap: number; monthly: number } | null>(null);
+  useEffect(() => {
+    const b = readMapBasis();
+    if (!b) return;
+    const { province, district } = placeOf(place);
+    const x = calcPurchase({ ...b.basis.input, price, region: regionOf(province, district), over85: areaM2 > 85, presale: undefined }, b.rules);
+    setR({ gap: x.cashGap, monthly: x.monthlyPayment });
+  }, [price, areaM2, place]);
+  return (
+    // 늦게 채워져도 아래 버튼이 밀리지 않게 자리를 둔다
+    <p className="num mt-1 min-h-6 text-[15px]">
+      {r && (
+        <>
+          내 조건이면 <b className={r.gap < 0 ? 'text-brick' : 'text-ok'}>{r.gap < 0 ? `현금 ${won(-r.gap)} 부족` : `현금 ${won(r.gap)} 남음`}</b>
+          <span className="text-mute"> · 월 {won(r.monthly)}</span>
+        </>
+      )}
+    </p>
+  );
+}
 
 /** 단지 페이지: 관심 단지 담기와 지도에서 보기 */
 export function ComplexActions({ item }: { item: Item }) {
@@ -59,15 +83,25 @@ export function ComplexActions({ item }: { item: Item }) {
 
 /** 가장 거래가 많은 면적의 월별 매매 중앙값 */
 export function ComplexChart({ areaM2, months }: { areaM2: number; months: Array<{ month: string; median: number; count: number }> }) {
+  // 거래가 없던 달도 자리를 비워 둔다 (건너뛰면 석 달 사이 변화가 한 달 변화처럼 보인다)
+  const all: Array<{ month: string; median: number }> = [];
+  const by = new Map(months.map((m) => [m.month, m.median]));
+  let [y, m] = months[0]!.month.split('-').map(Number) as [number, number];
+  for (const end = months.at(-1)!.month; ; ) {
+    const month = `${y}-${String(m).padStart(2, '0')}`;
+    all.push({ month, median: by.get(month) ?? NaN });
+    if (month >= end) break;
+    if (++m > 12) [y, m] = [y + 1, 1];
+  }
   return (
     <LineChart
       height={180}
       fit
       dots
       hideLegend
-      xLabels={months.map((m) => `${Number(m.month.slice(5))}월`)}
+      xLabels={all.map((m) => `${Number(m.month.slice(5))}월`)}
       format={won}
-      series={[{ label: `전용 ${areaM2}㎡ 매매 중앙값`, values: months.map((m) => m.median), color: 'var(--color-brick)', area: true }]}
+      series={[{ label: `전용 ${areaM2}㎡ 매매 중앙값`, values: all.map((m) => m.median), color: 'var(--color-brick)', area: true }]}
     />
   );
 }

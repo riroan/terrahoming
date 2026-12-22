@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { formatManwon as won } from '@terrahoming/engine';
-import { ComplexActions, ComplexChart } from '@/components/ComplexActions';
+import { ComplexActions, ComplexChart, MyFit } from '@/components/ComplexActions';
 import { kaptLine } from '@/lib/kaptLine';
 import { TopNav } from '@/components/TopNav';
 import { dbEnabled } from '@/lib/db';
@@ -55,6 +55,7 @@ export default async function ComplexPage({ searchParams }: { searchParams: Sear
             <p className="num text-sm text-mute">
               {last.date} · 전용 {last.areaM2}㎡ · {last.floor}층
             </p>
+            <MyFit price={last.price} areaM2={last.areaM2} place={info.place} />
           </>
         ) : (
           <p className="text-mute">최근 12개월 매매가 없어요.</p>

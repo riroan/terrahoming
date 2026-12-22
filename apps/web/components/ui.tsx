@@ -295,6 +295,8 @@ export function Select<T extends string>(props: {
   onChange: (v: T) => void;
   className?: string;
   help?: React.ReactNode;
+  /** 라벨을 화면에는 숨기고 읽어 주기만 한다 (고른 값만 봐도 뜻이 통할 때) */
+  hideLabel?: boolean;
 }) {
   const { id, options, value } = props;
   const [open, setOpen] = useState(false);
@@ -369,7 +371,7 @@ export function Select<T extends string>(props: {
 
   return (
     <div className={props.className}>
-      <div className={labelCls}>
+      <div className={props.hideLabel ? 'sr-only' : labelCls}>
         <span id={`${id}-label`} onClick={() => document.getElementById(id)?.focus()}>
           {props.label}
         </span>
@@ -489,7 +491,9 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
   const n = Math.max(2, xLabels.length);
   const x = (i: number) => pad.l + (i / (n - 1)) * (w - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - (v - min) / (max - min)) * (H - pad.t - pad.b);
-  const every = Math.ceil(xLabels.length / (w < 520 ? 4 : 8));
+  // 글자 간격이 고르게: 칸 수가 나누어떨어지는 간격이 있으면 처음부터 끝까지, 없으면 끝에서부터 센다 (7·9·11·12월 대신 8·10·12월)
+  const minEvery = Math.ceil(xLabels.length / (w < 520 ? 4 : 8));
+  const every = [minEvery, minEvery + 1, minEvery + 2].find((e) => (xLabels.length - 1) % e === 0) ?? minEvery;
   const [hover, setHover] = useState<number | null>(null);
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -529,14 +533,16 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
           </g>
         ))}
         {series.map((s) => {
-          const pts = s.values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+          // 값이 없는 자리(거래가 없던 달)는 건너뛰고 앞뒤를 잇는다. 자리는 비워 둬 시간 간격이 맞는다
+          const at = s.values.flatMap((v, i) => (Number.isFinite(v) ? [i] : []));
+          const pts = at.map((i) => `${x(i)},${y(s.values[i]!)}`).join(' ');
           return (
             <g key={s.label}>
-              {s.area && s.values.length > 1 && (
-                <polygon points={`${x(0)},${y(min)} ${pts} ${x(s.values.length - 1)},${y(min)}`} fill={s.color} opacity={0.14} />
+              {s.area && at.length > 1 && (
+                <polygon points={`${x(at[0]!)},${y(min)} ${pts} ${x(at.at(-1)!)},${y(min)}`} fill={s.color} opacity={0.14} />
               )}
               <polyline points={pts} fill="none" stroke={s.color} strokeWidth={2.5} strokeDasharray={s.dashed ? '6 5' : undefined} strokeLinejoin="round" />
-              {dots && s.values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r={3.5} fill="var(--color-panel)" stroke={s.color} strokeWidth={2} />)}
+              {dots && at.map((i) => <circle key={i} cx={x(i)} cy={y(s.values[i]!)} r={3.5} fill="var(--color-panel)" stroke={s.color} strokeWidth={2} />)}
             </g>
           );
         })}
@@ -573,8 +579,7 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
           </g>
         )}
         {xLabels.map((l, i) =>
-          // 마지막 글자는 늘 쓰고, 마지막과 44px도 안 떨어진 글자는 겹치므로 뺀다
-          (i % every === 0 && x(xLabels.length - 1) - x(i) >= 44) || i === xLabels.length - 1 ? (
+          (xLabels.length - 1 - i) % every === 0 ? (
             <text key={i} x={x(i)} y={H - 6} fontSize={12} fill="var(--color-mute)" textAnchor={i === 0 ? 'start' : i === xLabels.length - 1 ? 'end' : 'middle'}>
               {l}
             </text>
