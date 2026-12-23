@@ -5,6 +5,9 @@ const PORT = Number(process.env.E2E_PORT ?? 3210);
 export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
+  // 테스트끼리 공유하는 상태가 없다. 파일 안에서도 나눠 돌려 긴 파일 하나를 기다리지 않는다
+  fullyParallel: true,
+  workers: process.env.CI ? 4 : undefined, // CI 기본값은 코어의 절반(2)
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   // 서비스 워커가 요청을 가로채면 page.route 가짜 응답이 안 먹으므로 막는다 (오프라인 테스트만 따로 허용)
