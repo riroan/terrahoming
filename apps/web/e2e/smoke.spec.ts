@@ -1460,3 +1460,23 @@ test('연 금리·상승률에 4.5를 45로 잘못 넣어도 30%까지만 받고
   await page.getByRole('button', { name: '30년', exact: true }).first().click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('지난달 진행 기록은 다시 넣을 수 없으니 지우기 전에 묻는다', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('homeready.progress.v1')) localStorage.setItem('homeready.progress.v1', JSON.stringify([{ month: '2020-01', cash: 10000, needed: 50000, stage: 1 }]));
+  });
+  await page.goto('/');
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await page.getByRole('tab', { name: '저축 로드맵' }).click();
+  await page.getByText('기록 1개').click();
+  const del = page.getByRole('button', { name: '2020-01 기록 지우기' });
+  const months = () => page.evaluate(() => (JSON.parse(localStorage.getItem('homeready.progress.v1')!) as { month: string }[]).length);
+  let asked = '';
+  page.once('dialog', (d) => { asked = d.message(); void d.dismiss(); });
+  await del.click();
+  expect(asked).toContain('다시 넣을 수 없어요');
+  expect(await months()).toBe(1);
+  page.once('dialog', (d) => void d.accept());
+  await del.click();
+  await expect.poll(months).toBe(0);
+});

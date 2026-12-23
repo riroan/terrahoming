@@ -39,7 +39,7 @@ import {
 import { SEOUL_DISTRICTS, SEOUL_MAP } from '@/lib/seoulMap';
 import { KakaoMarketMap, MapWatchRow, shortName, useStored, type Item, type Watched } from './KakaoMarketMap';
 import { CAPITAL_CONTEXT, CAPITAL_MAP, CAPITAL_SEOUL, GYEONGGI_DISTRICTS } from '@/lib/capitalMap';
-import { Help, LineChart, Select, field, labelCls, useWidth } from './ui';
+import { Help, LineChart, Select, field, labelCls, useWidth, focusNext } from './ui';
 import { track } from './Usage';
 import { returnState, typeQ, useJson, type DetailData, type HouseType, type Load } from './marketData';
 export type { HouseType } from './marketData';
@@ -93,6 +93,10 @@ function useWatchlist(): [Watch[], (w: Watch[]) => void] {
   };
   return [list, save];
 }
+
+/** 담은 때의 값은 다시 담아도 돌아오지 않으니, 그 값이 있으면 빼기 전에 묻는다 */
+const okToUnwatch = (w: Watch | undefined) =>
+  !w?.base || window.confirm(`'${w.aptName}', 관심 단지에서 뺄까요? 담은 날(${w.base.at})과 견준 값도 사라져요.`);
 
 function WatchRow({ w, maxPrice, onOpen, onRemove }: { w: Watch; maxPrice: number; onOpen: (w: Watch) => void; onRemove: (w: Watch) => void }) {
   const load = useJson<DetailData>(`/api/market/${w.lawd}?months=6${typeQ(w.type)}`);
@@ -1008,6 +1012,8 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
                 maxPrice={maxPrice}
                 onOpen={() => openMapWatch(w)}
                 onRemove={() => {
+                  if (!okToUnwatch(watch.find((x) => x.lawd === w.lawd && x.dong === w.dong && x.aptName === w.name))) return;
+                  focusNext('[aria-label^="관심 단지에서 빼기"]');
                   setMapWatch(mapWatch.filter((x) => x.id !== w.id));
                   if (watch.some((x) => x.lawd === w.lawd && x.dong === w.dong && x.aptName === w.name)) setWatch(watch.filter((x) => !(x.lawd === w.lawd && x.dong === w.dong && x.aptName === w.name)));
                 }}
@@ -1023,7 +1029,11 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
                   setPlace({ province: x.province, district: x.district });
                   openComplex(x.key, x.district);
                 }}
-                onRemove={(x) => setWatch(watch.filter((y) => y !== x))}
+                onRemove={(x) => {
+                  if (!okToUnwatch(x)) return;
+                  setWatch(watch.filter((y) => y !== x));
+                  focusNext('[aria-label^="관심 단지에서 빼기"]');
+                }}
               />
             ))}
           </ul>

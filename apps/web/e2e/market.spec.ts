@@ -143,6 +143,11 @@ test('실거래가: 관심 단지 저장, 다시 열기, 빼기', async ({ page 
   await page.getByRole('region', { name: '관심 단지' }).getByRole('button', { name: /^푸른숲마을/ }).click();
   await expect(page.locator('#market-gu')).toContainText('노원구');
   await expect(page.getByRole('button', { name: '★ 관심 단지' })).toBeVisible();
+  // 담은 때의 값이 사라지니 먼저 묻는다: 아니요면 그대로
+  page.once('dialog', (d) => void d.dismiss());
+  await page.getByRole('button', { name: '관심 단지에서 빼기: 푸른숲마을' }).click();
+  await expect(page.getByRole('button', { name: '관심 단지에서 빼기: 푸른숲마을' })).toBeVisible();
+  page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: '관심 단지에서 빼기: 푸른숲마을' }).click();
   await expect(page.getByRole('heading', { name: '관심 단지' })).toBeHidden();
 });

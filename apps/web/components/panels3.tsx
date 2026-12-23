@@ -1,7 +1,7 @@
 'use client';
 
 import { useOtherTab } from '@/lib/otherTab';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKept } from '@/lib/kept';
 import {
   DEAL_RULES,
@@ -282,6 +282,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [loaded, setLoaded] = useState(false);
 
+  const asRead = useRef('');
   const read = () => {
     try {
       const raw = localStorage.getItem(CHECK_KEY);
@@ -290,6 +291,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
         setContract(s.contract || loadDealDates().contract);
         if (s.balanceDays) setBalanceDays(s.balanceDays);
         if (s.done) setDone(s.done);
+        asRead.current = JSON.stringify([s.contract, s.balanceDays, s.done]);
       }
     } catch {
       /* 무시 */
@@ -301,6 +303,10 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   useOtherTab(CHECK_KEY, read);
   useEffect(() => {
     if (!loaded) return;
+    // 읽은 그대로면 다시 쓰지 않는다: 그 사이 다른 탭이 저장한 것을 옛 값으로 덮지 않게
+    const now = JSON.stringify([contract, balanceDays, done]);
+    if (now === asRead.current) return;
+    asRead.current = now;
     try {
       // '돈 내는 일정'이 같은 곳에 둔 전월세 만기(leaseEnd)를 지우지 않게 합쳐서 저장한다
       const cur = JSON.parse(localStorage.getItem(CHECK_KEY) ?? '{}') as Record<string, unknown>;
@@ -561,7 +567,7 @@ export function ProgressLog({ cash, needed, stage }: { cash: number; needed: num
                 <span className="num">{e.month}</span>
                 <span className="num">{won(e.cash)} / {won(e.needed)}</span>
                 <span className="text-mute">{e.stage}단계</span>
-                <button type="button" onClick={() => { setLog((l) => l.filter((x) => x.month !== e.month)); focusNext(log.length > 1 ? '#progress-log' : '#progress-add'); }} className="min-h-11 px-2 text-mute underline" aria-label={`${e.month} 기록 지우기`}>
+                <button type="button" onClick={() => { if (!window.confirm(`${e.month} 기록을 지울까요?${e.month === month ? '' : ' 지난달 기록은 다시 넣을 수 없어요.'}`)) return; setLog((l) => l.filter((x) => x.month !== e.month)); focusNext(log.length > 1 ? '#progress-log' : '#progress-add'); }} className="min-h-11 px-2 text-mute underline" aria-label={`${e.month} 기록 지우기`}>
                   지우기
                 </button>
               </li>
