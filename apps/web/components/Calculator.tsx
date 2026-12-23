@@ -1,5 +1,6 @@
 'use client';
 
+import { useOtherTab } from '@/lib/otherTab';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { PanelBoundary } from './ErrorBoundary';
@@ -92,6 +93,22 @@ const DEFAULT_STATE: State = {
   sale: DEFAULT_SALE,
   household: DEFAULT_HOUSEHOLD,
 };
+
+/** 저장된 비교 목록. 가져온 파일로 들어온 것도 숫자 칸을 검증한다. 목록이 아니면 null */
+function readScenarios(): Scenario[] | null {
+  const list = JSON.parse(localStorage.getItem(SCENARIO_KEY) ?? '[]') as unknown;
+  if (!Array.isArray(list)) return null;
+  return list
+    .filter((sc): sc is Scenario => typeof sc === 'object' && sc !== null && typeof (sc as Scenario).input === 'object' && (sc as Scenario).input !== null)
+    .slice(0, 6)
+    .map((sc) => {
+      const inp = { ...cleanNumbers({ ...DEFAULT_STATE.input, ...sc.input }, DEFAULT_STATE.input), owner: toSupportedOwner(sc.input.owner) };
+      // 금리 유형·대출 기관도 지금 상태와 같은 기준으로 검증한다
+      if (!RATE_TYPES.some(([t]) => t === inp.rateType)) inp.rateType = DEFAULT_STATE.input.rateType;
+      if (inp.lender !== 'bank' && inp.lender !== 'nonBank') inp.lender = DEFAULT_STATE.input.lender;
+      return { ...sc, name: String(sc.name ?? ''), input: inp };
+    });
+}
 
 /**
  * 도구 화면은 표와 그래프가 많아 무겁다. 조건을 치는 동안에는 입력 칸과 위 결과를 먼저 그리고 도구는 그다음에 그린다.
@@ -428,22 +445,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     // 불러온 값을 바뀐 값으로 보고 빈칸 표시를 지우지 않게 한다
     setPrevInput(next.input);
     try {
-      const raw = localStorage.getItem(SCENARIO_KEY);
-      const list = JSON.parse(raw ?? '[]') as unknown;
-      // 가져온 파일로 들어온 비교 목록도 숫자 칸을 검증한다
-      if (Array.isArray(list))
-        setScenarios(
-          list
-            .filter((sc): sc is Scenario => typeof sc === 'object' && sc !== null && typeof (sc as Scenario).input === 'object' && (sc as Scenario).input !== null)
-            .slice(0, 6)
-            .map((sc) => {
-              const inp = { ...cleanNumbers({ ...DEFAULT_STATE.input, ...sc.input }, DEFAULT_STATE.input), owner: toSupportedOwner(sc.input.owner) };
-              // 금리 유형·대출 기관도 지금 상태와 같은 기준으로 검증한다
-              if (!RATE_TYPES.some(([t]) => t === inp.rateType)) inp.rateType = DEFAULT_STATE.input.rateType;
-              if (inp.lender !== 'bank' && inp.lender !== 'nonBank') inp.lender = DEFAULT_STATE.input.lender;
-              return { ...sc, name: String(sc.name ?? ''), input: inp };
-            }),
-        );
+      setScenarios(readScenarios() ?? []);
       const last = view === 'calc' ? sessionStorage.getItem(TAB_KEY) : null;
       if (TABS.some(([t]) => t === last)) setTab(last as Tab);
     } catch {
@@ -479,6 +481,14 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     }
   }, [blank, loaded, firstVisit, state]);
 
+  useOtherTab(SCENARIO_KEY, () => {
+    try {
+      const list = readScenarios();
+      if (list) setScenarios(list);
+    } catch {
+      /* 무시 */
+    }
+  });
   useEffect(() => {
     if (!loaded) return;
     try {

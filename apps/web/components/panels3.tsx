@@ -1,5 +1,6 @@
 'use client';
 
+import { useOtherTab } from '@/lib/otherTab';
 import { useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
 import {
@@ -281,7 +282,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [loaded, setLoaded] = useState(false);
 
-  useEffect(() => {
+  const read = () => {
     try {
       const raw = localStorage.getItem(CHECK_KEY);
       if (raw) {
@@ -295,7 +296,9 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
     }
     if (!localStorage.getItem(CHECK_KEY)) setContract(loadDealDates().contract);
     setLoaded(true);
-  }, []);
+  };
+  useEffect(read, []);
+  useOtherTab(CHECK_KEY, read);
   useEffect(() => {
     if (!loaded) return;
     try {
@@ -478,7 +481,7 @@ const LOG_KEY = 'homeready.progress.v1';
 export function ProgressLog({ cash, needed, stage }: { cash: number; needed: number; stage: ReadinessStage }) {
   const [log, setLog] = useState<LogEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
+  const read = () => {
     try {
       const raw = localStorage.getItem(LOG_KEY);
       const v: unknown = raw ? JSON.parse(raw) : null;
@@ -488,7 +491,9 @@ export function ProgressLog({ cash, needed, stage }: { cash: number; needed: num
       /* 무시 */
     }
     setLoaded(true);
-  }, []);
+  };
+  useEffect(read, []);
+  useOtherTab(LOG_KEY, read);
   useEffect(() => {
     if (!loaded) return;
     try {

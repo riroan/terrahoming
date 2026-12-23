@@ -1,5 +1,6 @@
 'use client';
 
+import { useOtherTab } from '@/lib/otherTab';
 import { Retry } from './Retry';
 import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -71,14 +72,16 @@ const baseOf = (c: Complex): Watch['base'] => {
 };
 function useWatchlist(): [Watch[], (w: Watch[]) => void] {
   const [list, setList] = useState<Watch[]>([]);
-  useEffect(() => {
+  const read = () => {
     try {
       const v = JSON.parse(localStorage.getItem(WATCH_KEY) ?? '[]');
       if (Array.isArray(v)) setList(v.filter((x) => x && typeof x.key === 'string' && typeof x.lawd === 'string'));
     } catch {
       /* 깨진 값은 무시 */
     }
-  }, []);
+  };
+  useEffect(read, []);
+  useOtherTab(WATCH_KEY, read);
   const save = (w: Watch[]) => {
     setList(w);
     try {

@@ -1,5 +1,6 @@
 'use client';
 
+import { useOtherTab } from '@/lib/otherTab';
 import { useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
 import {
@@ -303,6 +304,13 @@ export function VisitNotesPanel({ maxPrice, onUsePrice, cliffsFor }: { maxPrice?
       /* 무시 */
     }
   }, []);
+  useOtherTab(VISITS_KEY, () => {
+    try {
+      setVisits(cleanVisits(JSON.parse(localStorage.getItem(VISITS_KEY) ?? '[]')));
+    } catch {
+      /* 무시 */
+    }
+  });
   const save = (next: Visit[]) => {
     setVisits(next);
     try {
@@ -579,7 +587,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
   };
   const [offers, setOffers] = useState<OfferDraft[]>([]);
   const [years, setYears] = useState(5);
-  useEffect(() => {
+  const read = () => {
     let list: OfferDraft[] = [];
     try {
       const raw = JSON.parse(localStorage.getItem(OFFERS_KEY) ?? 'null') as { offers?: unknown; years?: unknown } | null;
@@ -600,8 +608,10 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
       /* 무시 */
     }
     setOffers(list.length ? list : [blank(0), blank(1)]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(read, []);
+  useOtherTab(OFFERS_KEY, read);
   const persist = (next: OfferDraft[], y = years) => {
     setOffers(next);
     try {
@@ -723,7 +733,7 @@ type PlanKey = (typeof PLAN_FIELDS)[number][0];
 
 export function FundingPlanPanel({ input, result, saleCash, leaseDeposit }: { input: PurchaseInput; result: PurchaseResult; saleCash: number; leaseDeposit: number }) {
   const [vals, setVals] = useState<Partial<Record<PlanKey, number>>>({});
-  useEffect(() => {
+  const read = () => {
     try {
       const raw = JSON.parse(localStorage.getItem(FUNDPLAN_KEY) ?? 'null') as Record<string, unknown> | null;
       if (raw && typeof raw === 'object')
@@ -731,7 +741,9 @@ export function FundingPlanPanel({ input, result, saleCash, leaseDeposit }: { in
     } catch {
       /* 무시 */
     }
-  }, []);
+  };
+  useEffect(read, []);
+  useOtherTab(FUNDPLAN_KEY, read);
   const set = (k: PlanKey, v: number) => {
     const next = { ...vals, [k]: Math.max(0, v) };
     setVals(next);

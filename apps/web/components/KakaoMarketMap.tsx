@@ -1,5 +1,6 @@
 'use client';
 
+import { useOtherTab } from '@/lib/otherTab';
 import { fetchJson } from '@/lib/fetchJson';
 import { Retry } from './Retry';
 import { kaptLine, type KaptSummary } from '@/lib/kaptLine';
@@ -110,14 +111,18 @@ export const short = (v: number) => (v >= 10_000 ? `${+(v / 10_000).toFixed(1)}�
 /** 다음 접속에도 기억하는 값 (localStorage, JSON). 처음 그릴 때는 init (서버 렌더와 맞추려고) */
 export function useStored<T>(key: string, init: T): [T, (v: T) => void] {
   const [v, setV] = useState(init);
-  useEffect(() => {
+  const read = () => {
     try {
       const s: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
       if (Array.isArray(init)) {
         if (Array.isArray(s)) setV(s.filter((x) => x !== null) as T);
       } else if (s !== null && typeof s === typeof init) setV((typeof init === 'object' ? { ...init, ...(s as object) } : s) as T);
     } catch {}
-  }, [key]);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(read, [key]);
+  // 쌓아 두는 목록만 맞춘다 (지도 필터 같은 보기 설정은 탭마다 다르게 둘 수 있다)
+  useOtherTab(key, () => Array.isArray(init) && read());
   return [v, (n: T) => {
     setV(n);
     try {

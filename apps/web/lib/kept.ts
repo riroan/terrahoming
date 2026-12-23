@@ -21,9 +21,19 @@ function read(): Record<string, unknown> {
   }
 }
 const snapshot = () => (cur ??= read());
+/** 다른 탭이 바꾸면 다시 읽는다 */
+const onStorage = (e: StorageEvent) => {
+  if (e.key !== KEY && e.key !== null) return;
+  cur = null;
+  for (const f of subs) f();
+};
 const subscribe = (f: () => void) => {
+  if (subs.size === 0) window.addEventListener('storage', onStorage);
   subs.add(f);
-  return () => subs.delete(f);
+  return () => {
+    subs.delete(f);
+    if (subs.size === 0) window.removeEventListener('storage', onStorage);
+  };
 };
 
 function write(name: string, value: Value) {

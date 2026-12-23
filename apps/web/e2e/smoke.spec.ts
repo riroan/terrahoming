@@ -1414,3 +1414,38 @@ test('보던 도구는 새로고침하거나 시세 지도에 다녀와도 그�
   await page.reload();
   await expect(page.getByRole('tab', { name: '한도 늘리기' })).toHaveAttribute('aria-selected', 'true');
 });
+
+test('두 탭에서 번갈아 적어도 임장 노트·비교 목록·매수 절차가 서로를 지우지 않는다', async ({ page, context }) => {
+  const open = async (p: typeof page, group: string, tab: string) => {
+    await p.getByLabel('도구 묶음').getByRole('button', { name: group }).click();
+    await p.getByRole('tab', { name: tab }).click();
+  };
+  const other = await context.newPage();
+  for (const p of [page, other]) {
+    await p.goto('/');
+    await open(p, '살 준비', '임장 노트');
+  }
+  const add = async (p: typeof page, name: string) => {
+    await p.getByLabel('본 집 이름 (단지·동·호)').fill(name);
+    await p.getByRole('button', { name: '노트 추가' }).click();
+  };
+  await add(page, '첫째집');
+  await expect(other.getByText('첫째집').first()).toBeVisible();
+  await add(other, '둘째집');
+  await expect(page.getByText('둘째집').first()).toBeVisible();
+  const names = () => page.evaluate(() => (JSON.parse(localStorage.getItem('homeready.visits.v1')!) as { name: string }[]).map((v) => v.name));
+  expect(await names()).toEqual(['첫째집', '둘째집']);
+
+  for (const p of [page, other]) await open(p, '살 준비', '매수 절차');
+  await page.getByRole('tabpanel').getByRole('checkbox').nth(0).click();
+  await expect(other.getByRole('tabpanel').getByRole('checkbox').nth(0)).toBeChecked();
+  await other.getByRole('tabpanel').getByRole('checkbox').nth(1).click();
+  await expect(page.getByRole('tabpanel').getByRole('checkbox').nth(1)).toBeChecked();
+  await expect(page.getByRole('tabpanel').getByRole('checkbox').nth(0)).toBeChecked();
+
+  const saved = (p: typeof page) => p.evaluate(() => (JSON.parse(localStorage.getItem('homeready.scenarios.v1') ?? '[]') as unknown[]).length);
+  await page.getByRole('button', { name: '비교에 추가' }).click();
+  await expect.poll(() => saved(other)).toBe(1);
+  await other.getByRole('button', { name: '비교에 추가' }).click();
+  await expect.poll(() => saved(page)).toBe(2);
+});
