@@ -1395,3 +1395,22 @@ test('도구 저장값이 깨져 있으면 기본값으로 연다', async ({ pag
   await expect(page.getByRole('button', { name: '증여 + 빌리기' })).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
 });
+
+test('보던 도구는 새로고침하거나 시세 지도에 다녀와도 그대로 열려 있다', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '살 준비' }).click();
+  await page.getByRole('tab', { name: '매수 절차' }).click();
+  const tab = page.getByRole('tab', { name: '매수 절차' });
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await page.reload();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: '메뉴' }).click();
+  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: /시세 지도/ }).click();
+  await expect(page).toHaveURL(/\/map/);
+  await page.goBack();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  // 모르는 값이면 첫 도구
+  await page.evaluate(() => sessionStorage.setItem('homeready.tab', 'nope'));
+  await page.reload();
+  await expect(page.getByRole('tab', { name: '한도 늘리기' })).toHaveAttribute('aria-selected', 'true');
+});

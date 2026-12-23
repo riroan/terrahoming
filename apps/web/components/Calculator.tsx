@@ -226,6 +226,8 @@ function placeName(p: Province, d: string) {
 
 /** 계산기에서 옮겨 '살까 말까' 탭에서만 보이는 도구 */
 const DECIDE_TABS: Tab[] = ['rent', 'invest'];
+/** 보던 도구: 다른 화면에 다녀오거나 새로고침해도 그 도구로 돌아온다 (브라우저 탭을 닫으면 처음으로) */
+const TAB_KEY = 'homeready.tab';
 
 /** view='decide': '살까 말까' 탭. 계산기와 같은 조건(저장값)을 쓰되 매매가·현금·소득만 보이고 두 비교 도구만 그린다 */
 export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide' } = {}) {
@@ -442,10 +444,13 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               return { ...sc, name: String(sc.name ?? ''), input: inp };
             }),
         );
+      const last = view === 'calc' ? sessionStorage.getItem(TAB_KEY) : null;
+      if (TABS.some(([t]) => t === last)) setTab(last as Tab);
     } catch {
       /* 무시 */
     }
     setLoaded(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 화면이 바뀌는 그 순간 저장한다: 그린 뒤로 미루면(useEffect) 바로 새로고침하거나 닫을 때 마지막 값을 잃는다
@@ -564,7 +569,14 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const seenTab = useRef<Tab | null>(null);
   useEffect(() => {
     if (!loaded || view !== 'calc') return;
-    if (seenTab.current !== null && seenTab.current !== activeTab) track('view', `tab:${activeTab}`);
+    if (seenTab.current !== null && seenTab.current !== activeTab) {
+      track('view', `tab:${activeTab}`);
+      try {
+        sessionStorage.setItem(TAB_KEY, activeTab);
+      } catch {
+        /* 무시 */
+      }
+    }
     seenTab.current = activeTab;
   }, [activeTab, loaded, view]);
   lastInGroup.current[groupOf(activeTab)] = activeTab;
