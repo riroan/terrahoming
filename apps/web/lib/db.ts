@@ -161,8 +161,8 @@ const ALTERS = ['ALTER TABLE complexes ADD COLUMN build_year SMALLINT NULL', 'AL
 
 export function ensureSchema(): Promise<void> {
   schemaReady ??= (async () => {
-    for (const sql of SCHEMA) await db().query(sql);
-    for (const sql of ALTERS) await db().query(sql).catch((e: { errno?: number }) => { if (e.errno !== 1060) throw e; });
+    for (const sql of SCHEMA) await run(sql, [], WRITE_TIMEOUT_MS);
+    for (const sql of ALTERS) await run(sql, [], WRITE_TIMEOUT_MS).catch((e: { errno?: number }) => { if (e.errno !== 1060) throw e; });
   })().catch((e) => {
     schemaReady = null; // 다음에 다시 시도
     throw e;
@@ -170,17 +170,39 @@ export function ensureSchema(): Promise<void> {
   return schemaReady;
 }
 
-export async function query<T extends RowDataPacket>(sql: string, params: unknown[] = []): Promise<T[]> {
+/** 읽기는 이 안에 첫 응답이 와야 한다. 화면이 기다리므로 짧게 */
+const READ_TIMEOUT_MS = 10_000;
+/** 쓰기는 배치가 한 번에 많이 넣어서 넉넉히 */
+const WRITE_TIMEOUT_MS = 120_000;
+
+/**
+ * DB가 거절도 답도 없이 멈추면(노드 장애로 끊긴 연결 등) 시간이 지나 오류로 끝낸다.
+ * mysql2의 timeout은 오류만 내고 멈춘 연결을 풀에 돌려놓으므로, 그 연결은 여기서 버린다
+ */
+async function run<T extends RowDataPacket[] | ResultSetHeader>(sql: string, params: unknown[], timeout: number): Promise<T> {
+  const conn = await db().getConnection();
+  let stuck = false;
+  try {
+    const [r] = await conn.query<T>({ sql, timeout }, params);
+    return r;
+  } catch (e) {
+    stuck = (e as { code?: string }).code === 'PROTOCOL_SEQUENCE_TIMEOUT';
+    throw e;
+  } finally {
+    if (stuck) conn.destroy();
+    else conn.release();
+  }
+}
+
+export async function query<T extends RowDataPacket>(sql: string, params: unknown[] = [], timeout = READ_TIMEOUT_MS): Promise<T[]> {
   await ensureSchema();
-  const [rows] = await db().query<T[]>(sql, params);
-  return rows;
+  return run<T[]>(sql, params, timeout);
 }
 
 /** 쓰기. INSERT면 새 행 id를 돌려준다 */
 export async function exec(sql: string, params: unknown[] = []): Promise<number> {
   await ensureSchema();
-  const [r] = await db().query<ResultSetHeader>(sql, params);
-  return r.insertId;
+  return (await run<ResultSetHeader>(sql, params, WRITE_TIMEOUT_MS)).insertId;
 }
 
 /** 여러 파드가 떠도 배치는 하나만 돈다 (MySQL 이름 잠금). 못 잡으면 null */

@@ -137,6 +137,7 @@ export async function userOfToken(token: string | undefined): Promise<SessionUse
   const [u] = await query<RowDataPacket>(
     'SELECT u.id, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at >= UTC_TIMESTAMP()',
     [key],
+    3_000, // 모든 화면이 이 조회를 거친다: DB가 멈추면 오래 붙잡지 않고 들여보낸다 (proxy.ts)
   );
   if (!u) {
     sessionCache.delete(key);
