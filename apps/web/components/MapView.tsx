@@ -8,7 +8,7 @@ import { calcPurchase, checkPolicyLoans, getRuleSet, maxAffordablePrice, type Pu
 import { useStored } from './KakaoMarketMap';
 import { KakaoPresaleMap } from './KakaoPresaleMap';
 import { MarketPanel, type Evaluate } from './MarketPanel';
-import { Skeleton } from './ui';
+import { Skeleton, focusNext } from './ui';
 import { DECIDE_HANDOFF_KEY, type DecideHandoff } from '@/lib/handoff';
 import { track } from './Usage';
 import { readMapBasis } from '@/lib/mapBasis';
@@ -101,7 +101,7 @@ export function MapView() {
               key={k}
               type="button"
               aria-pressed={type === k}
-              onClick={() => { if (k !== type) track('view', `map:${k}`); setType(k); }}
+              onClick={() => { if (k !== type) track('view', `map:${k}`); setType(k); focusNext('[aria-label="주택 종류"] [aria-pressed="true"]'); }}
               className={`min-h-10 rounded-md px-2 text-sm min-[360px]:px-3 ${type === k ? 'bg-panel font-bold shadow-sm' : 'text-mute hover:text-ink'}`}
             >
               {label}

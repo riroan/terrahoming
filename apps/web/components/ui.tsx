@@ -463,6 +463,13 @@ export function niceStep(v: number): number {
   return 10 * p;
 }
 
+/** 누른 버튼이 화면에서 사라지면 키보드·화면낭독기의 자리가 맨 위로 튄다: 그때만 이어서 쓸 곳으로 옮긴다 */
+export function focusNext(selector: string) {
+  requestAnimationFrame(() => {
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>(selector)?.focus();
+  });
+}
+
 /**
  * 그래프가 놓인 자리의 폭. 요소가 붙는 순간마다 잰다: 자료가 모자라 안 그리다가 나중에 그려도 놓치지 않고, 첫 그림부터 맞는 폭이다
  */

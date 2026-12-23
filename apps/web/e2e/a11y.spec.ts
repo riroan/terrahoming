@@ -111,3 +111,15 @@ test('접근성: 없는 페이지 (밝은·어두운 모드)', async ({ page }) 
     expect(r.violations.map((v) => `${scheme}: ${v.id} ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
   }
 });
+
+test('누른 버튼이 사라져도 키보드 포커스가 맨 위로 튀지 않는다', async ({ page }) => {
+  await page.goto('/decide');
+  await page.getByRole('button', { name: '살 수 있는 최대 매매가로 비교' }).press('Enter');
+  await expect(page.locator('#decide-forward')).toBeFocused();
+  await page.locator('#decide-forward').press('Enter');
+  await expect(page.locator('#price')).toBeFocused();
+  await page.goto('/');
+  await page.getByRole('tab', { name: '은행 견적 비교' }).click();
+  await page.getByRole('button', { name: '이 견적 빼기' }).first().press('Enter');
+  await expect(page.getByRole('button', { name: '견적 하나 더' })).toBeFocused();
+});

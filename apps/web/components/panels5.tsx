@@ -24,7 +24,7 @@ import {
   type RuleSet,
 } from '@terrahoming/engine';
 import { HOLDING_KEY, useAssessedRatio } from './panels2';
-import { Help, MoneyInput, NumberInput, field, YEARLY_MAX } from './ui';
+import { Help, MoneyInput, NumberInput, field, YEARLY_MAX, focusNext } from './ui';
 
 /* ───────── 한 달 살림 (산 뒤 매달 남는 돈) ───────── */
 const BUDGET_KEY = 'homeready.budget.v1';
@@ -647,14 +647,14 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
             <NumberInput id={`offer-fee-${i}`} label="중도상환수수료" unit="%" value={o.prepayFeePct} step={0.1} onChange={(v) => patch(o.id, { prepayFeePct: v })} />
             <MoneyInput id={`offer-up-${i}`} label="처음 비용 (인지세·보증료 등)" value={o.upfront} onChange={(v) => patch(o.id, { upfront: v })} steps={[5, 10]} />
             {offers.length > 1 && (
-              <button type="button" onClick={() => persist(offers.filter((x) => x.id !== o.id))} className="min-h-11 justify-self-start text-sm text-mute underline">
+              <button type="button" onClick={() => { persist(offers.filter((x) => x.id !== o.id)); focusNext('#offer-add'); }} className="min-h-11 justify-self-start text-sm text-mute underline">
                 이 견적 빼기
               </button>
             )}
           </fieldset>
         ))}
         {offers.length < 3 && (
-          <button type="button" onClick={() => persist([...offers, blank(offers.length, offers)])} className="flex min-h-11 items-center justify-center gap-1.5 self-start rounded-xl border border-dashed border-line px-4 text-sm text-mute hover:border-ink hover:text-ink sm:self-stretch">
+          <button id="offer-add" type="button" onClick={() => persist([...offers, blank(offers.length, offers)])} className="flex min-h-11 items-center justify-center gap-1.5 self-start rounded-xl border border-dashed border-line px-4 text-sm text-mute hover:border-ink hover:text-ink sm:self-stretch">
             {/* 넓은 화면에서는 옆 견적 카드 높이만큼 늘려 빈자리 카드처럼 */}
             <span aria-hidden className="text-lg leading-none">+</span>
             견적 하나 더

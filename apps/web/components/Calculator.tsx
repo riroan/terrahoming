@@ -34,7 +34,7 @@ import {
   COST_RULES,
   DEAL_RULES,
 } from '@terrahoming/engine';
-import { Help, MoneyInput, NumberInput, Select, districtOptions, panel, YEARLY_MAX } from './ui';
+import { Help, MoneyInput, NumberInput, Select, districtOptions, panel, YEARLY_MAX, focusNext } from './ui';
 import { BuyVsInvestPanel } from './panelInvest';
 import { ComparePanel, LeversPanel, RepaymentPanel, SAVINGS_ASSUME, SavingsPanel, SchedulePanel, type Scenario } from './panels';
 import { QuickStart } from './QuickStart';
@@ -853,7 +853,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           <div className="sm:col-span-1">
             <span className="mb-1 block text-sm text-mute">매매가</span>
             <p className="num text-lg font-bold">{won(result.price)}</p>
-            <button type="button" onClick={() => setState((s) => ({ ...s, mode: 'forward', input: { ...s.input, price: Math.round(result.price) } }))} className="min-h-9 text-left text-[13px] text-mute underline">
+            <button id="decide-forward" type="button" onClick={() => { setState((s) => ({ ...s, mode: 'forward', input: { ...s.input, price: Math.round(result.price) } })); focusNext('#price'); }} className="min-h-11 text-left text-[13px] text-mute underline">
               &apos;얼마짜리까지 되나&apos;의 최대 매매가예요. 다른 가격으로 비교하기
             </button>
           </div>
@@ -864,7 +864,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
         <MoneyInput id="income" label="세전 연소득" value={shownValue('annualIncome')} onChange={(v) => set('annualIncome', v)} {...req('annualIncome')} noSteps />
       </div>
       {mode === 'forward' && !blocked && (
-        <button type="button" onClick={() => setState((s) => ({ ...s, mode: 'reverse' }))} className="min-h-9 justify-self-start text-[13px] font-bold underline underline-offset-2">
+        <button type="button" onClick={() => { setState((s) => ({ ...s, mode: 'reverse' })); focusNext('#decide-forward'); }} className="min-h-11 justify-self-start text-[13px] font-bold underline underline-offset-2">
           살 수 있는 최대 매매가로 비교
         </button>
       )}

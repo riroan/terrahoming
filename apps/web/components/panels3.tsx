@@ -19,7 +19,7 @@ import {
   type ReadinessStage,
   type RuleSet,
 } from '@terrahoming/engine';
-import { Help, LineChart, MoneyInput, NumberInput } from './ui';
+import { Help, LineChart, MoneyInput, NumberInput, focusNext } from './ui';
 
 export const RATE_TYPE_NAME = { variable: '변동형', mixed: '혼합형', periodic: '주기형', fixed: '고정형' } as const;
 
@@ -521,7 +521,7 @@ export function ProgressLog({ cash, needed, stage }: { cash: number; needed: num
         <div>
           <h3 className="flex items-center gap-0.5 text-base font-bold">매달 진행 기록<Help term="진행 기록">한 달에 한 번 보유 현금을 기록하면 실제로 얼마나 모으고 있는지 보여 줘요.</Help></h3>
         </div>
-        <button type="button" onClick={record} className="min-h-11 rounded-lg border border-ink px-4 text-sm font-bold hover:bg-ink hover:text-stone">
+        <button id="progress-add" type="button" onClick={record} className="min-h-11 rounded-lg border border-ink px-4 text-sm font-bold hover:bg-ink hover:text-stone">
           {recordedThisMonth ? `${month} 기록 고치기` : `${month} 기록하기`} ({won(cash)})
         </button>
       </div>
@@ -554,14 +554,14 @@ export function ProgressLog({ cash, needed, stage }: { cash: number; needed: num
       )}
       {log.length > 0 && (
         <details className="mt-2 text-sm">
-          <summary className="flex min-h-11 cursor-pointer items-center font-bold">기록 {log.length}개</summary>
+          <summary id="progress-log" className="flex min-h-11 cursor-pointer items-center font-bold">기록 {log.length}개</summary>
           <ul className="grid gap-1">
             {[...log].reverse().map((e) => (
               <li key={e.month} className="flex items-center justify-between gap-3 border-b border-line py-1.5">
                 <span className="num">{e.month}</span>
                 <span className="num">{won(e.cash)} / {won(e.needed)}</span>
                 <span className="text-mute">{e.stage}단계</span>
-                <button type="button" onClick={() => setLog((l) => l.filter((x) => x.month !== e.month))} className="min-h-9 px-2 text-mute underline" aria-label={`${e.month} 기록 지우기`}>
+                <button type="button" onClick={() => { setLog((l) => l.filter((x) => x.month !== e.month)); focusNext(log.length > 1 ? '#progress-log' : '#progress-add'); }} className="min-h-11 px-2 text-mute underline" aria-label={`${e.month} 기록 지우기`}>
                   지우기
                 </button>
               </li>
