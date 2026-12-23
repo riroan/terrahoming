@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import mysql, { type Pool, type ResultSetHeader, type RowDataPacket } from 'mysql2/promise';
 
 /**
@@ -174,6 +175,8 @@ export function ensureSchema(): Promise<void> {
 const READ_TIMEOUT_MS = 10_000;
 /** 쓰기는 배치가 한 번에 많이 넣어서 넉넉히 */
 const WRITE_TIMEOUT_MS = 120_000;
+/** 배치 안에서는 기다리는 화면이 없으니 읽기도 넉넉히 (느린 읽기 한 번에 배치가 통째로 멈추지 않게) */
+const inBatch = new AsyncLocalStorage<true>();
 
 /**
  * DB가 거절도 답도 없이 멈추면(노드 장애로 끊긴 연결 등) 시간이 지나 오류로 끝낸다.
@@ -194,7 +197,7 @@ async function run<T extends RowDataPacket[] | ResultSetHeader>(sql: string, par
   }
 }
 
-export async function query<T extends RowDataPacket>(sql: string, params: unknown[] = [], timeout = READ_TIMEOUT_MS): Promise<T[]> {
+export async function query<T extends RowDataPacket>(sql: string, params: unknown[] = [], timeout = inBatch.getStore() ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS): Promise<T[]> {
   await ensureSchema();
   return run<T[]>(sql, params, timeout);
 }
@@ -209,15 +212,20 @@ export async function exec(sql: string, params: unknown[] = []): Promise<number>
 export async function withLock<T>(name: string, fn: () => Promise<T>): Promise<T | null> {
   await ensureSchema();
   const conn = await db().getConnection();
+  let lost = false;
   try {
     const [r] = await conn.query<RowDataPacket[]>('SELECT GET_LOCK(?, 0) AS ok', [name]);
     if (r[0]?.ok !== 1) return null;
     try {
-      return await fn();
+      return await inBatch.run(true, fn);
     } finally {
-      await conn.query('SELECT RELEASE_LOCK(?)', [name]);
+      // 몇 시간 쉬던 연결이라 끊겨 있을 수 있다. 끊기면 잠금은 저절로 풀리니, 끝난 일을 실패로 만들지 않는다
+      await conn.query({ sql: 'SELECT RELEASE_LOCK(?)', timeout: READ_TIMEOUT_MS }, [name]).catch(() => {
+        lost = true;
+      });
     }
   } finally {
-    conn.release();
+    if (lost) conn.destroy();
+    else conn.release();
   }
 }

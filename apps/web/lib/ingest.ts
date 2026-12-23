@@ -36,9 +36,9 @@ export const MAP_AREAS = [
   ...GYEONGGI_DISTRICTS.map((d) => ({ code: d.code, name: `경기도 ${d.name}` })),
 ];
 
-async function monthFetchedAt(kind: Kind, lawd: string, ymd: string): Promise<number | null> {
-  const r = await query<RowDataPacket>('SELECT fetched_at FROM molit_months WHERE kind = ? AND lawd = ? AND ymd = ?', [kind, lawd, ymd]);
-  return r[0] ? new Date(r[0].fetched_at as Date).getTime() : null;
+async function savedMonth(kind: Kind, lawd: string, ymd: string): Promise<{ at: number; count: number } | null> {
+  const r = await query<RowDataPacket>('SELECT fetched_at, row_count FROM molit_months WHERE kind = ? AND lawd = ? AND ymd = ?', [kind, lawd, ymd]);
+  return r[0] ? { at: new Date(r[0].fetched_at as Date).getTime(), count: Number(r[0].row_count) } : null;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -105,15 +105,17 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
           // 확인하는 동안 다른 쪽이 예산을 넘지 않게 먼저 자리를 잡아 둔다
           inFlight++;
           try {
-            const have = await monthFetchedAt(kind, lawd, ymd);
+            const have = await savedMonth(kind, lawd, ymd);
             // 지난 달 자료는 이미 있으면 다시 받지 않는다. 최근 달은 6시간 안에 받았을 때만 건너뛴다
             // (실패 뒤 바로 다시 돌릴 때용. 20시간으로 두었더니 낮에 수동으로 한 번 돌리면 다음 날 새벽 갱신이 빠졌다)
-            if (have !== null && (!fresh.has(ymd) || Date.now() - have < 6 * 3600_000)) {
+            if (have !== null && (!fresh.has(ymd) || Date.now() - have.at < 6 * 3600_000)) {
               res.skipped++;
               continue;
             }
             // 받는 동안은 자리와 실제 호출이 겹쳐 세져 예산보다 조금 일찍 멈출 수 있다 (넘지는 않는다)
             const rows = await fetchMonthUncached(kind, lawd, ymd);
+            // 거래가 여럿 있던 달이 갑자기 0건이면 API 쪽 문제로 보고 있던 자료를 지킨다 (취소 신고로 다 사라질 수는 없다)
+            if (!rows.length && (have?.count ?? 0) >= 10) throw new Error(`0건 응답 (있던 ${have!.count}건을 그대로 둠)`);
             await saveMonthToDb(kind, lawd, ymd, rows);
             forgetMonth(kind, lawd, ymd);
             res.fetched++;
@@ -131,8 +133,19 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
     );
     res.apiCalls = apiCalls.count - start;
 
-    await buildAreaStats(o.now);
-    res.geocodeCalls = await geocodeComplexes(o.maxGeocode, o.now);
+    // 한 단계가 실패해도 뒤 단계는 돌린다. 이 둘이 실패하면 끝에서 실패로 알려 다시 돌게 한다
+    const broken: string[] = [];
+    const step = async (name: string, run: () => Promise<void>) => {
+      try {
+        await run();
+      } catch (e) {
+        broken.push(`${name}: ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`);
+      }
+    };
+    await step('구·동 집계', () => buildAreaStats(o.now));
+    await step('단지 등록·좌표', async () => {
+      res.geocodeCalls = await geocodeComplexes(o.maxGeocode, o.now);
+    });
     // 청약홈 분양 공고 (실패해도 실거래 배치는 끝까지)
     try {
       res.presale = await ingestPresales({ now: o.now, kakaoKey: kakaoRestKey() });
@@ -149,6 +162,7 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
     const kp = res.kapt;
 
     const note = [
+      broken.length ? `실패한 단계: ${broken.join('; ')}` : '',
       refusedKinds.size ? `거절된 API: ${[...refusedKinds].join(',')}` : '',
       res.stoppedByBudget ? '호출 예산 소진' : '',
       errors.length ? `실패 예: ${errors.join('; ')}` : '',
@@ -156,6 +170,10 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
       ps?.resultsRefused ? '청약 경쟁률 API 거절(활용신청 확인)' : '',
       kp?.refused ? `${kp.refused}(활용신청 확인)` : '',
     ].filter(Boolean).join(' / ').slice(0, 500) || null; // note VARCHAR(500)
+    if (broken.length) {
+      await exec('UPDATE ingest_runs SET api_calls = ?, geocode_calls = ?, failed = ?, note = ? WHERE id = ?', [res.apiCalls, res.geocodeCalls, res.failed, note, id]);
+      throw new Error(note ?? '실패');
+    }
     await exec('UPDATE ingest_runs SET finished_at = UTC_TIMESTAMP(), api_calls = ?, geocode_calls = ?, failed = ?, note = ? WHERE id = ?', [res.apiCalls, res.geocodeCalls, res.failed, note, id]);
     console.log(`[ingest] 국토부 ${res.apiCalls}번 (받음 ${res.fetched}, 건너뜀 ${res.skipped}, 실패 ${res.failed}), 카카오 ${res.geocodeCalls}번${ps ? `, 청약홈 ${ps.calls}번 (공고 ${ps.notices}, 분양가 ${ps.models}, 좌표 ${ps.geocoded}, 당첨 결과 ${ps.results})` : ''}${kp ? `, K-apt ${kp.calls}번 (단지 ${kp.fetched}, 실거래와 짝 ${kp.matched})` : ''}${note ? ` / ${note}` : ''}`);
     return res;
