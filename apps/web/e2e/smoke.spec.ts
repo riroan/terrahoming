@@ -1502,3 +1502,24 @@ test('백업 가져오기: 저장 공간이 모자라면 일부만 바꾸지 않
   expect(visits).toContain('원래 집');
   expect(offers ?? '').not.toContain('가져온');
 });
+
+test('은행 견적: 값을 적은 견적은 빼기 전에 묻고, 빈 견적은 바로 뺀다', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('homeready.offers.v1')) return;
+    const o = { amount: null, ratePct: null, prepayFeePct: 1.2, upfront: 15 };
+    localStorage.setItem('homeready.offers.v1', JSON.stringify({ years: 5, offers: [{ ...o, id: 'a', name: '적은 은행', ratePct: 3.9 }, { ...o, id: 'b', name: '빈 은행' }, { ...o, id: 'c', name: '남는 은행' }] }));
+  });
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '대출' }).click();
+  await page.getByRole('tab', { name: '은행 견적 비교' }).click();
+  const drop = (name: string) => page.getByRole('group', { name: `${name} 견적` }).getByRole('button', { name: '이 견적 빼기' });
+  let asked = 0;
+  page.on('dialog', (d) => { asked++; void d.dismiss(); });
+  await drop('빈 은행').click();
+  await expect(page.getByRole('group', { name: '빈 은행 견적' })).toHaveCount(0);
+  expect(asked).toBe(0);
+  await drop('적은 은행').click();
+  expect(asked).toBe(1);
+  await expect(page.getByRole('group', { name: '적은 은행 견적' })).toBeVisible();
+});

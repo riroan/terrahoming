@@ -647,7 +647,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
             <NumberInput id={`offer-fee-${i}`} label="중도상환수수료" unit="%" value={o.prepayFeePct} step={0.1} onChange={(v) => patch(o.id, { prepayFeePct: v })} />
             <MoneyInput id={`offer-up-${i}`} label="처음 비용 (인지세·보증료 등)" value={o.upfront} onChange={(v) => patch(o.id, { upfront: v })} steps={[5, 10]} />
             {offers.length > 1 && (
-              <button type="button" onClick={() => { persist(offers.filter((x) => x.id !== o.id)); focusNext('#offer-add'); }} className="min-h-11 justify-self-start text-sm text-mute underline">
+              <button type="button" onClick={() => { if ((o.ratePct !== null || o.amount !== null) && !window.confirm(`'${o.name}' 견적을 뺄까요? 적은 값은 되돌릴 수 없어요.`)) return; persist(offers.filter((x) => x.id !== o.id)); focusNext('#offer-add'); }} className="min-h-11 justify-self-start text-sm text-mute underline">
                 이 견적 빼기
               </button>
             )}
