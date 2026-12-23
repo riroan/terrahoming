@@ -20,7 +20,9 @@ export function safeNext(p: string | null | undefined): string {
   if (!p || !p.startsWith('/') || p.startsWith('//') || p.includes('\\') || /[\u0000-\u001f]/.test(p)) return '/';
   try {
     const base = 'http://x.invalid';
-    return new URL(p, base).origin === base ? p : '/';
+    const u = new URL(p, base);
+    // '/.//evil.com'은 풀면 '//evil.com'이 된다
+    return u.origin === base && !u.pathname.startsWith('//') ? p : '/';
   } catch {
     return '/';
   }
@@ -80,6 +82,7 @@ export async function exchangeCode(req: NextRequest, code: string): Promise<Goog
       redirect_uri: redirectUri(req),
       grant_type: 'authorization_code',
     }),
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) return null;
   const payload = ((await res.json()) as { id_token?: string }).id_token?.split('.')[1];

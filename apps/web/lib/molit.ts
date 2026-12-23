@@ -291,7 +291,8 @@ export async function fetchRentsOrNull(lawd: string, months: number, type: House
 }
 
 export const VALID_LAWD = /^\d{5}$/;
-export const clampMonths = (v: string | null, def: number) => Math.min(12, Math.max(1, Number(v) || def));
+/** 1~12 정수만. 소수를 그대로 두면 값마다 계산과 캐시가 따로 생겨, 3.0001·3.0002…로 서버 메모리를 채울 수 있었다 */
+export const clampMonths = (v: string | null, def: number) => Math.min(12, Math.max(1, Math.round(Number(v)) || def));
 
 export function errorResponse(e: unknown) {
   if (e instanceof MarketError && e.code === 'no_key') return Response.json({ error: 'no_key' }, { status: 503 });

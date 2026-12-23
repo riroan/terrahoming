@@ -79,13 +79,19 @@ spec:
               memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           volumeMounts:
             # Next.js 캐시 쓰기용 (이미지 안은 읽기만)
             - name: next-cache
               mountPath: /app/apps/web/.next/cache
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: next-cache
           emptyDir:
             sizeLimit: 256Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

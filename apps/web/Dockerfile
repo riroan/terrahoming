@@ -32,10 +32,13 @@ ENV NODE_ENV=production \
 
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
 
-COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/apps/web/public ./apps/web/public
-COPY --from=builder --chown=nextjs:nodejs /app/apps/web/dist/ingest.cjs ./ingest.cjs
+COPY --from=builder /app/apps/web/.next/standalone ./
+COPY --from=builder /app/apps/web/.next/static ./apps/web/.next/static
+COPY --from=builder /app/apps/web/public ./apps/web/public
+COPY --from=builder /app/apps/web/dist/ingest.cjs ./ingest.cjs
+
+# 앱 코드는 root 소유라 앱 사용자(nextjs)는 고칠 수 없다. 쓰는 곳은 캐시 폴더뿐
+RUN mkdir -p apps/web/.next/cache && chown nextjs:nodejs apps/web/.next/cache
 
 USER nextjs
 EXPOSE 3000

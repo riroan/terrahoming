@@ -1,6 +1,18 @@
 import path from 'node:path';
 import type { NextConfig } from 'next';
 
+// 카카오 지도 리소스는 daumcdn.net에서 kakaocdn.net으로 옮기는 중이라 둘 다 둔다 (devtalk.kakao.com 공지 150541)
+const KAKAO = 'https://*.kakao.com https://*.daumcdn.net https://*.kakaocdn.net';
+const CSP_NEXT = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline' ${KAKAO}`, // 미리 만든 화면이라 nonce를 못 쓴다: 바깥 스크립트를 막는 용도
+  "style-src 'self' 'unsafe-inline'",
+  `img-src 'self' data: blob: ${KAKAO}`,
+  `connect-src 'self' ${KAKAO}`,
+  "font-src 'self' data:",
+  "frame-src 'none'",
+].join('; ');
+
 const nextConfig: NextConfig = {
   // 컨테이너 이미지용: .next/standalone 에 서버와 필요한 node_modules만 모은다
   output: 'standalone',
@@ -18,8 +30,13 @@ const nextConfig: NextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self), payment=()' },
-          // 스크립트 출처까지 막는 CSP는 카카오 지도 SDK 도메인을 실제로 확인한 뒤에 넣는다. 지금은 깨질 일이 없는 것만
-          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" },
+          // 깨질 일이 없는 것만 막는다
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self'; manifest-src 'self'" },
+          // 스크립트·연결 출처까지 막는 규칙은 먼저 '알리기만' 한다: 실제 카카오 지도에서 걸리는 것이 있으면 사용 집계에 'csp:'로 남는다 (Usage.tsx).
+          // 며칠 동안 우리 것이 안 걸리면 위로 옮겨 실제로 막는다
+          { key: 'Content-Security-Policy-Report-Only', value: CSP_NEXT },
+          // 다른 사이트가 이 창을 붙잡고 있지 못하게
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
           // HTTPS로만 접속하게 (ingress가 TLS를 맡는다. http로 열면 브라우저가 무시한다)
           { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
         ],

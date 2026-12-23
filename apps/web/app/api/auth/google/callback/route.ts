@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { NEXT_COOKIE, SESSION_COOKIE, STATE_COOKIE, appOrigin, exchangeCode, safeNext, secure, signIn } from '@/lib/auth';
+import { NEXT_COOKIE, SESSION_COOKIE, STATE_COOKIE, exchangeCode, safeNext, secure, signIn } from '@/lib/auth';
 import { dbEnabled } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
 /** Google에서 돌아오는 곳. 처음 보는 Google 계정이면 가입, 아니면 로그인하고 보던 화면으로 */
 export async function GET(req: NextRequest) {
   const go = (path: string) => {
-    const res = NextResponse.redirect(`${appOrigin(req)}${path}`);
+    // 경로만 준다: 주소를 요청 헤더(X-Forwarded-Host)로 만들면 꾸민 헤더로 다른 사이트에 보낼 수 있었다
+    const res = new NextResponse(null, { status: 307, headers: { location: path, 'cache-control': 'no-store' } });
     for (const name of [STATE_COOKIE, NEXT_COOKIE]) res.cookies.set({ name, value: '', path: '/api/auth/google', maxAge: 0 });
     return res;
   };

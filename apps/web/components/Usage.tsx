@@ -37,9 +37,21 @@ export function UsageTracker() {
   useEffect(() => {
     const onError = (e: ErrorEvent) => track('error', `${e.message}`);
     const onReject = (e: PromiseRejectionEvent) => track('error', `promise: ${e.reason instanceof Error ? e.reason.message : String(e.reason)}`);
+    // 아직 알리기만 하는 규칙(next.config.ts)에 걸린 곳: 주소는 호스트까지만
+    const onCsp = (e: SecurityPolicyViolationEvent) => {
+      let from = e.blockedURI;
+      try {
+        from = new URL(from).host || from;
+      } catch {
+        /* inline, eval 같은 이름은 그대로 */
+      }
+      track('error', `csp: ${e.effectiveDirective} ${from}`);
+    };
+    document.addEventListener('securitypolicyviolation', onCsp);
     window.addEventListener('error', onError);
     window.addEventListener('unhandledrejection', onReject);
     return () => {
+      document.removeEventListener('securitypolicyviolation', onCsp);
       window.removeEventListener('error', onError);
       window.removeEventListener('unhandledrejection', onReject);
     };

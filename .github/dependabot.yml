@@ -5,3 +5,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # 라이브러리는 보안 수정만 PR로 받는다 (평소 버전 올리기는 끈다: moneger와 맞춰 손으로 올린다)
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0

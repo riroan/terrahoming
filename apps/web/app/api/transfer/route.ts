@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { RowDataPacket } from 'mysql2/promise';
+import type { NextRequest } from 'next/server';
+import { currentUser } from '@/lib/auth';
 import { readBody } from '@/lib/readBody';
 import { dbEnabled, exec, query } from '@/lib/db';
 import { allow, clientIp } from '@/lib/rateLimit';
@@ -12,10 +14,11 @@ const MAX_ROWS = 300;
 const noStore = { 'cache-control': 'no-store' };
 
 /** 암호문을 하루 맡고 id를 준다. 서버는 키가 없어 내용을 읽을 수 없다 */
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   if (!dbEnabled()) return Response.json({ error: 'no_db' }, { status: 503, headers: noStore });
-  // 한 곳에서 한 시간에 10번까지 (사람이 기기를 옮기는 데는 넉넉하다)
-  if (!allow('transfer', clientIp(req), 10, 3_600_000)) return Response.json({ error: 'too_many' }, { status: 429, headers: noStore });
+  // 한 사람이 한 시간에 10번까지 (기기를 옮기는 데는 넉넉하다). 로그인이 없으면 접속한 곳마다
+  const user = await currentUser(req).catch(() => null);
+  if (!allow('transfer', user ? `u${user.id}` : clientIp(req), 10, 3_600_000)) return Response.json({ error: 'too_many' }, { status: 429, headers: noStore });
   const text = await readBody(req, TRANSFER_MAX_CHARS + 100);
   if (text === null) return Response.json({ error: 'too_big' }, { status: 413, headers: noStore });
   let data: unknown;

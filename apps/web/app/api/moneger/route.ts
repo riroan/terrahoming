@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { grossFromNet, payrollRulesOn } from '@terrahoming/engine';
 import { currentUser } from '@/lib/auth';
 import { query } from '@/lib/db';
+import { allow } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 const noStore = { 'cache-control': 'no-store' };
@@ -27,6 +28,7 @@ export async function GET(req: NextRequest) {
   if (!url || !token) return Response.json({ error: 'off' }, { status: 404, headers: noStore });
   const user = await currentUser(req).catch(() => null);
   if (!user) return Response.json({ error: 'login_required' }, { status: 401, headers: noStore });
+  if (!allow('moneger', `u${user.id}`, 30, 600_000)) return Response.json({ error: 'too_many' }, { status: 429, headers: noStore });
   try {
     const [row] = await query<RowDataPacket>('SELECT google_sub FROM users WHERE id = ?', [user.id]);
     if (!row) return Response.json({ error: 'login_required' }, { status: 401, headers: noStore });
@@ -34,6 +36,8 @@ export async function GET(req: NextRequest) {
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(8_000),
       cache: 'no-store',
+      // 비밀값을 다른 주소로 들고 가지 않게
+      redirect: 'error',
     });
     if (res.status === 404) return Response.json({ error: 'not_linked' }, { status: 404, headers: noStore });
     if (!res.ok) throw new Error(`moneger ${res.status}`);

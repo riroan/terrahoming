@@ -17,6 +17,9 @@ const BANDS = ['small', 'mid', 'large'] as const;
 const HEATS: Record<string, string> = { district: '지역난방', individual: '개별난방', central: '중앙난방' };
 const PRICE_RANGES: Record<string, [number, number]> ={ u3: [0, 30000], '3to6': [30000, 60000], '6to9': [60000, 90000], o9: [90000, 100_000_000] };
 
+/** 적어 둔 이름만 (constructor·__proto__ 같은 이름으로 물려받은 값이 나오지 않게) */
+const own = <T,>(o: Record<string, T>, k: string | null): T | undefined => (k !== null && Object.hasOwn(o, k) ? o[k] : undefined);
+
 type DongItem = { id: string; name: string; lat: number; lng: number; deals: number; medianPrice: number | null; perPyeong: number | null };
 const dongCache = new Map<string, { at: number; value: Promise<DongItem[]> }>();
 function dongItems(type: string): Promise<DongItem[]> {
@@ -40,7 +43,7 @@ export async function GET(req: Request) {
   const level = p.get('level');
   const type = p.get('type') === 'villa' ? 'villa' : 'apt';
   const bbox = (p.get('bbox') ?? '').split(',').map(Number);
-  const hasBox = bbox.length === 4 && bbox.every(Number.isFinite);
+  const hasBox = bbox.length === 4 && bbox.every((x) => Math.abs(x) <= 180);
   // 같은 화면을 여러 사람이 봐도 캐시로 받게 좌표를 0.01도(약 1km)로 맞춘다
   const [s, w, n, e] = hasBox ? [Math.floor(bbox[0]! * 100) / 100, Math.floor(bbox[1]! * 100) / 100, Math.ceil(bbox[2]! * 100) / 100, Math.ceil(bbox[3]! * 100) / 100] : [0, 0, 0, 0];
   try {
@@ -75,7 +78,7 @@ export async function GET(req: Request) {
       const band = BANDS.find((b) => b === p.get('band')) ?? null;
       const priceCol = band ? `CAST(JSON_EXTRACT(bands, '$.${band}.p') AS SIGNED)` : 'last_price';
       if (band) where.push(`AND JSON_EXTRACT(bands, '$.${band}') IS NOT NULL`);
-      const range = PRICE_RANGES[p.get('price') ?? ''];
+      const range = own(PRICE_RANGES, p.get('price'));
       if (range) where.push(`AND ${priceCol} > ? AND ${priceCol} <= ?`), args.push(...range);
       // 거래가 드문 단지(나홀로 등)를 빼는 최소 거래 수 (단지 전체 12개월)
       const minDeals = Number(p.get('deals'));
@@ -88,7 +91,7 @@ export async function GET(req: Request) {
       const park = Number(p.get('park'));
       if ([1, 1.2].includes(park)) where.push('AND households > 0 AND parking >= households * ?'), args.push(park);
       if (p.get('hall') === 'stair') where.push("AND hall = '계단식'");
-      const heat = HEATS[p.get('heat') ?? ''];
+      const heat = own(HEATS, p.get('heat'));
       if (heat) where.push('AND heat = ?'), args.push(heat);
       const rows = await query<RowDataPacket>(
         `SELECT lawd, dong, jibun, name, lat, lng, last_price, last_area, last_date, deals_12m, median_per_pyeong, build_year, bands,

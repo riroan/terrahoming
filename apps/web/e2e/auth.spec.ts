@@ -49,3 +49,9 @@ test('Google 화면에서 취소해도 보던 화면(next)을 잊지 않는다',
   expect(await go('/map?gu=11680')).toMatch(/\/login\?error=1&next=%2Fmap%3Fgu%3D11680$/);
   expect(await go('//evil.com')).toMatch(/\/login\?error=1$/);
 });
+
+test('로그인 콜백은 꾸민 X-Forwarded-Host로도 다른 사이트에 보내지 않는다', async ({ request }) => {
+  const res = await request.get('/api/auth/google/callback?error=access_denied&state=s', { maxRedirects: 0, headers: { 'x-forwarded-host': 'evil.com', cookie: 'homeready_google_state=s' } });
+  expect(res.status()).toBe(307);
+  expect(res.headers()['location']).toBe('/login?error=1');
+});
