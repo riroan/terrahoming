@@ -176,6 +176,26 @@ test('2027년 상반기는 발표된 현행 규칙(지방 유예 연장)으로 �
   await expect(page.getByRole('checkbox', { name: /유예 종료 가정/ })).toBeVisible();
 });
 
+test('2027년이 되면 보유세와 4대보험이 모든 화면에서 2027년 기준', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-05T10:00:00+09:00'));
+  // 공시가격이 14억을 넘어 종부세가 붙는 집이라야 해에 따라 보유세가 달라진다
+  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', JSON.stringify({ mode: 'forward', input: { price: 300000 } })));
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
+  await page.getByRole('tab', { name: '보유 비용' }).click();
+  const tax = page.getByRole('tabpanel').getByText(/^보유세 \d/).first();
+  await expect(page.getByRole('checkbox', { name: /2027년 바뀌는 종부세/ })).toBeChecked();
+  const now = await tax.innerText();
+  await page.getByRole('checkbox', { name: /2027년 바뀌는 종부세/ }).uncheck();
+  await expect(tax).not.toHaveText(now);
+  const tab = page.getByRole('tab', { name: '한 달 살림' });
+  if (!(await tab.isVisible())) await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await tab.click();
+  await expect(page.getByRole('tabpanel').getByRole('listitem').filter({ hasText: '보유세' })).toContainText(now.replace('보유세 ', ''));
+  await expect(page.getByText(/2027년 4대보험·근로소득세 기준/)).toBeVisible();
+});
+
 test('규칙 기한이 지나면 유예 종료 가정으로 계산하고 알린다', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2027-07-05T10:00:00+09:00'));
   await page.goto('/');
@@ -1325,4 +1345,53 @@ test('인쇄: 탭 줄 대신 열어 둔 도구 이름이 제목으로 나온다'
   await page.emulateMedia({ media: 'print' });
   await expect(title).toBeVisible();
   await expect(page.getByRole('tab', { name: '상환 계획' })).toBeHidden();
+});
+
+test('도구에 넣은 값은 다른 탭에 다녀와도, 새로고침해도 남는다', async ({ page }) => {
+  await openWithExample(page);
+  const group = (name: string) => page.getByLabel('도구 묶음').getByRole('button', { name }).click();
+  const open = (name: string) => page.getByRole('tab', { name, exact: true }).click();
+  const fill = async (id: string, v: string) => { await page.locator(id).fill(v); await page.locator(id).blur(); };
+  await group('대출');
+  await open('상환 계획');
+  // 손대지 않은 칸은 저장하지 않고 계산기 값을 따라간다
+  const balance = await page.locator('#rf-bal').inputValue();
+  await fill('#rf-new', '3.1');
+  await fill('#pp-extra', '77');
+  await open('정책대출');
+  await open('상환 계획');
+  await expect(page.locator('#rf-new')).toHaveValue('3.1');
+  await fill('#price', '30,000');
+  await expect(page.locator('#rf-bal')).not.toHaveValue(balance);
+  await group('돈 마련');
+  await open('부모님 지원');
+  await fill('#f-amount', '12,300');
+  await page.getByRole('button', { name: '모두 빌리기' }).click();
+  await group('따져 보기');
+  await open('보유 비용');
+  await fill('#ratio', '80');
+  const tax = await page.getByRole('tabpanel').getByText(/^보유세 \d/).first().innerText();
+  await page.reload();
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await group('따져 보기');
+  await open('보유 비용');
+  await expect(page.locator('#ratio')).toHaveValue('80');
+  // 한 달 살림도 같은 공시가격 비율로
+  await open('한 달 살림');
+  await expect(page.getByRole('tabpanel').getByRole('listitem').filter({ hasText: '보유세' })).toContainText(tax.replace('보유세 ', ''));
+  await group('돈 마련');
+  await open('부모님 지원');
+  await expect(page.locator('#f-amount')).toHaveValue('12,300');
+  await expect(page.getByRole('button', { name: '모두 빌리기' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('도구 저장값이 깨져 있으면 기본값으로 연다', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.addInitScript(() => localStorage.setItem('homeready.tools.v1', JSON.stringify({ 'parents.mode': 'x', 'parents.amount': 'abc', 'holding.ratio': null })));
+  await openWithExample(page);
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await page.getByRole('tab', { name: '부모님 지원' }).click();
+  await expect(page.locator('#f-amount')).toHaveValue('10,000');
+  await expect(page.getByRole('button', { name: '증여 + 빌리기' })).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
 });

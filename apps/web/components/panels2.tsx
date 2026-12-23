@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useKept } from '@/lib/kept';
 import {
   LEASE_RULES,
   annualPayment,
@@ -11,6 +12,7 @@ import {
   rentFromConversion,
   TAX_2026,
   TAX_2027_PROVISIONAL,
+  taxRulesOn,
   type PurchaseInput,
   type PurchaseResult,
   type SaleInput,
@@ -318,8 +320,10 @@ export function SalePanel({ sale, result, onChange }: { sale: SaleState; result:
 
 /* ───────── 보유 비용 ───────── */
 export const HOLDING_KEY = 'homeready.holding.v1';
+/** 공시가격 ÷ 시세 (%): 보유 비용·한 달 살림·살까 말까가 같은 값을 쓴다 */
+export const useAssessedRatio = () => useKept<number>('holding.ratio', TAX_2026.assessedRatioPct);
 export function HoldingPanel({ input, result }: { input: PurchaseInput; result: PurchaseResult }) {
-  const [ratio, setRatio] = useState(TAX_2026.assessedRatioPct);
+  const [ratio, setRatio] = useAssessedRatio();
   const [mgmt, setMgmtRaw] = useState(25);
   // 나이는 예시로 채우지 않는다 (만 60세 이상 고령자 공제에만 쓰여, 비어 있으면 공제 없이 계산한다)
   const [age, setAgeRaw] = useState<number | null>(null);
@@ -351,8 +355,9 @@ export function HoldingPanel({ input, result }: { input: PurchaseInput; result: 
   const setHold = (v: number) => { setHoldRaw(v); save({ hold: v }); };
   const setMgmt = (v: number) => { setMgmtRaw(v); save({ mgmt: v }); };
   // 2027년이 되면 2027년 기준을 기본으로 (보유세는 6월 1일 소유자에게 매기므로 지금 사면 첫 보유세는 2027년분)
-  const [y2027, setY2027] = useState(() => new Date().getFullYear() >= 2027);
-  const [resident, setResident] = useState(true);
+  // 고른 것은 그해에만 기억한다: 2026년에 끈 체크가 2027년까지 남으면 지난 기준으로 보이게 된다
+  const [y2027, setY2027] = useKept(`holding.tax2027.${new Date().getFullYear()}`, taxRulesOn() === TAX_2027_PROVISIONAL);
+  const [resident, setResident] = useKept('holding.resident', true);
   const taxRules = y2027 ? TAX_2027_PROVISIONAL : TAX_2026;
   const t = useMemo(() => holdingTax(result.price, ratio, taxRules, { age: age ?? 0, holdYears: hold, resident }), [result.price, ratio, taxRules, age, hold, resident]);
   const other = useMemo(() => holdingTax(result.price, ratio, y2027 ? TAX_2026 : TAX_2027_PROVISIONAL, { age: age ?? 0, holdYears: hold, resident: true }), [result.price, ratio, y2027, age, hold]);
@@ -490,17 +495,18 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
   const monthlyRent = !applied && prefill ? prefill.monthlyRent : shared.monthlyRent;
   const setMonthlyRent = (n: number) => setDecideShared({ monthlyRent: Math.max(0, n) });
   const wolse = monthlyRent > 0;
-  const [years, setYears] = useState(5);
+  const [years, setYears] = useKept('rent.years', 5);
   const growth = shared.growth;
   const setGrowth = (n: number) => setDecideShared({ growth: n });
-  const [opp, setOpp] = useState(3);
+  const [opp, setOpp] = useKept('rent.opportunity', 3);
   const deposit = (!applied && prefill ? prefill.deposit : shared.deposit) ?? Math.round((result.price * 0.55) / 1000) * 1000;
   const setDeposit = (n: number) => setDecideShared({ deposit: n });
   const jeonseRate = shared.jeonseRate;
   const setJeonseRate = (n: number) => setDecideShared({ jeonseRate: n });
+  const [ratio] = useAssessedRatio();
   // 전세보증보험 (HUG 아파트 연 0.1~0.15% 안팎, 기본으로 가입한다고 본다)
-  const [insured, setInsured] = useState(true);
-  const tax = useMemo(() => holdingTax(result.price).total, [result.price]);
+  const [insured, setInsured] = useKept('rent.insured', true);
+  const tax = useMemo(() => holdingTax(result.price, ratio, taxRulesOn(), { resident: true }).total, [result.price, ratio]);
   const x = useMemo(
     () =>
       rentVsBuy(result, {

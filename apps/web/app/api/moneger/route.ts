@@ -1,6 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import type { NextRequest } from 'next/server';
-import { grossFromNet } from '@terrahoming/engine';
+import { grossFromNet, payrollRulesOn } from '@terrahoming/engine';
 import { currentUser } from '@/lib/auth';
 import { query } from '@/lib/db';
 
@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
         cash: man(s.cashKrw + s.savingsKrw + s.investmentKrw),
         parts: { cash: man(s.cashKrw), savings: man(s.savingsKrw), investment: man(s.investmentKrw) },
         // moneger 월 수입은 세후(통장에 들어온 돈)라 세전 연봉으로 거꾸로 어림한다
-        annualIncome: s.monthlyIncomeKrw == null ? null : grossFromNet(s.monthlyIncomeKrw / 10_000),
+        annualIncome: s.monthlyIncomeKrw == null ? null : grossFromNet(s.monthlyIncomeKrw / 10_000, payrollRulesOn()),
         incomeMonths: s.incomeMonths,
         loans: s.loans.length,
         creditBalance: man(loanBalance),

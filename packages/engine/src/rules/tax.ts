@@ -169,3 +169,8 @@ export const TAX_2027_PROVISIONAL: TaxRules = {
   provisional: true,
   verify: [...TAX_2026.verify, 'comprehensive.residentDeduction', 'comprehensive.taxThreshold', 'comprehensive.fairRatioPct'],
 };
+
+/**
+ * 지금 집을 사면 처음 내는 보유세의 규칙. 해가 바뀌면 2027년 기준으로 (여러 화면이 같은 값을 보이게 한곳에서 고른다).
+ */
+export const taxRulesOn = (date: Date = new Date()): TaxRules => (date.getFullYear() >= 2027 ? TAX_2027_PROVISIONAL : TAX_2026);

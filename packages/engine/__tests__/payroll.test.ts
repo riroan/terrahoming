@@ -1,4 +1,4 @@
-import { compareLoanOffers, DEAL_RULES, grossFromNet, PAYROLL_2026, postPurchaseBudget, takeHomePay } from '../src';
+import { compareLoanOffers, DEAL_RULES, grossFromNet, PAYROLL_2026, PAYROLL_2027, payrollRulesOn, postPurchaseBudget, takeHomePay } from '../src';
 
 describe('실수령에서 연봉 거꾸로', () => {
   test('연봉 → 실수령 → 연봉이 제자리 (만원 단위)', () => {
@@ -30,6 +30,21 @@ describe('월 실수령액 어림 (2026)', () => {
   });
   test('낮은 소득은 근로소득세액공제로 소득세가 거의 없다', () => {
     expect(takeHomePay(2_000).incomeTax).toBeLessThan(1);
+  });
+});
+
+describe('2027년 4대보험', () => {
+  test('해가 바뀌면 2027년 요율', () => {
+    expect(payrollRulesOn(new Date(2026, 11, 31))).toBe(PAYROLL_2026);
+    expect(payrollRulesOn(new Date(2027, 0, 1))).toBe(PAYROLL_2027);
+  });
+  test('연봉 5,000만: 국민연금 5%, 장기요양은 건강보험료의 13.9%라 실수령이 조금 준다', () => {
+    const [a, b] = [takeHomePay(5_000, PAYROLL_2026), takeHomePay(5_000, PAYROLL_2027)];
+    expect(b.pension).toBeCloseTo(20.83, 2);
+    expect(b.health).toBe(a.health);
+    expect(b.longTermCare).toBeCloseTo(2.08, 2);
+    expect(a.net - b.net).toBeGreaterThan(0.5);
+    expect(a.net - b.net).toBeLessThan(1.2);
   });
 });
 

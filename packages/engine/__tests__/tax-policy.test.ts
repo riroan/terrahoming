@@ -1,4 +1,9 @@
-import { capitalGainsOnSale, checkPolicyLoans, saleGain, holdingTax, progressive, TAX_2026, type HouseholdInput, type SaleInput } from '../src';
+import { capitalGainsOnSale, checkPolicyLoans, saleGain, holdingTax, progressive, TAX_2026, TAX_2027_PROVISIONAL, taxRulesOn, type HouseholdInput, type SaleInput } from '../src';
+
+test('보유세 규칙은 해가 바뀌면 2027년 기준', () => {
+  expect(taxRulesOn(new Date(2026, 11, 31))).toBe(TAX_2026);
+  expect(taxRulesOn(new Date(2027, 0, 1))).toBe(TAX_2027_PROVISIONAL);
+});
 
 describe('누진세율', () => {
   test('양도세 구간', () => {

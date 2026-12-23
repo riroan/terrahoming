@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useKept } from '@/lib/kept';
 import {
   DEAL_RULES,
   LEASE_RULES,
@@ -146,11 +147,11 @@ export function RateShockPanel({ input, result }: { input: PurchaseInput; result
 
 /* ───────── 중도상환 ───────── */
 export function PrepayPanel({ input, result }: { input: PurchaseInput; result: PurchaseResult }) {
-  const [extra, setExtra] = useState(50);
-  const [lump, setLump] = useState(0);
-  const [lumpYear, setLumpYear] = useState(3);
-  const [fee, setFee] = useState(0.6);
-  const [free, setFree] = useState(0);
+  const [extra, setExtra] = useKept('prepay.extra', 50);
+  const [lump, setLump] = useKept('prepay.lump', 0);
+  const [lumpYear, setLumpYear] = useKept('prepay.lumpYear', 3);
+  const [fee, setFee] = useKept('prepay.fee', 0.6);
+  const [free, setFree] = useKept('prepay.free', 0);
   const x = useMemo(
     () =>
       prepay({

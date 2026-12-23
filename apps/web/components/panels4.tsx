@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useKept } from '@/lib/kept';
 import { typeLabel } from './presaleStage';
 import {
   SUBSCRIPTION_SCORE,
@@ -35,11 +36,11 @@ const Stat = ({ k, v, tone }: { k: string; v: string; tone?: 'ok' | 'bad' }) => 
 type Mode = 'gift' | 'loan' | 'mix';
 
 export function FundingPanel({ input, result, onApply }: { input: PurchaseInput; result: PurchaseResult; onApply: (addCash: number) => void }) {
-  const [amount, setAmount] = useState(10_000);
-  const [mode, setMode] = useState<Mode>('mix');
-  const [marriage, setMarriage] = useState(false);
-  const [prior, setPrior] = useState(0);
-  const [loanRate, setLoanRate] = useState(0);
+  const [amount, setAmount] = useKept('parents.amount', 10_000);
+  const [mode, setMode] = useKept<Mode>('parents.mode', 'mix', ['gift', 'loan', 'mix']);
+  const [marriage, setMarriage] = useKept('parents.marriage', false);
+  const [prior, setPrior] = useKept('parents.prior', 0);
+  const [loanRate, setLoanRate] = useKept('parents.rate', 0);
 
   const deduction = GIFT_2026.deduction.adultChild + (marriage ? GIFT_2026.deduction.marriageBirth : 0);
   const loanInfo0 = familyLoan(1, loanRate);
@@ -393,12 +394,13 @@ export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {
 /* ───────── 대출 갈아타기 ───────── */
 export function RefinancePanel({ input, result }: { input: PurchaseInput; result: PurchaseResult }) {
   // 기본값: 3년 동안 갚은 뒤 (중도상환수수료가 없어지는 시점)
-  const [balance, setBalance] = useState(() => Math.round(amortize(result.loan, input.ratePct, result.termYears, 'equalPayment').years[2]?.balance ?? 0));
-  const [remaining, setRemaining] = useState(Math.max(1, result.termYears - 3));
-  const [oldRate, setOldRate] = useState(input.ratePct);
-  const [newRate, setNewRate] = useState(Math.max(0, Math.round((input.ratePct - 0.7) * 100) / 100));
-  const [fee, setFee] = useState(0);
-  const [costs, setCosts] = useState(30);
+  const after3 = useMemo(() => Math.round(amortize(result.loan, input.ratePct, result.termYears, 'equalPayment').years[2]?.balance ?? 0), [result.loan, input.ratePct, result.termYears]);
+  const [balance, setBalance] = useKept('refi.balance', after3);
+  const [remaining, setRemaining] = useKept('refi.years', Math.max(1, result.termYears - 3));
+  const [oldRate, setOldRate] = useKept('refi.oldRate', input.ratePct);
+  const [newRate, setNewRate] = useKept('refi.newRate', Math.max(0, Math.round((input.ratePct - 0.7) * 100) / 100));
+  const [fee, setFee] = useKept('refi.fee', 0);
+  const [costs, setCosts] = useKept('refi.costs', 30);
   const x = useMemo(
     () => refinance({ balance, remainingYears: remaining, oldRatePct: oldRate, newRatePct: newRate, prepayFeePct: fee, newCosts: costs }),
     [balance, remaining, oldRate, newRate, fee, costs],

@@ -36,6 +36,7 @@ export const STORAGE_KEYS = [
   'homeready.mapBasis.v1',
   'homeready.buyinvest.v1',
   'homeready.decide.shared.v1',
+  'homeready.tools.v1',
 ] as const;
 
 interface Backup {

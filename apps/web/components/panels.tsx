@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useKept } from '@/lib/kept';
 import {
   DEAL_RULES,
   amortize,
@@ -17,7 +18,7 @@ import {
   maxAffordablePrice,
   purchaseSchedule,
   readiness,
-  savingsPlan, requiredMonthlySaving, takeHomePay,
+  savingsPlan, requiredMonthlySaving, takeHomePay, payrollRulesOn,
   type Province,
   type PurchaseInput,
   type PurchaseResult,
@@ -156,11 +157,11 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
   rulesLabel?: string;
 }) {
   // 기존 집을 언제 파나: 먼저 팔기(판 돈은 그 집 잔금 때) / 이미 팔아 돈을 받음 / 먼저 사기
-  const [saleTiming, setSaleTiming] = useState<'sellFirst' | 'sold' | 'buyFirst'>('sellFirst');
+  const [saleTiming, setSaleTiming] = useKept<'sellFirst' | 'sold' | 'buyFirst'>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
   const buyFirst = saleTiming === 'buyFirst';
   const cash = input.cash - (buyFirst ? saleCash : 0);
-  const [depositPct, setDeposit] = useState(10);
-  const [middlePct, setMiddle] = useState(0);
+  const [depositPct, setDeposit] = useKept('schedule.deposit', 10);
+  const [middlePct, setMiddle] = useKept('schedule.middle', 0);
   const [balanceDays, setBalanceDaysRaw] = useState(60);
   const [contract, setContract] = useState<string | null>(null);
   // 지금 사는 집 전·월세 만기 (보증금을 잔금에 보탤 때만 묻는다)
@@ -385,12 +386,12 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
 
 /* ───────── 상환 계획 ───────── */
 export function RepaymentPanel({ input, result }: { input: PurchaseInput; result: PurchaseResult }) {
-  const [method, setMethod] = useState<RepaymentMethod>('equalPayment');
+  const [method, setMethod] = useKept<RepaymentMethod>('repay.method', 'equalPayment', ['equalPayment', 'equalPrincipal']);
   const eq = useMemo(() => amortize(result.loan, input.ratePct, result.termYears, 'equalPayment'), [result.loan, input.ratePct, result.termYears]);
   const pr = useMemo(() => amortize(result.loan, input.ratePct, result.termYears, 'equalPrincipal'), [result.loan, input.ratePct, result.termYears]);
   const a = method === 'equalPayment' ? eq : pr;
-  const [growth, setGrowth] = useState(2);
-  const [view, setView] = useState<'loan' | 'equity'>('loan');
+  const [growth, setGrowth] = useKept('repay.growth', 2);
+  const [view, setView] = useKept<'loan' | 'equity'>('repay.view', 'loan', ['loan', 'equity']);
   const eqPath = useMemo(() => equityPath(result.price, result.loan, a, growth), [result.price, result.loan, a, growth]);
   if (result.loan <= 0) return <p className="text-mute">대출이 없어 상환 계획이 없어요.</p>;
   const at10 = eqPath[Math.min(10, eqPath.length - 1)]!;
@@ -560,7 +561,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
   // 매 렌더마다 새 객체면 아래 계산(로드맵·비율별·거꾸로)이 매번 다시 돈다
   const input = useMemo(() => (reverse ? { ...base, price: target } : base), [reverse, base, target]);
   // 기본값: 세전 월소득의 30% (10만 단위)
-  const [amount, setAmount] = useState(() => Math.max(50, Math.round((input.annualIncome / 12) * 0.3 / 10) * 10));
+  const [amount, setAmount] = useKept('savings.monthly', Math.max(50, Math.round((input.annualIncome / 12) * 0.3 / 10) * 10));
   // 저축을 금액으로 넣을지, 월소득의 %로 넣을지, %는 세전과 실수령 중 무엇 기준인지 (기기에 기억)
   const [byPct, setByPct] = useState(false);
   const [pct, setPct] = useState(30);
@@ -590,7 +591,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
       /* 무시 */
     }
   };
-  const takeHome = useMemo(() => savedTakeHome ?? takeHomePay(input.annualIncome).net, [savedTakeHome, input.annualIncome]);
+  const takeHome = useMemo(() => savedTakeHome ?? takeHomePay(input.annualIncome, payrollRulesOn()).net, [savedTakeHome, input.annualIncome]);
   const monthlyIncome = net ? (input.annualIncome > 0 ? takeHome : 0) : input.annualIncome / 12;
   const incomeName = net ? '실수령액' : '세전 월소득';
   /** 소득의 p%를 만원 단위로 */
@@ -598,9 +599,9 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
   const pctMode = byPct && monthlyIncome > 0;
   const monthly = pctMode ? ofIncome(pct) : amount;
   const setMonthly = setAmount;
-  const [ret, setRet] = useState<number>(SAVINGS_ASSUME.annualReturnPct);
-  const [growth, setGrowth] = useState<number>(SAVINGS_ASSUME.priceGrowthPct);
-  const [incomeGrowth, setIncomeGrowth] = useState<number>(SAVINGS_ASSUME.incomeGrowthPct);
+  const [ret, setRet] = useKept<number>('savings.return', SAVINGS_ASSUME.annualReturnPct);
+  const [growth, setGrowth] = useKept<number>('savings.growth', SAVINGS_ASSUME.priceGrowthPct);
+  const [incomeGrowth, setIncomeGrowth] = useKept<number>('savings.incomeGrowth', SAVINGS_ASSUME.incomeGrowthPct);
   const plan = useMemo(
     () => savingsPlan(input, { monthlySaving: monthly, annualReturnPct: ret, priceGrowthPct: growth, incomeGrowthPct: incomeGrowth, maxMonths: 360 }, rules),
     [input, monthly, ret, growth, incomeGrowth, rules],

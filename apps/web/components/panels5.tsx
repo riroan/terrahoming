@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useKept } from '@/lib/kept';
 import {
   annualPayment,
   compareLoanOffers,
@@ -12,7 +13,8 @@ import {
   existingAnnualDebt,
   formatManwon as won,
   holdingTax,
-  PAYROLL_2026,
+  payrollRulesOn,
+  taxRulesOn,
   postPurchaseBudget,
   takeHomePay,
   type PriceCliff,
@@ -20,7 +22,7 @@ import {
   type PurchaseResult,
   type RuleSet,
 } from '@terrahoming/engine';
-import { HOLDING_KEY } from './panels2';
+import { HOLDING_KEY, useAssessedRatio } from './panels2';
 import { Help, MoneyInput, NumberInput, field } from './ui';
 
 /* ───────── 한 달 살림 (산 뒤 매달 남는 돈) ───────── */
@@ -34,10 +36,13 @@ interface BudgetSaved {
 }
 
 export function BudgetPanel({ input, result, rules }: { input: PurchaseInput; result: PurchaseResult; rules: RuleSet }) {
-  const est = useMemo(() => takeHomePay(input.annualIncome), [input.annualIncome]);
+  const [pay] = useState(() => payrollRulesOn());
+  const est = useMemo(() => takeHomePay(input.annualIncome, pay), [input.annualIncome, pay]);
   const [saved, setSaved] = useState<BudgetSaved>({});
   const [mgmt, setMgmtRaw] = useState(25);
   // 보유 비용 탭에 넣은 나이·보유 기간(종부세 공제)을 같이 쓴다
+  const [ratio] = useAssessedRatio();
+  const [resident] = useKept('holding.resident', true);
   const [holdOpts, setHoldOpts] = useState({ age: 0, holdYears: 0 });
   useEffect(() => {
     try {
@@ -70,7 +75,7 @@ export function BudgetPanel({ input, result, rules }: { input: PurchaseInput; re
   };
   const takeHome = saved.takeHome ?? Math.round(est.net);
   const living = saved.living ?? null;
-  const taxYear = useMemo(() => holdingTax(result.price, undefined, undefined, { ...holdOpts, resident: true }).total, [result.price, holdOpts]);
+  const taxYear = useMemo(() => holdingTax(result.price, ratio, taxRulesOn(), { ...holdOpts, resident }).total, [result.price, ratio, resident, holdOpts]);
   // 실제로 매달 나가는 돈: 신용대출은 이자만 낸다고 보고(만기일시·마이너스통장), 그 밖의 대출은 넣은 연 원리금 그대로
   const otherDebt = (input.otherAnnualDebt + (input.creditBalance * input.creditRatePct) / 100) / 12;
   // DSR 심사는 신용대출 원금도 나눠 갚는다고 보니 더 크다 (안내에만 쓴다)
@@ -113,7 +118,7 @@ export function BudgetPanel({ input, result, rules }: { input: PurchaseInput; re
             steps={[10, 50]}
             help={
               <Help term="실수령액 어림">
-                세전 연소득 {won(input.annualIncome)}을 12로 나눈 월급에서 국민연금 {PAYROLL_2026.pensionPct}%, 건강보험 {PAYROLL_2026.healthPct}%와 장기요양(건강보험료의 {PAYROLL_2026.longTermCareOfHealthPct}%), 고용보험 {PAYROLL_2026.employmentPct}%, 근로소득세·지방소득세를 뺀 대략값이에요. 식대 같은 비과세 수당과 부양가족 공제는 넣지 않아 실제 월급명세서보다 조금 적게 나올 수 있어요. 맞벌이면 두 사람 실수령액을 더해 넣으세요.
+                세전 연소득 {won(input.annualIncome)}을 12로 나눈 월급에서 국민연금 {pay.pensionPct}%, 건강보험 {pay.healthPct}%와 장기요양(건강보험료의 {pay.longTermCareOfHealthPct}%), 고용보험 {pay.employmentPct}%, 근로소득세·지방소득세를 뺀 대략값이에요. 식대 같은 비과세 수당과 부양가족 공제는 넣지 않아 실제 월급명세서보다 조금 적게 나올 수 있어요. 맞벌이면 두 사람 실수령액을 더해 넣으세요.
               </Help>
             }
           />
@@ -126,7 +131,7 @@ export function BudgetPanel({ input, result, rules }: { input: PurchaseInput; re
                 </button>
               </>
             ) : (
-              `세전 연소득 ${won(input.annualIncome)} 기준 어림이에요 (${PAYROLL_2026.label}).`
+              `세전 연소득 ${won(input.annualIncome)} 기준 어림이에요 (${pay.label}).`
             )}
           </p>
         </div>

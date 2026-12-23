@@ -6,7 +6,7 @@ import type { Bracket } from './tax';
  * 출처: 2026년 4대보험 요율(국민연금 9.5%, 건강보험 7.19%, 장기요양 건강보험료의 13.14%, 고용보험 근로자 0.9%),
  * 소득세법 근로소득공제·종합소득세율·근로소득세액공제. 2026년 12월 확인.
  */
-export const PAYROLL_2026 = {
+const PAYROLL_BASE = {
   label: '2026년 4대보험·근로소득세 기준',
   /** 근로자 부담 요율 */
   pensionPct: 4.75,
@@ -57,4 +57,29 @@ export const PAYROLL_2026 = {
   localTaxPct: 10,
 } as const;
 
-export type PayrollRules = typeof PAYROLL_2026;
+export type PayrollRules = Omit<typeof PAYROLL_BASE, 'label' | 'pensionPct' | 'longTermCareOfHealthPct'> & {
+  label: string;
+  pensionPct: number;
+  longTermCareOfHealthPct: number;
+  /** 아직 확정되지 않아 다시 볼 값 */
+  verify?: string[];
+};
+
+export const PAYROLL_2026: PayrollRules = PAYROLL_BASE;
+
+/**
+ * 2027년: 국민연금 10% (2025.4 개정법, 2033년 13%까지 해마다 0.5%p), 건강보험 7.19% 동결 (2026.9.8 건정심),
+ * 장기요양 건강보험료의 13.90% (소득 대비 0.9994%, 2026.10.30 장기요양위원회). 2026년 12월 23일 확인.
+ * 고용보험은 근로자 0.9 → 1.0% 정부안이 있으나 시행령 개정 전이라 그대로 둔다.
+ * 기준소득월액 상한은 해마다 7월에 바뀐다 (2027.7 이후 값은 미발표).
+ */
+export const PAYROLL_2027: PayrollRules = {
+  ...PAYROLL_BASE,
+  label: '2027년 4대보험·근로소득세 기준',
+  pensionPct: 5,
+  longTermCareOfHealthPct: 13.9,
+  verify: ['employmentPct (2027 인상안)', 'pensionMonthlyCap (2027.7부터)'],
+};
+
+/** 그 날짜의 실수령액 규칙 */
+export const payrollRulesOn = (date: Date = new Date()): PayrollRules => (date.getFullYear() >= 2027 ? PAYROLL_2027 : PAYROLL_2026);
