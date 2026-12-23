@@ -1,5 +1,7 @@
 'use client';
 
+import { fetchJson } from '@/lib/fetchJson';
+import { Retry } from './Retry';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { calcPurchase, checkPolicyLoans, getRuleSet, maxAffordablePrice, type PurchaseInput } from '@terrahoming/engine';
@@ -81,10 +83,12 @@ export function MapView() {
   useEffect(() => {
     setMaxPrice({ resale: savedMaxPrice(false), presale: savedMaxPrice(true), cash: savedCash() });
     setSaved(savedEvaluate());
-    fetch('/api/market/status')
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d: { available?: boolean; kakaoJsKey?: string | null }) => setStatus(d), () => setStatus('error'));
   }, []);
+  const loadStatus = () => {
+    setStatus('loading');
+    fetchJson<{ available?: boolean; kakaoJsKey?: string | null }>('/api/market/status').then(setStatus, () => setStatus('error'));
+  };
+  useEffect(loadStatus, []);
   // 계산기로 넘어가 그 값으로 살 수 있는지 본다
   const usePrice = (t: { price: number; areaM2: number; aptName: string }, place: string | undefined, presale = false, jeonse?: number) => {
     window.location.href = `/#price=${Math.round(t.price)}&area=${t.areaM2}&name=${encodeURIComponent(t.aptName)}${presale ? '&presale=1' : ''}${place ? `&place=${encodeURIComponent(place)}` : ''}${jeonse ? `&jeonse=${Math.round(jeonse)}` : ''}`;
@@ -116,7 +120,7 @@ export function MapView() {
           <div className="mt-4 h-[min(60vh,480px)] rounded-2xl bg-panel" />
         </Skeleton>
       )}
-      {status === 'error' && <p className="py-20 text-center text-sm text-mute">시세 지도를 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.</p>}
+      {status === 'error' && <Retry onRetry={loadStatus} className="flex-col py-20 text-center text-mute">시세 지도를 불러오지 못했어요.</Retry>}
       {typeof status === 'object' && type === 'presale' && !jsKey && (
         <>
           <div className="flex">{toggle}</div>

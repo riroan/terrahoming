@@ -1,5 +1,6 @@
 'use client';
 
+import { Retry } from './Retry';
 import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -313,7 +314,7 @@ function SearchAll({ houseType, maxPrice, onOpen }: { houseType: HouseType; maxP
         autoComplete="off"
       />
       {ready && load?.state === 'loading' && <p className="mt-2 text-sm text-mute" role="status">찾는 중…</p>}
-      {ready && load?.state === 'error' && <p className="mt-2 text-sm text-warn" role="status">찾지 못했어요. 잠시 뒤 다시 해 보세요.</p>}
+      {ready && load?.state === 'error' && <Retry className="mt-2 text-warn" onRetry={() => load.retry?.()}>찾지 못했어요.</Retry>}
       {ready && load?.state === 'ok' && (
         load.data.hits.length === 0 ? (
           <p className="mt-2 text-sm text-mute" role="status">최근 3개월에 거래된 &lsquo;{debounced}&rsquo; {unit}{unit === '건물' ? '이' : '가'} 없어요.</p>
@@ -977,11 +978,9 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
           <p className="mt-2 text-sm text-warn" role="status">일부 지역 자료를 받지 못해 빈칸으로 보여요. 잠시 뒤 다시 열면 채워져요.</p>
         )}
         {overview?.state === 'error' && (
-          <p className="mt-2 text-sm text-warn" role="status">
-            {houseType === 'villa'
-              ? '빌라 실거래가를 불러오지 못했어요. 연립다세대 실거래가 API 활용 신청이 안 됐거나 잠시 막힌 것일 수 있어요.'
-              : '실거래가를 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.'}
-          </p>
+          <Retry className="mt-2 text-warn" onRetry={() => overview.retry?.()}>
+            {houseType === 'villa' ? '빌라 실거래가를 불러오지 못했어요. 연립다세대 실거래가 API 활용 신청이 안 됐거나 잠시 막힌 것일 수 있어요.' : '실거래가를 불러오지 못했어요.'}
+          </Retry>
         )}
         </>
         )}
@@ -1136,7 +1135,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
         </div>
       </div>
     );
-  if (load.state === 'error') return <p className="text-sm text-warn">{name} 실거래가를 불러오지 못했어요.</p>;
+  if (load.state === 'error') return <Retry className="text-warn" onRetry={() => load.retry?.()}>{name} 실거래가를 불러오지 못했어요.</Retry>;
 
   const s = load.data.summary;
   const j = load.data.jeonse ?? null;

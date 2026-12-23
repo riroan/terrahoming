@@ -45,3 +45,53 @@ test('robots.txt는 API를 막고, 서비스 주소를 모르면 sitemap은 비�
   expect(sm).toContain('<urlset');
   expect(sm).not.toContain('<url>');
 });
+
+test('시세 지도를 못 불러오면 다시 불러오기, 인터넷이 돌아오면 저절로', async ({ page }) => {
+  await mockMarket(page);
+  let down = true;
+  let asked = 0;
+  await page.route('**/api/market/status', (route) => {
+    asked++;
+    return down ? route.abort() : route.fallback();
+  });
+  await page.goto('/map');
+  const msg = page.getByText('시세 지도를 불러오지 못했어요.');
+  await expect(msg).toBeVisible();
+  const before = asked;
+  await page.getByRole('button', { name: '다시 불러오기' }).click();
+  await expect.poll(() => asked).toBeGreaterThan(before);
+  await expect(msg).toBeVisible();
+  down = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.locator('svg[aria-label="서울 구 지도"]')).toBeVisible();
+  await expect(msg).toHaveCount(0);
+});
+
+test('구 시세를 못 불러오면 그 자리에서 다시 불러온다', async ({ page }) => {
+  await mockMarket(page);
+  let down = true;
+  await page.route(/\/api\/market\/\d{5}/, (route) => (down ? route.fulfill({ status: 503, json: { error: 'db' } }) : route.fallback()));
+  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', JSON.stringify({ province: 'seoul', district: '노원구' })));
+  await page.goto('/map');
+  const box = page.getByRole('status').filter({ hasText: '노원구 실거래가를 불러오지 못했어요.' });
+  await expect(box).toBeVisible();
+  down = false;
+  await box.getByRole('button', { name: '다시 불러오기' }).click();
+  await expect(box).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /노원구/ }).first()).toBeVisible();
+});
+
+test('응답이 끝내 안 오면 기다리기를 그만두고 알린다', async ({ page }) => {
+  await page.clock.install();
+  let asked = false;
+  await page.route('**/api/market/status', () => { asked = true; }); // 답하지 않는다
+  await page.goto('/map');
+  await expect.poll(() => asked).toBe(true);
+  await page.clock.fastForward(29_000);
+  await expect(page.getByText('불러오는 중…')).toBeAttached();
+  // 바쁜 기계에서는 화면이 늦게 그려진다. 시계를 조금씩 더 넘기며 본다
+  await expect(async () => {
+    await page.clock.fastForward(2_000);
+    await expect(page.getByText('시세 지도를 불러오지 못했어요.')).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+});

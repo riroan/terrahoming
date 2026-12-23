@@ -896,3 +896,42 @@ test('320px: 단지 검색 결과가 좁은 칸에 갇혀 세로로 쪼개지지
   expect((await row.boundingBox())!.width).toBeGreaterThan(250);
   expect((await row.boundingBox())!.height).toBeLessThan(80);
 });
+
+test('지도를 보던 중 자료를 못 받으면 그린 핀은 두고 다시 불러오기만 띄운다', async ({ page }) => {
+  await mockMap(page);
+  let down = false;
+  await page.route('**/api/market/map?level=dong**', (r) => (down ? r.fulfill({ status: 503, json: { error: 'db' } }) : r.fallback()));
+  await page.route('**/api/market/complexes?**', (r) => (down ? r.abort() : r.fallback()));
+  await page.route('**/api/market/complex-trades?**', (r) => (down ? r.abort() : r.fallback()));
+  await page.goto('/map');
+  const gu = page.getByRole('button', { name: /^강남 / });
+  await gu.waitFor();
+  down = true;
+  await gu.click();
+  const retry = page.getByRole('status').filter({ hasText: '이 화면의 자료를 불러오지 못했어요.' });
+  await expect(retry).toBeVisible();
+  await expect(gu).toBeVisible();
+  await expect(page.getByText('지도를 불러오지 못했어요.')).toHaveCount(0);
+  // 단지 찾기도 실패를 알리고 다시 찾을 수 있다
+  await page.getByRole('searchbox', { name: '단지 이름으로 찾기' }).fill('가단지');
+  const find = page.getByRole('status').filter({ hasText: '단지를 찾지 못했어요.' });
+  await expect(find).toBeVisible();
+  down = false;
+  await retry.getByRole('button', { name: '다시 불러오기' }).click();
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^역삼동/ })).toBeVisible();
+  down = true;
+  await expect(find).toBeVisible();
+  down = false;
+  await find.getByRole('button', { name: '다시 불러오기' }).click();
+  down = false;
+  await page.getByRole('list', { name: '찾은 단지' }).getByRole('button', { name: /가단지/ }).waitFor();
+  // 카드의 최근 거래만 실패
+  down = true;
+  await page.getByRole('list', { name: '찾은 단지' }).getByRole('button', { name: /가단지/ }).click();
+  const card = page.getByRole('dialog', { name: '가단지 최근 거래' });
+  await expect(card.getByText('최근 거래를 불러오지 못했어요.')).toBeVisible();
+  down = false;
+  await card.getByRole('button', { name: '다시 불러오기' }).click();
+  await expect(card.getByText('최근 거래 2건')).toBeVisible();
+});

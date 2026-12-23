@@ -1,5 +1,7 @@
 'use client';
 
+import { fetchJson } from '@/lib/fetchJson';
+import { Retry } from './Retry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AREA_BANDS, bandOf, comma, DEAL_RULES, formatManwon as won, median, PYEONG_M2, SUBSCRIPTION_SCORE, subscriptionScore, type AreaBand, type Trade } from '@terrahoming/engine';
 import { getItems, loadSdk, markPin, savedView, short, usePickedPin, useStored, VIEW_KEY, type KMap, type KOverlay } from './KakaoMarketMap';
@@ -120,7 +122,7 @@ export function presaleEvents(p: PresaleItem, today: string): DayEvent[] {
 
 let cache: Promise<{ items: PresaleItem[]; updatedAt?: string | null }> | null = null;
 function getPresales() {
-  cache ??= fetch('/api/market/presales').then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+  cache ??= fetchJson<{ items: PresaleItem[]; updatedAt?: string | null }>('/api/market/presales');
   cache.catch(() => (cache = null));
   return cache;
 }
@@ -130,6 +132,7 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
   const mapRef = useRef<KMap | null>(null);
   const overlays = useRef<KOverlay[]>([]);
   const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
   const [items, setItems] = useState<PresaleItem[]>([]);
   /** 배치가 공고를 마지막으로 받은 날 (한국 시간 M.D) */
   const [updated, setUpdated] = useState('');
@@ -239,7 +242,7 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
       for (const o of overlays.current) o.setMap(null);
       overlays.current = [];
     };
-  }, [jsKey, today]);
+  }, [jsKey, today, attempt]);
   useEffect(() => draw.current(), [maxPrice, showDone, filter]);
 
   const open = items.filter((p) => showDone || !presaleStage(p, today).done);
@@ -320,7 +323,7 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
       <div className="relative -mx-4 sm:mx-0">
         <div ref={box} className="isolate h-[max(480px,calc(100dvh-180px))] w-full overflow-hidden border-y border-line sm:rounded-xl sm:border" aria-label="분양 공고 지도" role="region" />
         {state === 'loading' && <p className="absolute inset-0 grid place-items-center text-sm text-mute">지도를 불러오는 중…</p>}
-        {state === 'error' && <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-mute">분양 지도를 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.</p>}
+        {state === 'error' && <Retry className="absolute inset-0 flex-col content-center justify-center px-6 text-center text-mute" onRetry={() => { setState('loading'); setAttempt((x) => x + 1); }}>분양 지도를 불러오지 못했어요.</Retry>}
         {state === 'ok' && (
           <label className="absolute left-2 top-2 z-10 flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-line bg-panel px-2.5 text-sm font-bold shadow-md">
             <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} className="h-5 w-5" />

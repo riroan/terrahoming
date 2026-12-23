@@ -1,5 +1,7 @@
 'use client';
 
+import { fetchJson } from '@/lib/fetchJson';
+import { Retry } from './Retry';
 import { kaptLine, type KaptSummary } from '@/lib/kaptLine';
 import { useEffect, useRef, useState } from 'react';
 import { AREA_BANDS, comma, formatManwon as won, type AreaBand, type ComplexAreaStat, type Trade } from '@terrahoming/engine';
@@ -48,11 +50,13 @@ export function loadSdk(key: string): Promise<Kakao> {
     const s = document.createElement('script');
     s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(key)}&autoload=false`;
     s.async = true;
-    s.onload = () => (window.kakao ? window.kakao.maps.load(() => resolve(window.kakao!)) : reject(new Error('kakao')));
-    s.onerror = () => {
+    // 다시 부를 수 있게 실패는 기억하지 않는다
+    const fail = () => {
       sdk = null;
       reject(new Error('kakao sdk'));
     };
+    s.onload = () => (window.kakao ? window.kakao.maps.load(() => resolve(window.kakao!)) : fail());
+    s.onerror = fail;
     document.head.appendChild(s);
   });
   return sdk;
@@ -150,7 +154,7 @@ const memo = new Map<string, Promise<{ items: Item[]; truncated?: boolean; updat
 export function getItems(url: string) {
   let p = memo.get(url);
   if (!p) {
-    p = fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+    p = fetchJson<{ items: Item[]; truncated?: boolean; updatedAt?: string | null }>(url);
     p.catch(() => memo.delete(url));
     memo.set(url, p);
     if (memo.size > 200) memo.delete(memo.keys().next().value!);
@@ -230,6 +234,10 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
   const [picked, setPicked] = useState<Item | null>(null);
   const [note, setNote] = useState('');
+  /** 지도는 떠 있는데 옮긴 자리의 자료를 못 받았다 (그려 둔 핀은 그대로 둔다) */
+  const [stale, setStale] = useState(false);
+  /** 지도를 처음부터 다시 불러온 횟수 */
+  const [attempt, setAttempt] = useState(0);
   // 자료를 모은 시각 (새벽 배치가 통계를 다시 만든 때). 하루 반 넘게 지나면 배치가 늦어진 것
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   useEffect(() => {
@@ -262,6 +270,8 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   // 고른 단지의 최근 거래 (카드에 최근 순으로)
   const [deals, setDeals] = useState<Array<{ date: string; price: number; areaM2: number; floor: number }>>([]);
   const [areas, setAreas] = useState<ComplexAreaStat[]>([]);
+  const [dealsFailed, setDealsFailed] = useState(false);
+  const [dealsTry, setDealsTry] = useState(0);
   usePickedPin(mapRef, box, card, picked, deals);
   const watching = picked ? watch.some((w) => w.id === picked.id) : false;
   const onGuRef = useRef(onGu);
@@ -272,16 +282,16 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   useEffect(() => {
     setDeals([]);
     setAreas([]);
+    setDealsFailed(false);
     if (!picked?.lawd || !picked.jibun || !picked.dong) return;
     const ctl = new AbortController();
-    fetch(`/api/market/complex-trades?${new URLSearchParams({ lawd: picked.lawd, dong: picked.dong, jibun: picked.jibun, name: picked.name })}`, { signal: ctl.signal })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d: { trades: typeof deals; areas?: ComplexAreaStat[] }) => {
+    fetchJson<{ trades: typeof deals; areas?: ComplexAreaStat[] }>(`/api/market/complex-trades?${new URLSearchParams({ lawd: picked.lawd, dong: picked.dong, jibun: picked.jibun, name: picked.name })}`, ctl.signal)
+      .then((d) => {
         setDeals(d.trades);
         setAreas(d.areas ?? []);
-      }, () => {});
+      }, () => !ctl.signal.aborted && setDealsFailed(true));
     return () => ctl.abort();
-  }, [picked]);
+  }, [picked, dealsTry]);
   // 관심 단지 카드를 열어 최근 거래를 봤으면 '새 거래' 표시를 지운다
   useEffect(() => {
     const top = deals[0]?.date;
@@ -292,21 +302,21 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   }, [deals]);
   // 단지 이름 검색 (아파트만: 빌라는 단지 좌표가 없다)
   const [q, setQ] = useState('');
-  const [found, setFound] = useState<Item[] | null>(null);
+  const [found, setFound] = useState<Item[] | null | 'error'>(null);
+  const [findTry, setFindTry] = useState(0);
   useEffect(() => {
     const t = q.trim();
     if (t.length < 2) return setFound(null);
     const ctl = new AbortController();
     const timer = setTimeout(() => {
-      fetch(`/api/market/complexes?q=${encodeURIComponent(t)}`, { signal: ctl.signal })
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-        .then((d: { items: Item[] }) => setFound(d.items), () => {});
+      fetchJson<{ items: Item[] }>(`/api/market/complexes?q=${encodeURIComponent(t)}`, ctl.signal)
+        .then((d) => setFound(d.items), () => !ctl.signal.aborted && setFound('error'));
     }, 250);
     return () => {
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [q]);
+  }, [q, findTry]);
   const goTo = (it: Item) => {
     const k = window.kakao;
     if (!k || !mapRef.current) return;
@@ -367,6 +377,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
           getItems(url).then(
             (res) => {
               if (my !== seq || !alive) return;
+              setStale(false);
               const d = { ...res, items: res.items.filter(inView) };
               // 단지 단계를 벗어나면 열어 둔 단지 카드는 닫는다 (지도를 가리지 않게)
               if (lv !== 'complex') setPicked(null);
@@ -441,7 +452,9 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
               setState('ok');
             },
             () => {
-              if (my === seq && alive) setState('error');
+              if (my !== seq || !alive) return;
+              setStale(true);
+              setState((x) => (x === 'ok' ? x : 'error'));
             },
           );
         };
@@ -460,7 +473,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
       for (const o of overlays.current.values()) o.setMap(null);
       overlays.current.clear();
     };
-  }, [jsKey]);
+  }, [jsKey, attempt]);
 
   // 집 종류·최대 매매가가 바뀌면 다시 그린다 (자료는 캐시에서)
   useEffect(() => {
@@ -472,7 +485,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
       <div className="flex flex-wrap items-start gap-x-3">
         {leading}
       {search && type === 'apt' && state === 'ok' && (
-        <form role="search" className="mb-2 min-w-[13rem] flex-1" onSubmit={(e) => { e.preventDefault(); if (found?.[0]) goTo(found[0]); }}>
+        <form role="search" className="mb-2 min-w-[13rem] flex-1" onSubmit={(e) => { e.preventDefault(); if (Array.isArray(found) && found[0]) goTo(found[0]); }}>
           <input
             type="search"
             aria-label="단지 이름으로 찾기"
@@ -481,7 +494,8 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
             onChange={(e) => setQ(e.target.value)}
             className="min-h-11 w-full rounded-lg border border-line bg-panel px-3 text-[15px]"
           />
-          {q.trim().length >= 2 && found && (
+          {q.trim().length >= 2 && found === 'error' && <Retry className="mt-1 text-warn" onRetry={() => setFindTry((x) => x + 1)}>단지를 찾지 못했어요.</Retry>}
+          {q.trim().length >= 2 && Array.isArray(found) && (
             found.length > 0 ? (
               <ul className="mt-1 grid gap-0.5 rounded-lg border border-line bg-panel p-1" aria-label="찾은 단지">
                 {found.map((it) => (
@@ -518,7 +532,16 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
         <div ref={box} className={`isolate w-full overflow-hidden border-line ${tall ? 'h-[max(480px,calc(100dvh-180px))] border-y sm:rounded-xl sm:border' : 'h-[460px] rounded-xl border sm:h-[560px]'}`} aria-label="실거래 가격 지도" role="region" />
         {state === 'loading' && <p className="absolute inset-0 grid place-items-center text-sm text-mute">지도를 불러오는 중…</p>}
         {state === 'error' && (
-          <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-mute">지도를 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.</p>
+          <Retry
+            className="absolute inset-0 flex-col content-center justify-center px-6 text-center text-mute"
+            onRetry={() => {
+              setState('loading');
+              if (mapRef.current) refresh.current();
+              else setAttempt((x) => x + 1);
+            }}
+          >
+            지도를 불러오지 못했어요.
+          </Retry>
         )}
         {maxPrice > 0 && state === 'ok' && (
           <label className="absolute left-2 top-2 z-10 flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-line bg-panel px-2.5 text-sm font-bold shadow-md" title={`${won(maxPrice)} 이하`}>
@@ -547,7 +570,12 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
           </button>
         )}
         {state === 'ok' && !picked && corner && <div className="absolute bottom-2 right-14 z-10">{corner}</div>}
-        {state === 'ok' && note && (
+        {state === 'ok' && stale && (
+          <Retry className={`absolute inset-x-3 ${maxPrice > 0 ? 'top-14' : 'top-3'} z-10 mx-auto w-fit justify-center rounded-lg bg-panel py-2 pl-3 pr-2 shadow-md`} onRetry={() => refresh.current()}>
+            이 화면의 자료를 불러오지 못했어요.
+          </Retry>
+        )}
+        {state === 'ok' && note && !stale && (
           <p className={`pointer-events-none absolute inset-x-3 ${maxPrice > 0 ? 'top-14' : 'top-3'} z-10 mx-auto w-fit rounded-lg bg-panel px-3 py-2 text-center text-[13px] shadow-md`} role="status">
             {note}
           </p>
@@ -638,6 +666,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
                 </table>
               </div>
             )}
+            {dealsFailed && <Retry className="mt-2 text-warn" onRetry={() => setDealsTry((x) => x + 1)}>최근 거래를 불러오지 못했어요.</Retry>}
             {deals.length > 1 && (
               <details className="mt-1 text-sm">
                 <summary className="flex min-h-9 cursor-pointer items-center text-mute">최근 거래 {deals.length}건</summary>
@@ -694,9 +723,8 @@ export function MapWatchRow({ w, maxPrice, onOpen, onRemove }: { w: Watched; max
   useEffect(() => {
     if (!w.lawd || !w.dong || !w.jibun) return;
     const ctl = new AbortController();
-    fetch(`/api/market/complex-trades?${new URLSearchParams({ lawd: w.lawd, dong: w.dong, jibun: w.jibun, name: w.name, latest: '1' })}`, { signal: ctl.signal })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d: { trades: Latest[] }) => setL(d.trades[0] ?? null), () => {});
+    fetchJson<{ trades: Latest[] }>(`/api/market/complex-trades?${new URLSearchParams({ lawd: w.lawd, dong: w.dong, jibun: w.jibun, name: w.name, latest: '1' })}`, ctl.signal)
+      .then((d) => setL(d.trades[0] ?? null), () => {});
     return () => ctl.abort();
   }, [w.lawd, w.dong, w.jibun, w.name]);
   const fresh = l && w.seen && l.date > w.seen;

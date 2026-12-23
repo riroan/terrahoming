@@ -1,5 +1,6 @@
 'use client';
 
+import { FETCH_TIMEOUT_MS } from '@/lib/fetchJson';
 import { useEffect, useState } from 'react';
 import { AREA_BANDS, LAWD_CODES, formatManwon as won, type AreaBand, type Complex, type JeonseSummary, type MarketSignals, type MarketSummary } from '@terrahoming/engine';
 
@@ -17,7 +18,7 @@ export function scrollToOpenComplexOnReturn() {
   returnState.pendingScroll = true;
 }
 
-export type Load<T> = { state: 'loading' } | { state: 'ok'; data: T } | { state: 'no_key' } | { state: 'error' };
+export type Load<T> = { state: 'loading' } | { state: 'ok'; data: T } | { state: 'no_key' } | { state: 'error'; /** 다시 받기 */ retry?: () => void };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 /** 서버가 (예전 버전이거나 고장으로) 다른 모양을 주면 화면이 깨지지 않게 오류로 본다 */
@@ -41,7 +42,10 @@ const memo = new Map<string, Promise<Load<unknown>>>();
 function getJson<T>(url: string): Promise<Load<T>> {
   let p = memo.get(url);
   if (!p) {
-    p = fetch(url)
+    // 응답이 끝내 안 오면 '불러오는 중'에 머물지 않고 실패로 본다
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS);
+    p = fetch(url, { signal: ctl.signal })
       .then(async (r): Promise<Load<unknown>> => {
         if (r.ok) {
           const data: unknown = await r.json();
@@ -50,7 +54,8 @@ function getJson<T>(url: string): Promise<Load<T>> {
         const body = (await r.json().catch(() => ({}))) as { error?: string };
         return body.error === 'no_key' ? { state: 'no_key' } : { state: 'error' };
       })
-      .catch((): Load<unknown> => ({ state: 'error' }));
+      .catch((): Load<unknown> => ({ state: 'error' }))
+      .finally(() => clearTimeout(timer));
     memo.set(url, p);
     // 실패는 다음에 다시 시도할 수 있게 지운다
     // 일부만 받은 개요(partial)도 다음에 다시 받는다
@@ -61,14 +66,19 @@ function getJson<T>(url: string): Promise<Load<T>> {
 
 export function useJson<T>(url: string | null): Load<T> | null {
   const [v, setV] = useState<{ url: string; load: Load<T> } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!url) return;
     let live = true;
-    getJson<T>(url).then((load) => live && setV({ url, load }));
+    const retry = () => {
+      setV(null);
+      setAttempt((x) => x + 1);
+    };
+    getJson<T>(url).then((load) => live && setV({ url, load: load.state === 'error' ? { ...load, retry } : load }));
     return () => {
       live = false;
     };
-  }, [url]);
+  }, [url, attempt]);
   if (!url) return null;
   return v && v.url === url ? v.load : { state: 'loading' };
 }
