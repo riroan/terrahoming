@@ -16,7 +16,7 @@ import {
   type PurchaseInput,
   type PurchaseResult,
 } from '@terrahoming/engine';
-import { Help, MoneyInput, NumberInput } from './ui';
+import { Help, MoneyInput, NumberInput, YEARLY_MAX } from './ui';
 
 const Check = ({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: (v: boolean) => void }) => (
   <label htmlFor={id} className="flex min-h-11 items-center gap-2 text-[15px]">
@@ -414,8 +414,8 @@ export function RefinancePanel({ input, result }: { input: PurchaseInput; result
           <MoneyInput id="rf-bal" label="남은 대출" value={balance} onChange={setBalance} steps={[1_000, 5_000]} help={<Help term="남은 대출">처음엔 지금 계산한 대출을 3년 갚았을 때 남는 돈으로 채워 두었어요. 이미 대출이 있으면 실제 잔액으로 바꾸세요.</Help>} />
           <NumberInput id="rf-rem" label="남은 기간" unit="년" value={remaining} step={1} onChange={(v) => setRemaining(Math.max(1, Math.round(v)))} />
           <div className="grid grid-cols-2 gap-3">
-            <NumberInput id="rf-old" label="지금 금리" unit="%" value={oldRate} step={0.05} onChange={setOldRate} />
-            <NumberInput id="rf-new" label="새 금리" unit="%" value={newRate} step={0.05} onChange={setNewRate} />
+            <NumberInput id="rf-old" max={YEARLY_MAX} label="지금 금리" unit="%" value={oldRate} step={0.05} onChange={setOldRate} />
+            <NumberInput id="rf-new" max={YEARLY_MAX} label="새 금리" unit="%" value={newRate} step={0.05} onChange={setNewRate} />
           </div>
           <NumberInput
             id="rf-fee"

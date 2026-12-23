@@ -83,15 +83,13 @@ test('구 시세를 못 불러오면 그 자리에서 다시 불러온다', asyn
 
 test('응답이 끝내 안 오면 기다리기를 그만두고 알린다', async ({ page }) => {
   await page.clock.install();
-  let asked = false;
-  await page.route('**/api/market/status', () => { asked = true; }); // 답하지 않는다
+  await page.route('**/api/market/status', () => {}); // 답하지 않는다
   await page.goto('/map');
-  await expect.poll(() => asked).toBe(true);
-  await page.clock.fastForward(29_000);
+  await page.clock.fastForward(20_000);
   await expect(page.getByText('불러오는 중…')).toBeAttached();
-  // 바쁜 기계에서는 화면이 늦게 그려진다. 시계를 조금씩 더 넘기며 본다
+  // HTML의 preload가 앱보다 먼저 요청하므로, 요청이 나간 것만 보고는 앱의 30초가 시작됐는지 알 수 없다. 시계를 계속 넘기며 본다
   await expect(async () => {
-    await page.clock.fastForward(2_000);
+    await page.clock.fastForward(31_000);
     await expect(page.getByText('시세 지도를 불러오지 못했어요.')).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 10_000 });
+  }).toPass({ timeout: 15_000 });
 });

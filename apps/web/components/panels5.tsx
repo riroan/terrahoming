@@ -24,7 +24,7 @@ import {
   type RuleSet,
 } from '@terrahoming/engine';
 import { HOLDING_KEY, useAssessedRatio } from './panels2';
-import { Help, MoneyInput, NumberInput, field } from './ui';
+import { Help, MoneyInput, NumberInput, field, YEARLY_MAX } from './ui';
 
 /* ───────── 한 달 살림 (산 뒤 매달 남는 돈) ───────── */
 const BUDGET_KEY = 'homeready.budget.v1';
@@ -642,7 +642,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
               <label htmlFor={`offer-name-${i}`} className="mb-1 block text-sm text-mute">은행 이름</label>
               <input id={`offer-name-${i}`} value={o.name} maxLength={20} onChange={(e) => patch(o.id, { name: e.target.value })} className={field} />
             </div>
-            <NumberInput id={`offer-rate-${i}`} label="금리" unit="%" value={o.ratePct} step={0.05} required onChange={(v) => patch(o.id, { ratePct: v })} onClear={() => patch(o.id, { ratePct: null })} />
+            <NumberInput id={`offer-rate-${i}`} max={YEARLY_MAX} label="금리" unit="%" value={o.ratePct} step={0.05} required onChange={(v) => patch(o.id, { ratePct: v })} onClear={() => patch(o.id, { ratePct: null })} />
             <MoneyInput id={`offer-amount-${i}`} label="한도 (비우면 지금 대출)" placeholder={won(result.loan)} value={o.amount} onChange={(v) => patch(o.id, { amount: v > 0 ? v : null })} onClear={() => patch(o.id, { amount: null })} steps={[1000, 5000]} />
             <NumberInput id={`offer-fee-${i}`} label="중도상환수수료" unit="%" value={o.prepayFeePct} step={0.1} onChange={(v) => patch(o.id, { prepayFeePct: v })} />
             <MoneyInput id={`offer-up-${i}`} label="처음 비용 (인지세·보증료 등)" value={o.upfront} onChange={(v) => patch(o.id, { upfront: v })} steps={[5, 10]} />

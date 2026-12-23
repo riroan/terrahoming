@@ -1284,7 +1284,7 @@ test('비율 칸에 금액을 잘못 넣어도 말이 되는 값까지만: 살�
   for (const id of ['#rvb-jrate', '#bvi-bg']) {
     await page.locator(id).fill('45000');
     await page.locator(id).blur();
-    await expect(page.locator(id)).toHaveValue('100');
+    await expect(page.locator(id)).toHaveValue('30');
   }
   expect(await page.locator('main').innerText()).not.toMatch(/Infinity|NaN/);
   expect(errors).toEqual([]);
@@ -1448,4 +1448,15 @@ test('두 탭에서 번갈아 적어도 임장 노트·비교 목록·매수 절
   await expect.poll(() => saved(other)).toBe(1);
   await other.getByRole('button', { name: '비교에 추가' }).click();
   await expect.poll(() => saved(page)).toBe(2);
+});
+
+test('연 금리·상승률에 4.5를 45로 잘못 넣어도 30%까지만 받고 화면이 넘치지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 693 });
+  await page.goto('/decide');
+  const growth = page.getByLabel('집값 연 상승률');
+  await growth.fill('999999');
+  await growth.blur();
+  await expect(growth).toHaveValue('30');
+  await page.getByRole('button', { name: '30년', exact: true }).first().click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

@@ -593,3 +593,26 @@ test('시세 지도: 구별 자료가 늦게 와도 지도와 아래 내용이 �
   expect(Math.abs(c! - a!)).toBeLessThanOrEqual(2);
   expect(Math.abs(d! - b!)).toBeLessThanOrEqual(24);
 });
+
+test('단지 그래프가 열리는 순간에도 화면보다 넓게 그려지지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await mockMarket(page);
+  await openMarket(page);
+  // 그래프가 붙은 뒤 화면에 그려지는 프레임마다 폭을 적는다
+  await page.evaluate(() => {
+    const w = window as unknown as { __w: number[] };
+    w.__w = [];
+    const tick = () => {
+      const s = document.querySelector('svg[aria-label*="거래"][aria-label*="건, "]');
+      if (s) w.__w.push(Number(s.getAttribute('width')));
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.getByRole('list', { name: '예산 안의 단지' }).getByRole('button').first().click();
+  await expect(page.getByRole('img', { name: /㎡ 거래 \d+건/ })).toBeVisible();
+  await page.waitForTimeout(200);
+  const widths = await page.evaluate(() => (window as unknown as { __w: number[] }).__w);
+  expect(widths.length).toBeGreaterThan(0);
+  expect(Math.max(...widths)).toBeLessThanOrEqual(402);
+});

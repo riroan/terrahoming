@@ -19,7 +19,7 @@ import {
   type SaleResult,
   saleGain,
 } from '@terrahoming/engine';
-import { Help, MoneyInput, NumberInput } from './ui';
+import { Help, MoneyInput, NumberInput, YEARLY_MAX } from './ui';
 import { useDistrictMarket } from './marketData';
 import { setDecideShared, useDecideShared } from '@/lib/decideShared';
 
@@ -593,7 +593,7 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
         <div className="grid grid-cols-2 items-end gap-x-2 gap-y-3 sm:col-span-2">
           <NumberInput id="rvb-years" label="살 기간" unit="년" value={years} step={1} onChange={(v) => setYears(Math.max(1, Math.min(30, Math.round(v))))} />
           <NumberInput
-            id="rvb-growth"
+            id="rvb-growth" max={YEARLY_MAX}
             label="집값 연 상승률"
             unit="%"
             value={growth}
@@ -604,7 +604,7 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
             help={<Help term="집값 상승률">아무도 모르는 값이에요. 아래 손익분기 상승률과 비교해 &lsquo;이 정도는 오를까&rsquo;로 판단해 보세요.</Help>}
           />
           <NumberInput
-            id="rvb-opp"
+            id="rvb-opp" max={YEARLY_MAX}
             label="내 돈 수익률"
             unit="%"
             value={opp}
@@ -612,7 +612,7 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
             onChange={setOpp}
             help={<Help term="기회비용">집이나 보증금에 묶인 내 돈을 예금·채권에 넣었다면 벌었을 돈이에요. 예금 금리 정도로 두면 보수적이에요.</Help>}
           />
-          <NumberInput id="rvb-jrate" label={wolse ? '보증금 대출 금리' : '전세대출 금리'} unit="%" value={jeonseRate} step={0.1} onChange={setJeonseRate} />
+          <NumberInput id="rvb-jrate" max={YEARLY_MAX} label={wolse ? '보증금 대출 금리' : '전세대출 금리'} unit="%" value={jeonseRate} step={0.1} onChange={setJeonseRate} />
         </div>
         <div className="flex items-center gap-0.5 sm:col-span-2">
           <Check id="rvb-ins" label={`${wolse ? '보증금 반환보증' : '전세보증보험'} 가입 (보증금의 연 ${DEPOSIT_INSURANCE_PCT}%)`} checked={insured} onChange={setInsured} />

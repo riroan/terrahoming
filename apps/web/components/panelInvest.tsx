@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { buyVsInvest, buyVsInvestBreakEven, comma, formatManwon as won, INVEST_TAX, type BuyVsInvestInput, type InvestAccount, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
-import { Help, LineChart, MoneyInput, NumberInput, Select } from './ui';
+import { Help, LineChart, MoneyInput, NumberInput, Select, YEARLY_MAX } from './ui';
 import { useDecideShared } from '@/lib/decideShared';
 
 /* ───────── 매수 vs 주식 ───────── */
@@ -112,8 +112,8 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
     <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div className="grid content-start gap-3">
         <div className="grid grid-cols-2 items-end gap-2">
-          {!linked && <NumberInput id="bvi-growth" label="집값 연 상승" unit="%" value={v.growth} step={0.5} onChange={(n) => set('growth', n)} />}
-          <NumberInput id="bvi-stock" label="주식 연 수익률" unit="%" value={v.stock} step={0.5} onChange={(n) => set('stock', n)}
+          {!linked && <NumberInput id="bvi-growth" max={YEARLY_MAX} label="집값 연 상승" unit="%" value={v.growth} step={0.5} onChange={(n) => set('growth', n)} />}
+          <NumberInput id="bvi-stock" max={YEARLY_MAX} label="주식 연 수익률" unit="%" value={v.stock} step={0.5} onChange={(n) => set('stock', n)}
             help={<Help term="주식 수익률">배당을 다시 넣는다고 보는 연평균 수익률이에요.</Help>} />
         </div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="주식 수익률 예시">
@@ -166,12 +166,12 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
         <p className="-mt-2 text-[13px] text-mute">
           첫 달: 집을 사면 원리금·보유세 {won(Math.round(first.buy))} → 주식 {budget - first.buy >= 0 ? won(Math.round(budget - first.buy)) : `−${won(Math.round(first.buy - budget))}(꺼냄)`} · {v.wolse ? '월세' : '전세'}면 {v.wolse ? '월세·이자' : '이자'} {won(Math.round(first.invest))} → 주식 {budget - first.invest >= 0 ? won(Math.round(budget - first.invest)) : `−${won(Math.round(first.invest - budget))}(꺼냄)`}
         </p>
-        <NumberInput id="bvi-bg" label="해마다 늘리기" unit="%" value={v.budgetGrowth} step={0.5} onChange={(n) => set('budgetGrowth', n)} />
+        <NumberInput id="bvi-bg" max={YEARLY_MAX} label="해마다 늘리기" unit="%" value={v.budgetGrowth} step={0.5} onChange={(n) => set('budgetGrowth', n)} />
         <details className="text-sm">
           <summary className="flex min-h-11 cursor-pointer items-center text-mute">{linked ? '주거비 상승' : '전세대출 금리·주거비 상승'}</summary>
           <div className="grid grid-cols-2 items-end gap-2 pb-2">
-            {!linked && <NumberInput id="bvi-jrate" label="전세대출 금리" unit="%" value={v.jeonseRate} step={0.25} onChange={(n) => set('jeonseRate', n)} />}
-            <NumberInput id="bvi-rg" label="주거비 연 상승" unit="%" value={v.rentGrowth} step={0.5} onChange={(n) => set('rentGrowth', n)} />
+            {!linked && <NumberInput id="bvi-jrate" max={YEARLY_MAX} label="전세대출 금리" unit="%" value={v.jeonseRate} step={0.25} onChange={(n) => set('jeonseRate', n)} />}
+            <NumberInput id="bvi-rg" max={YEARLY_MAX} label="주거비 연 상승" unit="%" value={v.rentGrowth} step={0.5} onChange={(n) => set('rentGrowth', n)} />
           </div>
         </details>
       </div>

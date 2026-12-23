@@ -25,7 +25,7 @@ import {
   type RepaymentMethod,
   type RuleSet,
 } from '@terrahoming/engine';
-import { Help, LineChart, NumberInput, MoneyInput, Select, field, labelCls } from './ui';
+import { Help, LineChart, NumberInput, MoneyInput, Select, field, labelCls, YEARLY_MAX } from './ui';
 import { downloadIcs, type DayEvent } from './ics';
 import { RATE_TYPE_NAME, addDealDays, fmtDealDate, isWeekend, loadDealDates, saveDealDates, type CurrentHome } from './panels3';
 import { useJson } from './marketData';
@@ -445,7 +445,7 @@ export function RepaymentPanel({ input, result }: { input: PurchaseInput; result
         </div>
         {view === 'equity' && (
           <div className="w-40">
-            <NumberInput id="eq-growth" label="집값 연 상승률" unit="%" value={growth} step={0.5} onChange={setGrowth} />
+            <NumberInput id="eq-growth" max={YEARLY_MAX} label="집값 연 상승률" unit="%" value={growth} step={0.5} onChange={setGrowth} />
           </div>
         )}
       </div>
@@ -722,10 +722,10 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
         </div>
         {/* 비율 세 칸은 한 줄에 (아주 좁은 화면은 두 줄) */}
         <div className="grid grid-cols-2 items-end gap-2 min-[360px]:grid-cols-3">
-          <NumberInput id="ret" label="연 수익률" unit="%" value={ret} step={0.5} onChange={setRet} />
-          <NumberInput id="growth" label="집값 상승" unit="%" value={growth} step={0.5} onChange={setGrowth} />
+          <NumberInput id="ret" max={YEARLY_MAX} label="연 수익률" unit="%" value={ret} step={0.5} onChange={setRet} />
+          <NumberInput id="growth" max={YEARLY_MAX} label="집값 상승" unit="%" value={growth} step={0.5} onChange={setGrowth} />
           <NumberInput
-            id="incg"
+            id="incg" max={YEARLY_MAX}
             label="소득 증가"
             unit="%"
             value={incomeGrowth}

@@ -39,7 +39,7 @@ import {
 import { SEOUL_DISTRICTS, SEOUL_MAP } from '@/lib/seoulMap';
 import { KakaoMarketMap, MapWatchRow, shortName, useStored, type Item, type Watched } from './KakaoMarketMap';
 import { CAPITAL_CONTEXT, CAPITAL_MAP, CAPITAL_SEOUL, GYEONGGI_DISTRICTS } from '@/lib/capitalMap';
-import { Help, LineChart, Select, field, labelCls } from './ui';
+import { Help, LineChart, Select, field, labelCls, useWidth } from './ui';
 import { track } from './Usage';
 import { returnState, typeQ, useJson, type DetailData, type HouseType, type Load } from './marketData';
 export type { HouseType } from './marketData';
@@ -1599,16 +1599,7 @@ function ComplexDots({ complex, maxPrice }: { complex: Complex; maxPrice: number
   const areas = complexAreas(complex);
   const [sel, setSel] = useState(() => [...areas].sort((a, b) => b.count - a.count)[0]?.areaM2 ?? 0);
   const [hover, setHover] = useState<number | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(560);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setW(el.clientWidth));
-    ro.observe(el);
-    setW(el.clientWidth);
-    return () => ro.disconnect();
-  }, []);
+  const [ref, w] = useWidth();
   // 날짜 순으로 (자료 순서에 기대지 않는다)
   const pts = complex.trades.filter((t) => Math.floor(t[1]) === sel).slice().sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   if (pts.length < 2) return null;

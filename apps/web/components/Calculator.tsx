@@ -34,7 +34,7 @@ import {
   COST_RULES,
   DEAL_RULES,
 } from '@terrahoming/engine';
-import { Help, MoneyInput, NumberInput, Select, districtOptions, panel } from './ui';
+import { Help, MoneyInput, NumberInput, Select, districtOptions, panel, YEARLY_MAX } from './ui';
 import { BuyVsInvestPanel } from './panelInvest';
 import { ComparePanel, LeversPanel, RepaymentPanel, SAVINGS_ASSUME, SavingsPanel, SchedulePanel, type Scenario } from './panels';
 import { QuickStart } from './QuickStart';
@@ -642,7 +642,9 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     if (mode !== 'forward' || (ready.stage !== 2 && ready.stage !== 3) || !(effectiveInput.price > 0)) return null;
     const monthly = requiredMonthlySaving(effectiveInput, SAVINGS_ASSUME, 60, rules);
     const mi = effectiveInput.annualIncome / 12;
-    return { years: 5, monthly, pctOfIncome: mi > 0 ? Math.round((monthly / mi) * 100) : null };
+    const pct = mi > 0 ? Math.round((monthly / mi) * 100) : null;
+    // 월급의 열 배를 넘는 비율은 알려 줘도 쓸 데가 없다
+    return { years: 5, monthly, pctOfIncome: pct !== null && pct < 1_000 ? pct : null };
   }, [mode, ready.stage, effectiveInput, rules]);
   const extraCount = [input.creditBalance > 0, input.otherAnnualDebt > 0, input.lender !== 'bank', (input.maxMonthlyPayment ?? 0) > 0, (input.movingCost ?? 0) > 0, Boolean(input.interior)].filter(Boolean).length;
   // 불러올 때와 폼을 새로 채울 때(빠른 시작 등)만 값 유무로 펼친다 (입력하다 0이 돼도 접히지 않게)
@@ -1071,7 +1073,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           {/* 휴대폰에서는 금리와 만기를 한 줄에 */}
           <div className="grid grid-cols-2 items-start gap-x-3.5 sm:contents">
             <div>
-              <NumberInput id="rate" label="주담대 금리" unit="%" value={shownValue('ratePct')} step={0.05} onChange={(v) => set('ratePct', v)} {...req('ratePct')} />
+              <NumberInput id="rate" max={YEARLY_MAX} label="주담대 금리" unit="%" value={shownValue('ratePct')} step={0.05} onChange={(v) => set('ratePct', v)} {...req('ratePct')} />
               {input.ratePct > DEAL_RULES.legalMaxRatePct && (
                 <p className="mt-1 text-[13px] font-bold text-brick" role="alert">
                   법정 최고금리(연 {DEAL_RULES.legalMaxRatePct}%)보다 높아요. 연 금리를 %로 넣었는지 확인하세요.
@@ -1101,7 +1103,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             </summary>
             <div className="grid grid-cols-1 gap-x-3.5 gap-y-3 pt-1 sm:grid-cols-2">
             <MoneyInput id="credit" label="기존 신용대출 잔액" value={input.creditBalance} onChange={(v) => set('creditBalance', v)} steps={[500, 1_000]} />
-            <NumberInput id="creditRate" label="신용대출 금리" unit="%" value={input.creditRatePct} step={0.1} onChange={(v) => set('creditRatePct', v)} />
+            <NumberInput id="creditRate" max={YEARLY_MAX} label="신용대출 금리" unit="%" value={input.creditRatePct} step={0.1} onChange={(v) => set('creditRatePct', v)} />
             <MoneyInput id="other" label="기타 대출 연 원리금" value={input.otherAnnualDebt} onChange={(v) => set('otherAnnualDebt', v)} steps={[100, 500]} help={<Help term="기타 대출">자동차 할부, 학자금 대출 등 1년 동안 갚는 원금과 이자의 합이에요.</Help>} />
             <Select
               id="lender"

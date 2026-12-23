@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { comma2, districtsOf, formatManwon, parseManwon, type Province } from '@terrahoming/engine';
 
 export const field =
@@ -238,6 +238,8 @@ export function MoneyInput(props: {
 }
 
 /** 숫자 입력. value가 null이면 빈칸 */
+/** 연 금리·상승률·수익률의 한도(%). 4.5를 45로 잘못 넣고 30년을 복리로 굴리면 말이 안 되는 금액이 된다 */
+export const YEARLY_MAX = 30;
 const UNIT_MAX: Record<string, number> = { '%': 100, 년: 100, 년째: 100, 세: 150, 일: 3_650, '㎡': 1_000 };
 export function NumberInput(props: {
   id: string;
@@ -254,10 +256,12 @@ export function NumberInput(props: {
   help?: React.ReactNode;
   /** 가장 작은 값 (기본 0). 음수를 받으면 빼기 기호가 있는 키보드를 띄운다 */
   min?: number;
+  /** 단위의 기본 한도(UNIT_MAX)보다 낮은 한도. 해마다 쌓이는 비율은 YEARLY_MAX */
+  max?: number;
 }) {
   const min = props.min ?? 0;
   // 비율·기간 칸에 금액을 잘못 넣으면(예: 45000%) 복리 계산이 무한대가 된다: 단위마다 말이 되는 가장 큰 값까지만
-  const max = UNIT_MAX[props.unit] ?? Infinity;
+  const max = props.max ?? UNIT_MAX[props.unit] ?? Infinity;
   const f = useNumberField(props.value, (v) => props.onChange(Math.min(max, v)), props.onClear, props.required, props.showMissing, min);
   const errId = `${props.id}-missing`;
   return (
@@ -459,6 +463,22 @@ export function niceStep(v: number): number {
   return 10 * p;
 }
 
+/**
+ * 그래프가 놓인 자리의 폭. 요소가 붙는 순간마다 잰다: 자료가 모자라 안 그리다가 나중에 그려도 놓치지 않고, 첫 그림부터 맞는 폭이다
+ */
+export function useWidth(): [(el: HTMLElement | null) => void, number] {
+  const [w, setW] = useState(300);
+  const ro = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((el: HTMLElement | null) => {
+    ro.current?.disconnect();
+    if (!el) return;
+    ro.current = new ResizeObserver(() => setW(el.clientWidth));
+    ro.current.observe(el);
+    setW(el.clientWidth);
+  }, []);
+  return [ref, w];
+}
+
 export function LineChart({ series, xLabels, format, height = 260, marker, fit = false, hideLegend = false, dots = false }: {
   series: Series[];
   xLabels: string[];
@@ -472,16 +492,7 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
   /** 세로 표시선 위치 (인덱스, 소수 가능)와 글자 */
   marker?: { at: number; label: string };
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(600);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setW(el.clientWidth));
-    ro.observe(el);
-    setW(el.clientWidth);
-    return () => ro.disconnect();
-  }, []);
+  const [ref, w] = useWidth();
 
   const H = height;
   const all = series.flatMap((s) => s.values).filter(Number.isFinite);
