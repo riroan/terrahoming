@@ -1,5 +1,6 @@
 'use client';
 
+import { todayKst } from '@/lib/today';
 import { useEffect, useState } from 'react';
 import type { PresaleItem } from './KakaoPresaleMap';
 import { presaleStage } from './presaleStage';
@@ -15,7 +16,7 @@ export function WatchedPresales() {
       return;
     }
     if (!Array.isArray(ids) || ids.length === 0) return;
-    const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    const today = todayKst();
     fetch('/api/market/presales')
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { items?: PresaleItem[] } | null) => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { todayKst } from '@/lib/today';
 import { fetchJson } from '@/lib/fetchJson';
 import { Retry } from './Retry';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -67,7 +68,6 @@ export interface PresaleItem {
   lng: number;
 }
 
-const todayKst = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 const md = (d: string | null) => (d ? `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}` : '');
 const range = (a: string | null, b: string | null) => (a && b && a !== b ? `${md(a)}~${md(b)}` : md(a ?? b));
 /** '서울특별시 …' → '서울' (시·도 묶음 핀) */

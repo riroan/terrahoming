@@ -1329,7 +1329,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
                     {n.go && (
                       <>
                         {' '}
-                        <button type="button" onClick={() => { setTab(n.go![0]); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="font-bold underline underline-offset-4">
+                        <button type="button" onClick={() => { setTab(n.go![0]); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="-my-2 py-2 font-bold underline underline-offset-4">
                           {n.go[1]}
                         </button>
                       </>
@@ -1348,7 +1348,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
                 {n.go && (
                       <>
                         {' '}
-                        <button type="button" onClick={() => { setTab(n.go![0]); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="font-bold underline underline-offset-4">
+                        <button type="button" onClick={() => { setTab(n.go![0]); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="-my-2 py-2 font-bold underline underline-offset-4">
                           {n.go[1]}
                         </button>
                       </>

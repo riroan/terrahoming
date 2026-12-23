@@ -1,3 +1,4 @@
+import { todayKst } from '@/lib/today';
 import type { RowDataPacket } from 'mysql2';
 import { dbEnabled, query } from '@/lib/db';
 import { json } from '@/lib/json';
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request) {
   if (!dbEnabled()) return Response.json({ error: 'no_db' }, { status: 503 });
   try {
-    const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    const today = todayKst();
     const from = new Date(Date.now() + 9 * 3600_000 - 90 * 86_400_000).toISOString().slice(0, 10);
     const rows = await query<RowDataPacket>(
       `SELECT id, kind, name, address, region, units, notice_date, receipt_begin, receipt_end, winner_date, contract_begin, contract_end, move_in, url, rules, models_json, results_json, min_price, max_price, lat, lng

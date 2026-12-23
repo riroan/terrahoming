@@ -1,5 +1,6 @@
 'use client';
 
+import { todayKst } from '@/lib/today';
 import { useOtherTab } from '@/lib/otherTab';
 import { Retry } from './Retry';
 import Link from 'next/link';
@@ -68,7 +69,7 @@ const WATCH_KEY = 'homeready.watch.v1';
 const baseOf = (c: Complex): Watch['base'] => {
   const from = recentDealMonths(6)[0]!;
   const t = topArea({ ...c, trades: c.trades.filter((x) => x[0].slice(0, 7).replace('-', '') >= from) });
-  return t ? { areaM2: t.areaM2, median: t.median, at: new Date().toISOString().slice(0, 10) } : undefined;
+  return t ? { areaM2: t.areaM2, median: t.median, at: todayKst() } : undefined;
 };
 function useWatchlist(): [Watch[], (w: Watch[]) => void] {
   const [list, setList] = useState<Watch[]>([]);
@@ -102,7 +103,7 @@ function WatchRow({ w, maxPrice, onOpen, onRemove }: { w: Watch; maxPrice: numbe
   const dip = top && top.count >= 3 && top.median > 0 && top.last[3] / top.median - 1 <= -0.08 ? top.last[3] / top.median - 1 : null;
   const since = top && w.base && w.base.areaM2 === top.areaM2 && w.base.median > 0 ? top.median / w.base.median - 1 : null;
   // 그때 샀다면: 담은 지 한 달이 넘었으면 같은 기간 예금과 견준다
-  const hold = since !== null && w.base ? holdingVsDeposit(w.base.median, top!.median, w.base.at, new Date().toISOString().slice(0, 10), DEPOSIT_BENCHMARK_PCT) : null;
+  const hold = since !== null && w.base ? holdingVsDeposit(w.base.median, top!.median, w.base.at, todayKst(), DEPOSIT_BENCHMARK_PCT) : null;
   const held = hold && hold.days >= 30 ? hold : null;
   // 최근 거래가 이 자료 기간(6개월) 안 최고가·최저가인지
   const lastTrade = top && c ? { aptName: c.aptName, dong: c.dong, jibun: '', buildYear: c.buildYear, areaM2: top.last[1], floor: top.last[2], price: top.last[3], date: top.last[0] } : null;

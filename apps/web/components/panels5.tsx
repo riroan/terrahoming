@@ -397,7 +397,7 @@ export function VisitNotesPanel({ maxPrice, onUsePrice, cliffsFor }: { maxPrice?
                                 {label.replace(/ \(.*\)$/, '')}
                                 {label.includes(' (') && <span className="block text-[13px] text-mute">{label.slice(label.indexOf(' (') + 2, -1)}</span>}
                               </span>
-                              <span className="flex gap-1" role="group" aria-labelledby={`vi-${v.id}-${k}`}>
+                              <span className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:gap-1" role="group" aria-labelledby={`vi-${v.id}-${k}`}>
                                 {(
                                   [
                                     [1, '좋음', 'bg-ok text-stone border-ok'],
@@ -417,7 +417,7 @@ export function VisitNotesPanel({ maxPrice, onUsePrice, cliffsFor }: { maxPrice?
                                         else marks[k] = m;
                                         update(v.id, { marks });
                                       }}
-                                      className={`min-h-9 rounded-md border px-2.5 text-[13px] ${pressed ? on : 'border-line text-mute'}`}
+                                      className={`min-h-11 rounded-md border px-2.5 text-[14px] sm:min-h-9 sm:text-[13px] ${pressed ? `font-bold ${on}` : 'border-line text-mute'}`}
                                     >
                                       {t}
                                     </button>
@@ -442,7 +442,7 @@ export function VisitNotesPanel({ maxPrice, onUsePrice, cliffsFor }: { maxPrice?
                         // 지운 노트의 버튼이 사라지니 이름 칸으로 포커스를 옮긴다
                         requestAnimationFrame(() => document.getElementById('visit-name')?.focus());
                       }}
-                      className="justify-self-start text-sm text-mute underline"
+                      className="min-h-11 justify-self-start text-sm text-mute underline"
                     >
                       이 노트 지우기
                     </button>
@@ -647,7 +647,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
             <NumberInput id={`offer-fee-${i}`} label="중도상환수수료" unit="%" value={o.prepayFeePct} step={0.1} onChange={(v) => patch(o.id, { prepayFeePct: v })} />
             <MoneyInput id={`offer-up-${i}`} label="처음 비용 (인지세·보증료 등)" value={o.upfront} onChange={(v) => patch(o.id, { upfront: v })} steps={[5, 10]} />
             {offers.length > 1 && (
-              <button type="button" onClick={() => persist(offers.filter((x) => x.id !== o.id))} className="justify-self-start text-sm text-mute underline">
+              <button type="button" onClick={() => persist(offers.filter((x) => x.id !== o.id))} className="min-h-11 justify-self-start text-sm text-mute underline">
                 이 견적 빼기
               </button>
             )}

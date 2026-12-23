@@ -1,5 +1,6 @@
 'use client';
 
+import { todayKst } from '@/lib/today';
 import { useEffect, useRef, useState } from 'react';
 import { TRANSFER_HASH, TRANSFER_HOURS, TRANSFER_MAX_CHARS, seal, unseal } from '@/lib/transfer';
 import { Account } from './Account';
@@ -128,7 +129,7 @@ export function DataBackup() {
     const blob = new Blob([JSON.stringify(makeBackup(), null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `terrahoming-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `terrahoming-${todayKst()}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     setMsg('파일로 저장했어요.');
