@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { readMapBasis } from '@/lib/mapBasis';
 import { LineChart } from './ui';
-import { VIEW_KEY, WATCH_MAX, useStored, type Item, type Watched } from './KakaoMarketMap';
+import { VIEW_KEY, WATCH_MAX, useStored, isWatched, type Item, type Watched } from './KakaoMarketMap';
 
 /** 계산기에 넣어 둔 조건이 있으면 이 가격으로 샀을 때 현금이 남는지 바로 보여 준다 (지역 규제는 이 집 기준) */
 export function MyFit({ price, areaM2, place }: { price: number; areaM2: number; place: string }) {
@@ -33,7 +33,7 @@ export function MyFit({ price, areaM2, place }: { price: number; areaM2: number;
 /** 단지 페이지: 관심 단지 담기와 지도에서 보기 */
 export function ComplexActions({ item }: { item: Item }) {
   const router = useRouter();
-  const [watch, setWatch] = useStored<Watched[]>('homeready.apt.watch.v1', []);
+  const [watch, setWatch] = useStored<Watched[]>('homeready.apt.watch.v1', [], isWatched);
   const watching = watch.some((w) => w.id === item.id);
   const [copied, setCopied] = useState(false);
   const share = () => {

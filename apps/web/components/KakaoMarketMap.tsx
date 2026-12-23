@@ -109,13 +109,14 @@ export function savedView(): typeof HOME {
 export const short = (v: number) => (v >= 10_000 ? `${+(v / 10_000).toFixed(1)}억` : `${comma(Math.round(v / 100) * 100)}만`);
 
 /** 다음 접속에도 기억하는 값 (localStorage, JSON). 처음 그릴 때는 init (서버 렌더와 맞추려고) */
-export function useStored<T>(key: string, init: T): [T, (v: T) => void] {
+/** ok: 목록에서 화면이 쓸 수 있는 항목만 남긴다 (틀린 항목 하나로 화면 전체가 죽지 않게) */
+export function useStored<T>(key: string, init: T, ok: (x: unknown) => boolean = (x) => x !== null): [T, (v: T) => void] {
   const [v, setV] = useState(init);
   const read = () => {
     try {
       const s: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
       if (Array.isArray(init)) {
-        if (Array.isArray(s)) setV(s.filter((x) => x !== null) as T);
+        if (Array.isArray(s)) setV(s.filter(ok) as T);
       } else if (s !== null && typeof s === typeof init) setV((typeof init === 'object' ? { ...init, ...(s as object) } : s) as T);
     } catch {}
   };
@@ -153,6 +154,11 @@ const LIST_STEP = 20;
 /** 관심 단지는 이만큼까지 (목록을 열 때 단지마다 거래를 한 번씩 받는다) */
 export const WATCH_MAX = 20;
 export type Watched = Item & { /** 마지막으로 본 거래 날짜 (이보다 새 거래가 있으면 '새 거래') */ seen?: string };
+const optStr = (v: unknown) => v === undefined || v === null || typeof v === 'string';
+export const isWatched = (x: unknown): boolean => {
+  const w = x as Partial<Watched> | null;
+  return !!w && typeof w.id === 'string' && typeof w.name === 'string' && Number.isFinite(w.lat) && Number.isFinite(w.lng) && [w.dong, w.lawd, w.jibun, w.gu, w.place, w.lastDate, w.seen].every(optStr);
+};
 type Latest = { date: string; price: number; areaM2: number };
 
 const memo = new Map<string, Promise<{ items: Item[]; truncated?: boolean; updatedAt?: string | null }>>();

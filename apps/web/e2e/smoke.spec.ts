@@ -1480,3 +1480,25 @@ test('지난달 진행 기록은 다시 넣을 수 없으니 지우기 전에 �
   await del.click();
   await expect.poll(months).toBe(0);
 });
+
+test('백업 가져오기: 저장 공간이 모자라면 일부만 바꾸지 않고 원래대로 둔다', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.evaluate(() => {
+    localStorage.setItem('homeready.visits.v1', JSON.stringify([{ id: '1', name: '원래 집', price: 90000, memo: '', marks: {} }]));
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (k === 'homeready.offers.v1' && v.includes('가져온')) throw new DOMException('full', 'QuotaExceededError');
+      set.call(this, k, v);
+    };
+  });
+  page.once('dialog', (d) => void d.accept());
+  await page.locator('#my-data input[type=file]').setInputFiles({
+    name: 'b.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ app: 'homeready', version: 1, data: { 'homeready.visits.v1': [{ id: '2', name: '가져온 집', price: 1, memo: '', marks: {} }], 'homeready.offers.v1': [{ name: '가져온 은행' }] } })),
+  });
+  await expect(page.getByText(/저장할 공간이 모자라/)).toBeVisible();
+  const [visits, offers] = await page.evaluate(() => [localStorage.getItem('homeready.visits.v1'), localStorage.getItem('homeready.offers.v1')]);
+  expect(visits).toContain('원래 집');
+  expect(offers ?? '').not.toContain('가져온');
+});

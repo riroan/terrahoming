@@ -157,7 +157,7 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
   const [showDone, setShowDone] = useStored('homeready.presale.showDone.v1', false);
   const [filter, setFilter] = useStored('homeready.presale.filter.v1', NO_FILTER);
   /** 관심 공고 id (필터와 상관없이 목록 맨 위) */
-  const [watch, setWatch] = useStored<string[]>('homeready.presale.watch.v1', []);
+  const [watch, setWatch] = useStored<string[]>('homeready.presale.watch.v1', [], (x) => typeof x === 'string');
   const draw = useRef<() => void>(() => {});
   const latest = useRef<{ items: PresaleItem[]; maxPrice: number; showDone: boolean; filter: PresaleFilter; pickedId?: string }>({ items, maxPrice, showDone, filter });
   latest.current = { items, maxPrice, showDone, filter, pickedId: picked?.id };

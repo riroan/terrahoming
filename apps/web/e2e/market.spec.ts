@@ -621,3 +621,19 @@ test('단지 그래프가 열리는 순간에도 화면보다 넓게 그려지�
   expect(widths.length).toBeGreaterThan(0);
   expect(Math.max(...widths)).toBeLessThanOrEqual(402);
 });
+
+test('시세 지도: 저장된 조건에 칸이 빠졌거나 관심 단지 하나가 틀려도 화면이 죽지 않고, 계산기와 같은 기본값으로 계산한다', async ({ page }) => {
+  await mockMarket(page);
+  await page.addInitScript(() => {
+    // 예전 버전이 저장한 값처럼 지역·금리 유형이 없다
+    localStorage.setItem('homeready.mapBasis.v1', JSON.stringify({ rulesId: 'x', input: { owner: 'firstTime', cash: 30000, annualIncome: 9000, ratePct: 4, termYears: 30 } }));
+    const ok = { lawd: '11350', province: 'seoul', district: '노원구', dong: '상계동' };
+    localStorage.setItem('homeready.watch.v1', JSON.stringify([{ ...ok, key: 'a', aptName: {} }, { ...ok, key: 'b', aptName: '멀쩡한단지' }]));
+    localStorage.setItem('homeready.apt.watch.v1', JSON.stringify([{ id: 'x', name: {}, lat: 37.6, lng: 127 }, 5]));
+  });
+  await page.goto('/map');
+  await expect(page.getByRole('region', { name: '구 시세' })).toBeVisible();
+  await expect(page.getByText('멀쩡한단지').first()).toBeVisible();
+  await expect(page.getByText(/최대 매매가 \d억[\d,만 ]* 이하/).first()).toBeVisible();
+  await expect(page.getByText('문제가 생겼어요')).toHaveCount(0);
+});

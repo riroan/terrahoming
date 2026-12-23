@@ -1,4 +1,48 @@
-import { getRuleSet, getRuleSetById, type PurchaseInput, type RuleSet } from '@terrahoming/engine';
+import { getRuleSet, getRuleSetById, type Lender, type OwnerStatus, type PurchaseInput, type RateType, type Region, type RuleSet } from '@terrahoming/engine';
+
+/** 계산기의 기본 조건 (첫 화면 예시값) */
+export const DEFAULT_INPUT: PurchaseInput = {
+  region: 'regulated',
+  owner: 'firstTime',
+  price: 90_000,
+  cash: 35_000,
+  annualIncome: 9_000,
+  ratePct: 4.0,
+  termYears: 30,
+  rateType: 'mixed',
+  lender: 'bank',
+  creditBalance: 3_000,
+  creditRatePct: 5.5,
+  otherAnnualDebt: 0,
+  over85: false,
+};
+
+// 값이 늘거나 줄면 타입 검사에서 걸리게 Record로 적는다
+const REGIONS: Record<Region, 1> = { regulated: 1, metro: 1, local: 1 };
+const OWNERS: Record<OwnerStatus, 1> = { firstTime: 1, noHome: 1, oneHomeDispose: 1, oneHomeKeep: 1, multiHome: 1 };
+const RATES: Record<RateType, 1> = { variable: 1, mixed: 1, periodic: 1, fixed: 1 };
+const LENDERS: Record<Lender, 1> = { bank: 1, nonBank: 1 };
+const oneOf = <T extends string>(all: Record<T, 1>, v: unknown, d: T): T => (typeof v === 'string' && Object.hasOwn(all, v) ? (v as T) : d);
+
+/**
+ * 저장된 조건을 계산에 쓸 수 있게 채운다. 예전 버전이 저장했거나 가져온 파일로 들어온 값에는 빠지거나 틀린 칸이 있을 수 있고,
+ * 그대로 계산하면 한도가 0으로 나오거나 화면이 죽는다. 계산기와 같은 기본값을 쓴다
+ */
+export function completeInput(saved: Partial<PurchaseInput>): PurchaseInput {
+  const out: Record<string, unknown> = { ...DEFAULT_INPUT, ...saved };
+  for (const [k, d] of Object.entries(DEFAULT_INPUT)) {
+    const v = out[k];
+    if (typeof d === 'number' ? !(typeof v === 'number' && Number.isFinite(v) && v >= 0) : typeof v !== typeof d) out[k] = d;
+  }
+  const o = out as unknown as PurchaseInput;
+  return {
+    ...o,
+    region: oneOf(REGIONS, o.region, DEFAULT_INPUT.region),
+    owner: oneOf(OWNERS, o.owner, DEFAULT_INPUT.owner),
+    rateType: oneOf(RATES, o.rateType, DEFAULT_INPUT.rateType),
+    lender: oneOf(LENDERS, o.lender, DEFAULT_INPUT.lender),
+  };
+}
 
 /**
  * 시세 지도가 쓰는 계산기 조건: 계산기가 실제로 쓰는 현금(돌려받을 보증금·기존 집 판 돈 포함)과 고른 규칙(2027 가정 등).
@@ -24,7 +68,8 @@ export function readMapBasis(): { basis: MapBasis; rules: RuleSet } | null {
     } catch {
       rules = getRuleSet(new Date());
     }
-    return { basis: b, rules };
+    const { price: _price, ...input } = completeInput(b.input);
+    return { basis: { ...b, input }, rules };
   } catch {
     return null;
   }

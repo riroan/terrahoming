@@ -11,7 +11,7 @@ import { MarketPanel, type Evaluate } from './MarketPanel';
 import { Skeleton, focusNext } from './ui';
 import { DECIDE_HANDOFF_KEY, type DecideHandoff } from '@/lib/handoff';
 import { track } from './Usage';
-import { readMapBasis } from '@/lib/mapBasis';
+import { completeInput, readMapBasis } from '@/lib/mapBasis';
 
 /** 계산기에 저장된 조건이 있으면 그 조건으로 살 수 있는 최대 매매가 (없으면 0: 색칠 안 함). 분양은 중개보수가 없어 따로 */
 /** 계산기에 저장된 보유 현금 (없으면 0) */
@@ -36,7 +36,7 @@ function savedMaxPrice(presale: boolean): number {
     const inp = s?.input;
     if (!inp || !(inp.cash > 0) || !(inp.annualIncome > 0)) return 0;
     if (Array.isArray(blank) && (blank.includes('cash') || blank.includes('annualIncome'))) return 0;
-    const { price: _p, ...rest } = inp;
+    const { price: _p, ...rest } = completeInput(inp);
     return Math.max(0, maxAffordablePrice({ ...rest, presale: presale || undefined }, getRuleSet(new Date())).price);
   } catch {
     return 0;
@@ -50,8 +50,9 @@ function savedEvaluate(): { evaluate: Evaluate; annualIncome: number } {
   try {
     const b = readMapBasis();
     const s = b ? null : (JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? 'null') as { input?: PurchaseInput; household?: SavedHousehold } | null);
-    const input = b ? { ...b.basis.input, price: 0 } : s?.input;
-    if (!input || !(input.cash > 0) || !(input.annualIncome > 0)) return { evaluate: none, annualIncome: 0 };
+    const raw = b ? { ...b.basis.input, price: 0 } : s?.input;
+    if (!raw || !(raw.cash > 0) || !(raw.annualIncome > 0)) return { evaluate: none, annualIncome: 0 };
+    const input = completeInput(raw);
     const h: SavedHousehold = (b ? b.basis.household : s?.household) ?? {};
     const rules = b ? b.rules : getRuleSet(new Date());
     return {

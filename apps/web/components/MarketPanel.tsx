@@ -37,7 +37,7 @@ import {
   type Trade,
 } from '@terrahoming/engine';
 import { SEOUL_DISTRICTS, SEOUL_MAP } from '@/lib/seoulMap';
-import { KakaoMarketMap, MapWatchRow, shortName, useStored, type Item, type Watched } from './KakaoMarketMap';
+import { KakaoMarketMap, MapWatchRow, shortName, useStored, isWatched, type Item, type Watched } from './KakaoMarketMap';
 import { CAPITAL_CONTEXT, CAPITAL_MAP, CAPITAL_SEOUL, GYEONGGI_DISTRICTS } from '@/lib/capitalMap';
 import { Help, LineChart, Select, field, labelCls, useWidth, focusNext } from './ui';
 import { track } from './Usage';
@@ -76,7 +76,7 @@ function useWatchlist(): [Watch[], (w: Watch[]) => void] {
   const read = () => {
     try {
       const v = JSON.parse(localStorage.getItem(WATCH_KEY) ?? '[]');
-      if (Array.isArray(v)) setList(v.filter((x) => x && typeof x.key === 'string' && typeof x.lawd === 'string'));
+      if (Array.isArray(v)) setList(v.filter((x) => x && [x.key, x.lawd, x.province, x.district, x.aptName, x.dong].every((t) => typeof t === 'string')));
     } catch {
       /* 깨진 값은 무시 */
     }
@@ -597,7 +597,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
   }, [district]); // 구가 바뀔 때만
   const [watch, setWatch] = useWatchlist();
   // 지도 단지 카드에서 담은 관심 단지 (아파트)
-  const [mapWatch, setMapWatch] = useStored<Watched[]>('homeready.apt.watch.v1', []);
+  const [mapWatch, setMapWatch] = useStored<Watched[]>('homeready.apt.watch.v1', [], isWatched);
   const [mapFocus, setMapFocus] = useState<{ item: Item; seq: number } | null>(null);
   const [area, setArea] = useState<'seoul' | 'gyeonggi'>(province);
   useEffect(() => setArea(province), [province]);

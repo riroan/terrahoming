@@ -79,6 +79,21 @@ export function readBackup(text: string): Record<string, string> | null {
   return Object.keys(out).length ? out : null;
 }
 
+const NO_ROOM = '이 브라우저에 저장할 공간이 모자라 가져오지 못했어요. 원래 내용은 그대로예요.';
+/** 모두 저장하거나, 하나라도 실패하면 원래대로 되돌린다 (일부만 바뀐 채 남지 않게) */
+function restore(data: Record<string, string>): boolean {
+  const before = Object.keys(data).map((k) => [k, localStorage.getItem(k)] as const);
+  try {
+    for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
+    return true;
+  } catch {
+    // 먼저 다 비워야 원래 값이 들어갈 자리가 난다
+    for (const [k] of before) localStorage.removeItem(k);
+    for (const [k, v] of before) if (v !== null) localStorage.setItem(k, v);
+    return false;
+  }
+}
+
 export function DataBackup() {
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState('');
@@ -116,7 +131,10 @@ export function DataBackup() {
         const data = readBackup(await unseal(((await r.json()) as { data: string }).data, m[2]!));
         if (!data) throw new Error('bad');
         if (!window.confirm('다른 기기에서 옮긴 데이터로 이 기기에 저장된 내용을 바꿀까요?')) return;
-        for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
+        if (!restore(data)) {
+          setMsg(NO_ROOM);
+          return;
+        }
         window.location.reload();
       } catch {
         setMsg('옮기기 링크가 만료됐거나 잘못됐어요. 보낸 기기에서 다시 만들어 주세요.');
@@ -142,7 +160,10 @@ export function DataBackup() {
       return;
     }
     if (!window.confirm('지금 이 기기에 저장된 내용을 파일 내용으로 바꿀까요?')) return;
-    for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
+    if (!restore(data)) {
+      setMsg(NO_ROOM);
+      return;
+    }
     window.location.reload();
   };
 

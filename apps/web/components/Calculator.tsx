@@ -41,7 +41,7 @@ import { QuickStart } from './QuickStart';
 import { PriceHint, scrollToOpenComplexOnReturn } from './marketData';
 import { DECIDE_HANDOFF_KEY, type DecideHandoff } from '@/lib/handoff';
 import { track } from './Usage';
-import { MAP_BASIS_KEY, type MapBasis } from '@/lib/mapBasis';
+import { DEFAULT_INPUT, MAP_BASIS_KEY, type MapBasis } from '@/lib/mapBasis';
 import { FundingPanel, RefinancePanel, SubscriptionPanel } from './panels4';
 import { BudgetPanel, FundingPlanPanel, GLOSSARY, GlossaryList, OffersPanel, VisitNotesPanel } from './panels5';
 import { CashLadder, ChecklistPanel, DEAL_DATES_EVENT, addDealDays, fmtDealDate, loadDealDates, PrepayPanel, ProgressLog, RateShockPanel, ReadinessStrip, RegionComparePanel } from './panels3';
@@ -71,21 +71,7 @@ const REQ_NAME: Record<ReqField, string> = { price: '매매가', cash: '보유 �
 
 const DEFAULT_STATE: State = {
   leaseDeposit: 0,
-  input: {
-    region: 'regulated',
-    owner: 'firstTime',
-    price: 90_000,
-    cash: 35_000,
-    annualIncome: 9_000,
-    ratePct: 4.0,
-    termYears: 30,
-    rateType: 'mixed',
-    lender: 'bank',
-    creditBalance: 3_000,
-    creditRatePct: 5.5,
-    otherAnnualDebt: 0,
-    over85: false,
-  },
+  input: DEFAULT_INPUT,
   province: 'seoul',
   district: '노원구',
   mode: 'forward',
