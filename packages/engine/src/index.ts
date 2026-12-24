@@ -31,7 +31,7 @@ export { COST_RULES, type FeeTier } from './rules/costs';
 export { purchaseSchedule, DEFAULT_SCHEDULE, type ScheduleOptions, type ScheduleStep, type PurchaseSchedule } from './schedule';
 export { amortize, type RepaymentMethod, type Amortization, type AmortizationYear } from './amortization';
 export { savingsPlan, requiredMonthlySaving, type SavingsPlanInput, type SavingsPlan, type SavingsPoint } from './savings';
-export { TAX_2026, TAX_2027_PROVISIONAL, taxRulesOn, type TaxRules, type Bracket } from './rules/tax';
+export { TAX_2026, TAX_2027_PROVISIONAL, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL, taxRulesOn, type TaxRules, type Bracket } from './rules/tax';
 export { POLICY_PRODUCTS, POLICY_VERIFY, type PolicyProduct } from './rules/policy';
 export { checkPolicyLoans, type HouseholdInput, type PolicyCheck } from './policy';
 export { progressive, capitalGainsOnSale, saleGain, holdingTax, type SaleInput, type SaleResult, type HoldingTaxResult, type HoldingTaxOptions } from './tax';
@@ -55,5 +55,5 @@ export {
   type Trade, type ParsedTrades, type MarketSummary, type AreaBand,
 } from './market';
 
-export { buyVsInvest, buyVsInvestBreakEven, type BuyVsInvestInput, type BuyVsInvestResult, type BuyVsInvestPoint, type BuyVsInvestSide } from './buyVsInvest';
+export { buyVsInvest, buyVsInvestBreakEven, type TaxRulesAt, type BuyVsInvestInput, type BuyVsInvestResult, type BuyVsInvestPoint, type BuyVsInvestSide } from './buyVsInvest';
 export { INVEST_TAX, type InvestAccount } from './rules/invest';

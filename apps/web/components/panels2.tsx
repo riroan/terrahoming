@@ -12,6 +12,9 @@ import {
   rentFromConversion,
   TAX_2026,
   TAX_2027_PROVISIONAL,
+  TAX_2028_PROVISIONAL,
+  TAX_2029_PROVISIONAL,
+  capitalGainsOnSale,
   taxRulesOn,
   type PurchaseInput,
   type PurchaseResult,
@@ -261,7 +264,13 @@ export function SalePanel({ sale, result, onChange }: { sale: SaleState; result:
   const missing = sale.missing ?? [];
   const isMissing = (k: SaleField) => missing.includes(k);
   const clear = (k: SaleField) => () => onChange({ ...sale, missing: [...missing.filter((m) => m !== k), k] });
-  const cg = TAX_2026.capitalGains;
+  const now = taxRulesOn();
+  const cg = now.capitalGains;
+  // 장기보유특별공제가 2028·2029년에 거주 중심으로 바뀐다: 그때 팔면 달라지는 세금 (보유·거주 기간과 값은 그대로 두고 비교)
+  const later = missing.length > 0 || result.totalTax === 0 ? [] : ([['2028년에', TAX_2028_PROVISIONAL], ['2029년부터', TAX_2029_PROVISIONAL]] as const)
+    .filter(([, r]) => r !== now)
+    .map(([when, r]) => [when, capitalGainsOnSale(sale, r)] as const);
+  const laterMatters = later.some(([, r]) => r.totalTax - result.totalTax >= 1);
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <div className="grid content-start gap-3">
@@ -285,7 +294,7 @@ export function SalePanel({ sale, result, onChange }: { sale: SaleState; result:
       </div>
       <div>
         <p className="flex items-center gap-0.5 text-sm text-mute">팔고 손에 쥐는 돈<Help term="매도 계산 기준">처분조건부 대출은 새 집 잔금 후 정해진 기한(보통 6개월) 안에 기존 집을 팔아야 해요. 기존 집 잔금이 새 집 잔금보다 늦으면 그 사이 돈이 비니 일정을 맞추세요.
-          세금은 2026년 현행 세법 기준 추정이며, 정부가 장기보유특별공제를 거주 중심으로 바꾸는 개편을 추진 중이라 바뀔 수 있어요.</Help></p>
+          세금은 {now.label.slice(0, 5)} 파는 기준 추정이에요. 장기보유특별공제는 2028년부터 거주 기간 중심으로 바뀌어요(2026년 12월 국회 통과).</Help></p>
         <p className="num text-[clamp(30px,4vw,44px)] font-extrabold leading-tight">{won(result.netProceeds)}원</p>
         {missing.length > 0 ? (
         <p className="mt-2 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">
@@ -301,6 +310,11 @@ export function SalePanel({ sale, result, onChange }: { sale: SaleState; result:
                 ? `${won(cg.exemptPriceLimit)}을 넘는 부분만 과세돼요. 장기보유특별공제 ${result.ltdPct}%를 반영해 양도세 ${won(result.totalTax)}이에요.`
                 : '양도차익이 없어 양도세가 없어요.'}
         </p>
+        )}
+        {laterMatters && (
+          <p className="mt-2 border-l-[3px] border-warn bg-warn/10 px-3 py-1.5 text-sm" role="note">
+            늦게 팔면 양도세가 늘어요. 보유·거주 기간이 같다고 보면 {later.map(([when, r]) => `${when} 팔면 ${won(r.totalTax)}(공제 ${r.ltdPct}%)`).join(', ')}이에요.
+          </p>
         )}
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(8.5em,1fr))] sm:gap-3">
           {/* 취득가가 없으면 차익을, 하나라도 비었으면 세금을 모른다: 0만 대신 '계산 전' */}
@@ -356,11 +370,14 @@ export function HoldingPanel({ input, result }: { input: PurchaseInput; result: 
   const setMgmt = (v: number) => { setMgmtRaw(v); save({ mgmt: v }); };
   // 2027년이 되면 2027년 기준을 기본으로 (보유세는 6월 1일 소유자에게 매기므로 지금 사면 첫 보유세는 2027년분)
   // 고른 것은 그해에만 기억한다: 2026년에 끈 체크가 2027년까지 남으면 지난 기준으로 보이게 된다
-  const [y2027, setY2027] = useKept(`holding.tax2027.${new Date().getFullYear()}`, taxRulesOn() === TAX_2027_PROVISIONAL);
+  const [y2027, setY2027] = useKept(`holding.tax2027.${new Date().getFullYear()}`, taxRulesOn() !== TAX_2026);
   const [resident, setResident] = useKept('holding.resident', true);
-  const taxRules = y2027 ? TAX_2027_PROVISIONAL : TAX_2026;
+  // 2028년이 되면 '바뀌는 종부세'도 그해 기준으로
+  const newRules = taxRulesOn() === TAX_2026 ? TAX_2027_PROVISIONAL : taxRulesOn();
+  const newYear = newRules.label.slice(0, 5);
+  const taxRules = y2027 ? newRules : TAX_2026;
   const t = useMemo(() => holdingTax(result.price, ratio, taxRules, { age: age ?? 0, holdYears: hold, resident }), [result.price, ratio, taxRules, age, hold, resident]);
-  const other = useMemo(() => holdingTax(result.price, ratio, y2027 ? TAX_2026 : TAX_2027_PROVISIONAL, { age: age ?? 0, holdYears: hold, resident: true }), [result.price, ratio, y2027, age, hold]);
+  const other = useMemo(() => holdingTax(result.price, ratio, y2027 ? TAX_2026 : newRules, { age: age ?? 0, holdYears: hold, resident: true }), [result.price, ratio, y2027, newRules, age, hold]);
   const monthlyTax = t.total / 12;
   const monthlyTotal = result.monthlyPayment + monthlyTax + mgmt;
   const monthlyIncome = input.annualIncome / 12;
@@ -399,11 +416,11 @@ export function HoldingPanel({ input, result }: { input: PurchaseInput; result: 
               value={hold}
               step={1}
               onChange={(v) => setHold(Math.max(0, Math.round(v)))}
-              help={<Help term="종부세 세액공제">1세대 1주택자는 만 60세 이상이면 20~40%, 5년 이상 보유하면 20~50%를 종부세에서 빼 줘요. 둘을 합쳐 최대 80%예요.</Help>}
+              help={<Help term="종부세 세액공제">1세대 1주택자는 만 60세 이상이면 20~40%, 5년 이상 보유하면 20~50%를 종부세에서 빼 줘요. 둘을 합쳐 최대 80%예요. 2027년부터는 보유 기간 대신 거주 기간으로 보고(2027년만 보유 공제 절반과 비교해 큰 쪽), 1년에 800만 원(2028년부터 600만 원)까지만 빼 줘요.</Help>}
             />
           </div>
         )}
-        <Check id="h-2027" label="2027년 바뀌는 종부세로 보기 (세부 기준 확정 전 추정)" checked={y2027} onChange={setY2027} />
+        <Check id="h-2027" label={`${newYear} 바뀌는 종부세로 보기 (세부 기준 확정 전 추정)`} checked={y2027} onChange={setY2027} />
         {y2027 && <Check id="h-res" label="실거주 (종부세 공제 14억)" checked={resident} onChange={setResident} />}
         {y2027 && t.comprehensive.base === 0 && t.assessed > (taxRules.comprehensive.deduction) && (
           // 비거주도 공시 14억 이하는 비과세라, 공제(12억)를 넘어도 종부세가 0인 이유를 알린다
@@ -412,15 +429,15 @@ export function HoldingPanel({ input, result }: { input: PurchaseInput; result: 
         {Math.abs(Math.round(other.total) - Math.round(t.total)) >= 1 && (
           // 화면에 보이는 반올림 값끼리 뺀다 (441만 − 455만이 −15만으로 보이지 않게)
           <p className="text-[13px] text-mute">
-            {y2027 ? '2026년 기준' : '2027년 기준(실거주)'}이면 1년 {won(other.total)} ({other.total > t.total ? '+' : '−'}
+            {y2027 ? '2026년 기준' : `${newYear} 기준(실거주)`}이면 1년 {won(other.total)} ({other.total > t.total ? '+' : '−'}
             {won(Math.abs(Math.round(other.total) - Math.round(t.total)))}){!y2027 && ' · 2027년부터 실거주 공제 14억, 과표 6억 초과 세율 인상'}
           </p>
         )}
         {y2027 && Math.abs(Math.round(other.total) - Math.round(t.total)) < 1 && (
           // 켜도 숫자가 그대로면 눌린 게 맞는지 헷갈리니 같다고 알린다
-          <p className="text-[13px] text-mute">2027년 기준으로 봐도 1년 보유세가 2026년과 같아요{t.comprehensive.tax === 0 ? ' (종부세 없음)' : ''}.</p>
+          <p className="text-[13px] text-mute">{newYear} 기준으로 봐도 1년 보유세가 2026년과 같아요{t.comprehensive.tax === 0 ? ' (종부세 없음)' : ''}.</p>
         )}
-        {t.comprehensive.creditPct > 0 && <p className="text-[13px] text-ok">종부세 세액공제 {t.comprehensive.creditPct}% 적용 (−{won(t.comprehensive.gross - t.comprehensive.tax)})</p>}
+        {t.comprehensive.creditPct > 0 && <p className="text-[13px] text-ok">종부세 세액공제 {t.comprehensive.creditPct}% 적용 (−{won(t.comprehensive.gross - t.comprehensive.tax)}{t.comprehensive.creditCapped && ', 1년 한도'})</p>}
         {t.comprehensive.propertyCredit > 0 && <p className="text-[13px] text-mute">종부세에서 재산세 겹치는 몫 −{won(t.comprehensive.propertyCredit)}</p>}
         <p className="text-[13px] text-mute">추정 공시가격 {won(t.assessed)}</p>
       </div>

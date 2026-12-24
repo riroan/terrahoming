@@ -1,8 +1,10 @@
-import { capitalGainsOnSale, checkPolicyLoans, saleGain, holdingTax, progressive, TAX_2026, TAX_2027_PROVISIONAL, taxRulesOn, type HouseholdInput, type SaleInput } from '../src';
+import { capitalGainsOnSale, checkPolicyLoans, saleGain, holdingTax, progressive, TAX_2026, TAX_2027_PROVISIONAL, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL, taxRulesOn, type HouseholdInput, type SaleInput } from '../src';
 
 test('보유세 규칙은 해가 바뀌면 2027년 기준', () => {
   expect(taxRulesOn(new Date(2026, 11, 31))).toBe(TAX_2026);
   expect(taxRulesOn(new Date(2027, 0, 1))).toBe(TAX_2027_PROVISIONAL);
+  expect(taxRulesOn(new Date(2028, 0, 1))).toBe(TAX_2028_PROVISIONAL);
+  expect(taxRulesOn(new Date(2031, 5, 1))).toBe(TAX_2029_PROVISIONAL);
 });
 
 describe('누진세율', () => {
@@ -161,5 +163,57 @@ describe('정책대출 자격', () => {
     expect(byId(checkPolicyLoans({ ...base, singleAge: 32, areaM2: 70 }), 'didimdol').reasons).toContain('전용 60㎡ 이하만 가능해요');
     // 단독세대주가 아니면(나이 없음) 원래 기준
     expect(byId(checkPolicyLoans(base), 'didimdol').amount).toBe(22_400);
+  });
+});
+
+describe('2026-12 개정: 양도세·종부세가 해마다 바뀐다', () => {
+  // 10년 보유·2년 거주, 20억에 파는 집
+  const s: SaleInput = { salePrice: 200_000, acquisitionCost: 100_000, holdYears: 10, resideYears: 2, adjustedAtPurchase: false, loanBalance: 0 };
+  test('장기보유특별공제: 10년 보유·2년 거주는 48% → 48% → 32% → 16%', () => {
+    const pct = [TAX_2026, TAX_2027_PROVISIONAL, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL].map((r) => capitalGainsOnSale(s, r).ltdPct);
+    expect(pct).toEqual([48, 48, 32, 16]);
+    expect(capitalGainsOnSale(s, TAX_2029_PROVISIONAL).totalTax).toBeGreaterThan(capitalGainsOnSale(s, TAX_2028_PROVISIONAL).totalTax);
+  });
+  test('산 내내 살았으면 공제율은 그대로 (10년이면 80%)', () => {
+    for (const r of [TAX_2026, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL]) expect(capitalGainsOnSale({ ...s, resideYears: 10 }, r).ltdPct).toBe(80);
+  });
+  test('거주 2년 미만: 2028년은 보유 1%·거주 2% 중 큰 쪽, 2029년부터 거주만', () => {
+    const t = { ...s, resideYears: 1 };
+    expect([TAX_2026, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL].map((r) => capitalGainsOnSale(t, r).ltdPct)).toEqual([20, 10, 2]);
+  });
+  test('공제 금액 한도: 2028년 20억, 2029년부터 10억', () => {
+    const big = { ...s, salePrice: 1_000_000, acquisitionCost: 100_000, resideYears: 10 };
+    const cut = (r: typeof TAX_2026) => { const x = capitalGainsOnSale(big, r); return x.taxableGain - x.taxBase - r.capitalGains.basicDeduction; };
+    expect(cut(TAX_2027_PROVISIONAL)).toBeGreaterThan(200_000);
+    expect(cut(TAX_2028_PROVISIONAL)).toBeCloseTo(200_000, 6);
+    expect(cut(TAX_2029_PROVISIONAL)).toBeCloseTo(100_000, 6);
+  });
+  test('10년 이상 살고 30억 이하로 팔면 2027년부터 기본공제 2,500만', () => {
+    const base = (x: Partial<SaleInput>, r: typeof TAX_2026) => { const v = capitalGainsOnSale({ ...s, resideYears: 10, ...x }, r); return Math.round(v.taxableGain * (1 - v.ltdPct / 100) - v.taxBase); };
+    expect(base({}, TAX_2026)).toBe(250);
+    expect(base({}, TAX_2027_PROVISIONAL)).toBe(2_500);
+    expect(base({ resideYears: 9 }, TAX_2027_PROVISIONAL)).toBe(250);
+    expect(base({ salePrice: 300_001 }, TAX_2027_PROVISIONAL)).toBe(250);
+  });
+  test('종부세 세액공제: 2027년은 보유 절반과 거주 중 큰 쪽, 2028년부터 거주만', () => {
+    const pct = (r: typeof TAX_2026, o: object) => holdingTax(300_000, 69, r, o).comprehensive.creditPct;
+    expect(pct(TAX_2026, { holdYears: 10, resident: false })).toBe(40);
+    expect(pct(TAX_2027_PROVISIONAL, { holdYears: 10, resident: false })).toBe(20);
+    expect(pct(TAX_2027_PROVISIONAL, { holdYears: 10, resident: true })).toBe(40);
+    expect(pct(TAX_2028_PROVISIONAL, { holdYears: 10, resident: false })).toBe(0);
+    expect(pct(TAX_2028_PROVISIONAL, { holdYears: 10, resideYears: 5, age: 65 })).toBe(50);
+  });
+  test('종부세 세액공제 금액은 2027년 800만, 2028년부터 600만까지', () => {
+    const c = (r: typeof TAX_2026) => { const x = holdingTax(800_000, 69, r, { holdYears: 15, age: 70, resident: true }).comprehensive; return [Math.round(x.gross - x.tax), x.creditCapped]; };
+    expect(c(TAX_2026)[1]).toBe(false);
+    expect(c(TAX_2027_PROVISIONAL)).toEqual([800, true]);
+    expect(c(TAX_2028_PROVISIONAL)).toEqual([600, true]);
+  });
+  test('종부세 세율표는 해마다 낮아지지 않는다', () => {
+    for (const price of [100_000, 300_000, 700_000, 1_500_000, 2_500_000]) {
+      const [a, b, c] = [TAX_2027_PROVISIONAL, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL].map((r) => holdingTax(price, 69, r, { resident: true }).total);
+      expect(b).toBeGreaterThanOrEqual(a!);
+      expect(c).toBe(b);
+    }
   });
 });

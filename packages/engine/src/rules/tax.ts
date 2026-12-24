@@ -2,10 +2,11 @@
  * 1주택 세금 규칙 (2026년 귀속 기준).
  * 금액 단위 만원, 비율 %.
  *
- * 2027년부터 바뀌는 것 (국회 의결, 2026.12 보도):
- * - 실거주 1주택 종부세 기본공제 12억 → 14억, 비거주 1주택은 12억 유지
- * - 종부세 공정시장가액비율 법정 하한 60% → 70%
- * 시행령이 나오면 2027 규칙을 따로 추가한다.
+ * 2026-12-02 본회의 의결, 12-22 공포된 개정 (보도 여러 곳 대조, 조문은 직접 대조하지 못함):
+ * - 종부세: 2027년 실거주 공제 14억(비거주 12억)·공정시장가액비율 하한 70%·세율 인상, 2028년 주택 수 구분 없는 0.5~5.0% 세율표
+ * - 종부세 세액공제: 보유 → 거주 기준. 2027년은 보유 공제 절반과 거주 공제 중 큰 쪽, 2028년부터 거주만. 고령자 공제와 합쳐 800만(2027)·600만(2028~) 한도
+ * - 양도세: 장기보유특별공제가 2028년 보유 2%+거주 6%(한도 20억), 2029년부터 거주 8%(한도 10억). 2027년까지 양도는 지금 그대로
+ * - 양도세 기본공제: 2027년 양도분부터 10년 이상 거주·양도가 30억 이하 1주택은 250만 → 2,500만
  */
 export interface Bracket {
   /** 이 금액 이하 구간 (null이면 상한 없음) */
@@ -24,6 +25,8 @@ export interface TaxRules {
     /** 취득 당시 조정대상지역이면 필요한 거주 기간 */
     minResideYearsIfAdjusted: number;
     basicDeduction: number;
+    /** 오래 산 1세대 1주택의 기본공제 (비과세 요건을 갖추고 이만큼 거주, 양도가 이 금액 이하) */
+    longResident?: { minResideYears: number; maxSalePrice: number; basicDeduction: number };
     brackets: Bracket[];
     /** 지방소득세 (양도세의 %) */
     localTaxPct: number;
@@ -31,8 +34,10 @@ export interface TaxRules {
     shortTermPct: { underOne: number; underTwo: number };
     /** 1세대 1주택 장기보유특별공제 (2년 이상 거주 시): 보유·거주 각 연 %, 각 최대 % */
     ltdOneHome: { holdPerYear: number; holdMax: number; holdFromYears: number; residePerYear: number; resideMax: number; resideFromYears: number };
-    /** 일반 장기보유특별공제 (거주 2년 미만) */
-    ltdGeneral: { perYear: number; max: number; fromYears: number };
+    /** 일반 장기보유특별공제 (거주 2년 미만). 거주 공제(residePerYear)가 있으면 보유·거주 중 큰 쪽 */
+    ltdGeneral: { perYear: number; max: number; fromYears: number; residePerYear?: number; resideMax?: number };
+    /** 장기보유특별공제 금액 한도 (없으면 한도 없음) */
+    ltdMaxAmount?: number;
   };
   /** 재산세 (주택) */
   property: {
@@ -64,8 +69,12 @@ export interface TaxRules {
     seniorCredit: Array<[number, number]>;
     /** 1세대 1주택 장기보유 세액공제: [보유 연수 이상, %] */
     longHoldCredit: Array<[number, number]>;
+    /** 1세대 1주택 장기거주 세액공제: [거주 연수 이상, %]. 있으면 보유 공제와 비교해 큰 쪽을 쓴다 */
+    longResideCredit?: Array<[number, number]>;
     /** 두 공제 합산 한도 (%) */
     creditMaxPct: number;
+    /** 두 공제 합산 금액 한도 (1년, 없으면 한도 없음) */
+    creditMaxAmount?: number;
   };
   /** 공동주택 공시가격 ÷ 시세 기본 가정 (%) */
   assessedRatioPct: number;
@@ -141,14 +150,14 @@ export const TAX_2026: TaxRules = {
 };
 
 /**
- * 2027년 귀속: 종부세법 개정안 2026-12-02 본회의 가결 (실거주 1주택 공제 14억, 비거주 12억 유지, 공정시장가액비율 하한 70%).
- * 세율은 정부안(과표 6~12억 1.0→1.3%, 12~25억 1.3→1.5%, 25~50억 1.5→2.0%)을 따랐다. 6~12억 구간은 입법예고문으로 확인했고
- * 나머지 구간과 실제 공정시장가액비율(시행령)은 보도 기준 가정이다. 시행령이 나오면 확인하고 provisional을 끈다.
+ * 2027년 귀속. 세율은 의결안 보도(1·2주택 과표 6~12억 1.3%, 12~25억 1.5%, 25~50억 2.0%, 50~94억 2.7%, 94억 초과 3.5%)를 따랐다.
+ * 실제 공정시장가액비율은 시행령으로 정해 법정 하한 70%로 가정한다. 시행령이 나오면 확인하고 provisional을 끈다.
  */
 export const TAX_2027_PROVISIONAL: TaxRules = {
   ...TAX_2026,
   id: 'tax2027-provisional',
   label: '2027년 귀속 (시행령 전 가정)',
+  capitalGains: { ...TAX_2026.capitalGains, longResident: { minResideYears: 10, maxSalePrice: 300_000, basicDeduction: 2_500 } },
   comprehensive: {
     ...TAX_2026.comprehensive,
     deduction: 120_000,
@@ -162,15 +171,59 @@ export const TAX_2027_PROVISIONAL: TaxRules = {
       { upTo: 120_000, ratePct: 1.3 },
       { upTo: 250_000, ratePct: 1.5 },
       { upTo: 500_000, ratePct: 2.0 },
-      { upTo: 940_000, ratePct: 2.0 },
-      { upTo: null, ratePct: 2.7 },
+      { upTo: 940_000, ratePct: 2.7 },
+      { upTo: null, ratePct: 3.5 },
     ],
+    longHoldCredit: [[5, 10], [10, 20], [15, 25]],
+    longResideCredit: [[5, 20], [10, 40], [15, 50]],
+    creditMaxAmount: 800,
   },
   provisional: true,
   verify: [...TAX_2026.verify, 'comprehensive.residentDeduction', 'comprehensive.taxThreshold', 'comprehensive.fairRatioPct'],
 };
 
-/**
- * 지금 집을 사면 처음 내는 보유세의 규칙. 해가 바뀌면 2027년 기준으로 (여러 화면이 같은 값을 보이게 한곳에서 고른다).
- */
-export const taxRulesOn = (date: Date = new Date()): TaxRules => (date.getFullYear() >= 2027 ? TAX_2027_PROVISIONAL : TAX_2026);
+/** 2028년: 종부세 단일 세율표·거주 공제만, 양도세 공제 보유 2%+거주 6% (한도 20억) */
+export const TAX_2028_PROVISIONAL: TaxRules = {
+  ...TAX_2027_PROVISIONAL,
+  id: 'tax2028-provisional',
+  label: '2028년 귀속 (시행령 전 가정)',
+  capitalGains: {
+    ...TAX_2027_PROVISIONAL.capitalGains,
+    ltdOneHome: { ...TAX_2026.capitalGains.ltdOneHome, holdPerYear: 2, holdMax: 20, residePerYear: 6, resideMax: 60 },
+    ltdGeneral: { perYear: 1, max: 15, fromYears: 3, residePerYear: 2, resideMax: 30 },
+    ltdMaxAmount: 200_000,
+  },
+  comprehensive: {
+    ...TAX_2027_PROVISIONAL.comprehensive,
+    brackets: [
+      { upTo: 30_000, ratePct: 0.5 },
+      { upTo: 60_000, ratePct: 0.7 },
+      { upTo: 120_000, ratePct: 1.3 },
+      { upTo: 250_000, ratePct: 2.0 },
+      { upTo: 500_000, ratePct: 3.0 },
+      { upTo: 940_000, ratePct: 4.0 },
+      { upTo: null, ratePct: 5.0 },
+    ],
+    longHoldCredit: [],
+    creditMaxAmount: 600,
+  },
+};
+
+/** 2029년부터: 양도세 공제가 거주 연 8%만 (한도 10억) */
+export const TAX_2029_PROVISIONAL: TaxRules = {
+  ...TAX_2028_PROVISIONAL,
+  id: 'tax2029-provisional',
+  label: '2029년 귀속 (시행령 전 가정)',
+  capitalGains: {
+    ...TAX_2028_PROVISIONAL.capitalGains,
+    ltdOneHome: { ...TAX_2026.capitalGains.ltdOneHome, holdPerYear: 0, holdMax: 0, residePerYear: 8, resideMax: 80 },
+    ltdGeneral: { perYear: 0, max: 0, fromYears: 3, residePerYear: 2, resideMax: 30 },
+    ltdMaxAmount: 100_000,
+  },
+};
+
+/** 그 날의 세금 규칙 (보유세는 그해, 양도세는 그날 판다고 볼 때). 여러 화면이 같은 값을 보이게 한곳에서 고른다 */
+export const taxRulesOn = (date: Date = new Date()): TaxRules => {
+  const y = date.getFullYear();
+  return y >= 2029 ? TAX_2029_PROVISIONAL : y === 2028 ? TAX_2028_PROVISIONAL : y === 2027 ? TAX_2027_PROVISIONAL : TAX_2026;
+};

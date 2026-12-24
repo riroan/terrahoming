@@ -9,6 +9,7 @@ import {
   calcPurchase,
   presalePlan,
   capitalGainsOnSale,
+  taxRulesOn,
   checkPolicyLoans,
   districtsOf,
   formatManwon as won,
@@ -545,7 +546,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const rules = scenario2027 && !current.provisional ? getRuleSetById(LOCAL_DEFERRAL_END_ID) : current;
   const switching = rawInput.owner === 'oneHomeDispose';
   // 넣지 않은 매도 칸이 있으면 양도차익 0(양도세 없음)으로 보고 계산한다 (화면에도 그렇게 알린다)
-  const saleResult = useMemo(() => capitalGainsOnSale(sale.missing?.length ? { ...sale, acquisitionCost: sale.salePrice } : sale), [sale]);
+  const saleResult = useMemo(() => capitalGainsOnSale(sale.missing?.length ? { ...sale, acquisitionCost: sale.salePrice } : sale, taxRulesOn()), [sale]);
   const saleCash = switching && sale.include ? Math.max(0, saleResult.netProceeds) : 0;
   // 갈아타기면 기존 집을 팔고 남는 돈을 보유 현금에 더해 계산한다
   const leaseDeposit = Math.max(0, state.leaseDeposit ?? 0);

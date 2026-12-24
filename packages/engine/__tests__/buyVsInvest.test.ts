@@ -1,4 +1,4 @@
-import { buyVsInvest, buyVsInvestBreakEven, calcPurchase, getRuleSetById, leaseBrokerageFee, type BuyVsInvestInput, type PurchaseInput, TAX_2027_PROVISIONAL, holdingTax } from '../src';
+import { buyVsInvest, buyVsInvestBreakEven, calcPurchase, getRuleSetById, leaseBrokerageFee, type BuyVsInvestInput, type PurchaseInput, TAX_2026, TAX_2027_PROVISIONAL, holdingTax } from '../src';
 
 const rules = getRuleSetById('2026H2');
 const input: PurchaseInput = {
@@ -170,4 +170,14 @@ test('만기까지 고정금리면 금리가 올라도 월 상환이 그대로�
   const at = (rateType: 'fixed' | 'mixed') => calcPurchase({ region: 'metro', owner: 'noHome', price: 60_000, cash: 30_000, annualIncome: 8_000, ratePct: 4, termYears: 30, rateType, lender: 'bank', creditBalance: 0, creditRatePct: 5, otherAnnualDebt: 0, over85: false }, rules);
   expect(at('fixed').monthlyPaymentPlus2).toBe(at('fixed').monthlyPayment);
   expect(at('mixed').monthlyPaymentPlus2).toBeGreaterThan(at('mixed').monthlyPayment);
+});
+
+test('세금 규칙을 함수로 주면 파는 해·보유세 내는 해의 규칙을 쓴다', () => {
+  const p = calcPurchase({ region: 'regulated', owner: 'noHome', price: 300_000, cash: 300_000, annualIncome: 20_000, ratePct: 4, termYears: 30, rateType: 'mixed', lender: 'bank', creditBalance: 0, creditRatePct: 5, otherAnnualDebt: 0, over85: false }, rules);
+  const i: BuyVsInvestInput = { years: 2, priceGrowthPct: 0, stockReturnPct: 5, account: 'domestic', cash: 300_000, ratePct: 4, deposit: 150_000, monthlyRent: 0, jeonseLoanRatePct: 4, rentGrowthPct: 0, extraMonthlyCost: 0, adjustedAtPurchase: true };
+  const seen: number[] = [];
+  const at = (m: number) => { seen.push(m); return m < 12 ? TAX_2026 : TAX_2027_PROVISIONAL; };
+  const year = (r: typeof TAX_2026, holdYears: number) => holdingTax(300_000, undefined, r, { resident: true, holdYears }).total;
+  expect(buyVsInvest(p, i, at).buy.holdingTaxPaid).toBeCloseTo(year(TAX_2026, 0) + year(TAX_2027_PROVISIONAL, 1), 4);
+  expect(seen).toContain(24); // 2년 뒤 팔 때의 규칙
 });

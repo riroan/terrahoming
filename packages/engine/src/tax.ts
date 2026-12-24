@@ -80,11 +80,16 @@ export function capitalGainsOnSale(s: SaleInput, rules: TaxRules = TAX_2026): Sa
     ltdPct = hold + reside;
   } else {
     const g = cg.ltdGeneral;
-    ltdPct = s.holdYears >= g.fromYears ? Math.min(g.max, Math.floor(s.holdYears) * g.perYear) : 0;
+    ltdPct =
+      s.holdYears >= g.fromYears
+        ? Math.max(Math.min(g.max, Math.floor(s.holdYears) * g.perYear), Math.min(g.resideMax ?? 0, Math.floor(s.resideYears) * (g.residePerYear ?? 0)))
+        : 0;
   }
 
-  const afterLtd = taxableGain * (1 - ltdPct / 100);
-  const taxBase = taxableGain > 0 ? Math.max(0, afterLtd - cg.basicDeduction) : 0;
+  const afterLtd = taxableGain - Math.min((taxableGain * ltdPct) / 100, cg.ltdMaxAmount ?? Infinity);
+  const lr = cg.longResident;
+  const basic = lr && qualifies && s.resideYears >= lr.minResideYears && s.salePrice <= lr.maxSalePrice ? lr.basicDeduction : cg.basicDeduction;
+  const taxBase = taxableGain > 0 ? Math.max(0, afterLtd - basic) : 0;
   if (taxBase > 0) {
     if (s.holdYears < 1) incomeTax = (taxBase * cg.shortTermPct.underOne) / 100;
     else if (s.holdYears < 2) incomeTax = (taxBase * cg.shortTermPct.underTwo) / 100;
@@ -114,7 +119,7 @@ export function capitalGainsOnSale(s: SaleInput, rules: TaxRules = TAX_2026): Sa
 export interface HoldingTaxResult {
   assessed: number;
   property: { fairRatioPct: number; base: number; tax: number; city: number; edu: number; special: boolean; total: number };
-  comprehensive: { deduction: number; base: number; /** 재산세 중복분 공제 */ propertyCredit: number; /** 산출세액 − 재산세 중복분 공제 */ gross: number; creditPct: number; tax: number; rural: number; total: number };
+  comprehensive: { deduction: number; base: number; /** 재산세 중복분 공제 */ propertyCredit: number; /** 산출세액 − 재산세 중복분 공제 */ gross: number; creditPct: number; /** 세액공제가 금액 한도에 걸렸는지 */ creditCapped: boolean; tax: number; rural: number; total: number };
   total: number;
 }
 
@@ -125,6 +130,8 @@ export interface HoldingTaxOptions {
   holdYears?: number;
   /** 실거주 여부 (실거주 공제가 따로 있는 규칙에서만 차이) */
   resident?: boolean;
+  /** 거주 연수 (장기거주 세액공제). 없으면 실거주는 보유 연수와 같고 비거주는 0으로 본다 */
+  resideYears?: number;
 }
 
 const stepPct = (v: number | undefined, table: Array<[number, number]>) =>
@@ -155,14 +162,18 @@ export function holdingTax(price: number, assessedRatioPct?: number, rules: TaxR
   const topRate = p.standard[p.standard.length - 1]!.ratePct;
   const propertyCredit = Math.min(tax, (cBase * fairRatioPct * topRate) / 10_000);
   const gross = Math.max(0, progressive(cBase, c.brackets) - propertyCredit);
-  const creditPct = Math.min(c.creditMaxPct, stepPct(opts.age, c.seniorCredit) + stepPct(opts.holdYears, c.longHoldCredit));
-  const cTax = (gross * (100 - creditPct)) / 100;
+  const reside = opts.resideYears ?? (opts.resident ? opts.holdYears : 0);
+  const longPct = Math.max(stepPct(opts.holdYears, c.longHoldCredit), stepPct(reside, c.longResideCredit ?? []));
+  const creditPct = Math.min(c.creditMaxPct, stepPct(opts.age, c.seniorCredit) + longPct);
+  const credit = Math.min((gross * creditPct) / 100, c.creditMaxAmount ?? Infinity);
+  const creditCapped = credit < (gross * creditPct) / 100;
+  const cTax = gross - credit;
   const rural = (cTax * c.ruralPct) / 100;
 
   return {
     assessed,
     property: { fairRatioPct, base, tax, city, edu, special, total: propertyTotal },
-    comprehensive: { deduction, base: cBase, propertyCredit: cBase > 0 ? propertyCredit : 0, gross, creditPct, tax: cTax, rural, total: cTax + rural },
+    comprehensive: { deduction, base: cBase, propertyCredit: cBase > 0 ? propertyCredit : 0, gross, creditPct, creditCapped, tax: cTax, rural, total: cTax + rural },
     total: propertyTotal + cTax + rural,
   };
 }

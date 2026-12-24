@@ -1523,3 +1523,20 @@ test('은행 견적: 값을 적은 견적은 빼기 전에 묻고, 빈 견적은
   expect(asked).toBe(1);
   await expect(page.getByRole('group', { name: '적은 은행 견적' })).toBeVisible();
 });
+
+test('갈아타기: 거주 기간이 짧으면 2028·2029년에 팔 때 늘어나는 양도세를 알린다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const sale = { salePrice: 200000, acquisitionCost: 100000, holdYears: 10, resideYears: 2, adjustedAtPurchase: false, loanBalance: 0, include: true };
+    localStorage.setItem('homeready.calculator.v2', JSON.stringify({ input: { price: 200000, cash: 30000, annualIncome: 15000, ratePct: 4, owner: 'oneHomeDispose' }, sale }));
+  });
+  await page.goto('/');
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await page.getByRole('tab', { name: '기존 집 팔기' }).click();
+  const note = page.getByRole('note').filter({ hasText: '늦게 팔면 양도세가 늘어요' });
+  await expect(note).toContainText('2028년에 팔면');
+  await expect(note).toContainText('공제 32%');
+  await expect(note).toContainText('공제 16%');
+  // 산 내내 살았으면 공제율이 그대로라 안내가 없다
+  await page.locator('#reside').fill('10');
+  await expect(note).toHaveCount(0);
+});

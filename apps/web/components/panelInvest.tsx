@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { buyVsInvest, buyVsInvestBreakEven, comma, formatManwon as won, INVEST_TAX, type BuyVsInvestInput, type InvestAccount, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
+import { buyVsInvest, buyVsInvestBreakEven, comma, formatManwon as won, INVEST_TAX, taxRulesOn, type BuyVsInvestInput, type InvestAccount, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
 import { Help, LineChart, MoneyInput, NumberInput, Select, YEARLY_MAX } from './ui';
 import { useDecideShared } from '@/lib/decideShared';
 
@@ -15,6 +15,12 @@ const ACCOUNTS: ReadonlyArray<readonly [InvestAccount, string]> = [
   ['isa', 'ISA'],
   ['domestic', '국내주식'],
 ];
+/** 지금 사서 m개월 뒤에 적용되는 세금 규칙 (양도세·종부세가 2027~2029년에 차례로 바뀐다) */
+const lawAt = (m: number) => {
+  const d = new Date();
+  return taxRulesOn(new Date(d.getFullYear(), d.getMonth() + m, 1));
+};
+
 interface Saved { years: number; growth: number; stock: number; account: InvestAccount; wolse: boolean; deposit: number | null; rent: number; jeonseRate: number; rentGrowth: number; /** 매달 쓸 수 있는 돈 (null이면 두 쪽 첫 달 주거비 중 큰 쪽) */ budget: number | null; budgetGrowth: number }
 const DEFAULTS: Saved = { years: 10, growth: 3, stock: 7, account: 'overseas', wolse: false, deposit: null, rent: 0, jeonseRate: 4, rentGrowth: 2, budget: null, budgetGrowth: 3 };
 
@@ -91,18 +97,18 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
     [v, input.cash, input.ratePct, input.region, deposit],
   );
   // 첫 달 주거비 (쓸 수 있는 돈 처음 값과 안내용)
-  const first = useMemo(() => buyVsInvest(result, { ...basePlan, years: 1 }).firstMonth, [result, basePlan]);
+  const first = useMemo(() => buyVsInvest(result, { ...basePlan, years: 1 }, lawAt).firstMonth, [result, basePlan]);
   const autoBudget = Math.ceil(Math.max(first.buy, first.invest) / 10) * 10;
   const budget = v.budget ?? autoBudget;
   const plan = useMemo(() => ({ ...basePlan, monthlyBudget: budget, budgetGrowthPct: v.budgetGrowth }), [basePlan, budget, v.budgetGrowth]);
-  const x = useMemo(() => buyVsInvest(result, plan), [result, plan]);
+  const x = useMemo(() => buyVsInvest(result, plan, lawAt), [result, plan]);
   const be = useMemo(
-    () => ({ stock: buyVsInvestBreakEven(result, plan, 'stockReturnPct'), growth: buyVsInvestBreakEven(result, plan, 'priceGrowthPct') }),
+    () => ({ stock: buyVsInvestBreakEven(result, plan, 'stockReturnPct', lawAt), growth: buyVsInvestBreakEven(result, plan, 'priceGrowthPct', lawAt) }),
     [result, plan],
   );
   // 민감도: 집값 상승률 ±2%p × 주식 수익률 ±2%p
   const grid = useMemo(
-    () => [v.growth - 2, v.growth, v.growth + 2].map((g) => [v.stock - 2, v.stock, v.stock + 2].map((s) => buyVsInvest(result, { ...plan, priceGrowthPct: g, stockReturnPct: s }).buyAdvantage)),
+    () => [v.growth - 2, v.growth, v.growth + 2].map((g) => [v.stock - 2, v.stock, v.stock + 2].map((s) => buyVsInvest(result, { ...plan, priceGrowthPct: g, stockReturnPct: s }, lawAt).buyAdvantage)),
     [result, plan, v.growth, v.stock],
   );
   const buyWins = x.buyAdvantage >= 0;
