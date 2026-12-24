@@ -111,6 +111,13 @@ const p1 = await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
 must(p1!.presale!.models === 1 && Number((await presale()).min_price) === 95000, '늦게 올라온 주택형·분양가를 다음 배치가 채운다');
 const p2 = await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
 must(p2!.presale!.models === 0, '분양가를 받은 공고는 다시 부르지 않는다');
+// 정정 공고로 주소가 바뀌었거나 예전에 '일원'에서 잘려 엉뚱하게 잡힌 자리는 다시 찾고, 멀쩡한 자리는 그대로 둔다
+const spot = async (id: string) => Number((await query('SELECT lat FROM presales WHERE id = ?', [id]))[0]!.lat);
+await exec("INSERT INTO presales (id, pblanc_no, kind, name, address, region, units, notice_date, lat, lng, geocoded_at, updated_at) SELECT '2', '2', kind, '일원단지', '서울특별시 강남구 일원동 612', region, units, notice_date, 1, 1, '2025-01-01', updated_at FROM presales WHERE id = '1'");
+await exec("INSERT INTO presales (id, pblanc_no, kind, name, address, region, units, notice_date, lat, lng, geocoded_at, updated_at) SELECT '3', '3', kind, '그대로', '서울특별시 강남구 개포동 1', region, units, notice_date, 1, 1, '2025-01-01', updated_at FROM presales WHERE id = '1'");
+await exec("UPDATE presales SET lat = 1, address = '서울특별시 강남구 옛주소 9' WHERE id = '1'");
+await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
+must((await spot('1')) === 37.5 && (await spot('2')) === 37.5 && (await spot('3')) === 1, '주소가 바뀐 공고와 일원동 공고는 자리를 다시 찾는다');
 
 // 장애: 배치가 버티고, 있던 자료를 지키는지
 await exec("UPDATE molit_months SET row_count = 300, fetched_at = '2020-01-01'");

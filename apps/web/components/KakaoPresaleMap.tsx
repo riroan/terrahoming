@@ -1,11 +1,11 @@
 'use client';
 
-import { todayKst } from '@/lib/today';
+import { useToday } from '@/lib/useToday';
 import { fetchJson } from '@/lib/fetchJson';
 import { Retry } from './Retry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AREA_BANDS, bandOf, comma, DEAL_RULES, formatManwon as won, median, PYEONG_M2, SUBSCRIPTION_SCORE, subscriptionScore, type AreaBand, type Trade } from '@terrahoming/engine';
-import { getItems, loadSdk, markPin, savedView, short, usePickedPin, useStored, VIEW_KEY, type KMap, type KOverlay } from './KakaoMarketMap';
+import { getItems, loadSdk, useCardFocus, markPin, savedView, short, usePickedPin, useStored, VIEW_KEY, type KMap, type KOverlay } from './KakaoMarketMap';
 import { downloadIcs, type DayEvent } from './ics';
 import { presaleStage, typeLabel } from './presaleStage';
 import { Select } from './ui';
@@ -121,7 +121,11 @@ export function presaleEvents(p: PresaleItem, today: string): DayEvent[] {
 }
 
 let cache: Promise<{ items: PresaleItem[]; updatedAt?: string | null }> | null = null;
-function getPresales() {
+let cachedOn = '';
+/** 공고는 새벽 배치가 하루 한 번 바꾸므로 날이 바뀌면 다시 받는다 */
+function getPresales(today: string) {
+  if (cachedOn !== today) cache = null;
+  cachedOn = today;
   cache ??= fetchJson<{ items: PresaleItem[]; updatedAt?: string | null }>('/api/market/presales');
   cache.catch(() => (cache = null));
   return cache;
@@ -163,16 +167,18 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
   latest.current = { items, maxPrice, showDone, filter, pickedId: picked?.id };
   const card = useRef<HTMLDivElement>(null);
   usePickedPin(mapRef, box, card, picked, nearby);
-  const today = useMemo(todayKst, []);
+  const today = useToday();
+  const closeCard = useCardFocus(box, card, picked, () => setPicked(null));
   const [myScore, setMyScore] = useState<number | null>(null);
   useEffect(() => setMyScore(savedSubscriptionScore()), []);
 
   useEffect(() => {
     let alive = true;
-    Promise.all([loadSdk(jsKey), getPresales()]).then(
+    Promise.all([loadSdk(jsKey), getPresales(today)]).then(
       ([k, d]) => {
         if (!alive || !box.current) return;
         const start = savedView();
+        box.current.replaceChildren(); // 날이 바뀌어 다시 그릴 때 예전 지도가 밑에 남지 않게
         const map = new k.maps.Map(box.current, { center: new k.maps.LatLng(start.lat, start.lng), level: start.level });
         map.addControl(new k.maps.ZoomControl(), k.maps.ControlPosition.RIGHT);
         mapRef.current = map;
@@ -336,11 +342,11 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
           </p>
         )}
         {picked && st && (
-          <div ref={card} className="absolute inset-x-2 bottom-2 z-10 max-h-[70%] overflow-y-auto rounded-xl border border-line bg-panel p-3 shadow-lg sm:right-auto sm:w-96" role="dialog" aria-label={`${picked.name} 분양 공고`}>
+          <div ref={card} tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && closeCard()} className="absolute inset-x-2 bottom-2 z-10 outline-none max-h-[70%] overflow-y-auto rounded-xl border border-line bg-panel p-3 shadow-lg sm:right-auto sm:w-96" role="dialog" aria-label={`${picked.name} 분양 공고`}>
             {/* 카드가 길어 안에서 내려 봐도 이름과 닫기는 남는다 */}
             <p className="sticky -top-3 z-10 -mx-3 -mt-3 flex items-baseline justify-between gap-3 bg-panel px-3 pb-1 pt-3">
               <b className="min-w-0 break-words">{picked.name}</b>
-              <button type="button" onClick={() => setPicked(null)} className="min-h-9 flex-none text-sm text-mute underline">닫기</button>
+              <button type="button" onClick={closeCard} className="min-h-9 flex-none text-sm text-mute underline">닫기</button>
             </p>
             <p className="mt-0.5 text-[13px] text-mute">
               {picked.kind === 'remndr' ? '무순위·잔여세대 · ' : ''}

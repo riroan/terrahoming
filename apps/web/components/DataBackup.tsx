@@ -82,10 +82,14 @@ export function readBackup(text: string): Record<string, string> | null {
 }
 
 const NO_ROOM = '이 브라우저에 저장할 공간이 모자라 가져오지 못했어요. 원래 내용은 그대로예요.';
-/** 모두 저장하거나, 하나라도 실패하면 원래대로 되돌린다 (일부만 바뀐 채 남지 않게) */
+/**
+ * 이 기기의 내용을 받은 내용으로 통째로 바꾼다. 하나라도 실패하면 원래대로 되돌린다 (일부만 바뀐 채 남지 않게).
+ * 손대지 않은 값은 저장하지 않아 백업에도 없으므로, 없는 것은 이 기기 값을 지운다 (두면 두 기기 값이 섞여 결과가 달라진다)
+ */
 function restore(data: Record<string, string>): boolean {
-  const before = Object.keys(data).map((k) => [k, localStorage.getItem(k)] as const);
+  const before = STORAGE_KEYS.map((k) => [k, localStorage.getItem(k)] as const);
   try {
+    for (const [k] of before) if (!(k in data)) localStorage.removeItem(k);
     for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
     return true;
   } catch {
@@ -123,26 +127,40 @@ export function DataBackup() {
 
   // 다른 기기에서 만든 링크(/#t=…)로 열었으면 받아서 가져온다
   useEffect(() => {
-    const m = window.location.hash.match(TRANSFER_HASH);
-    if (!m) return;
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    void (async () => {
+    const fail = (text: string) => {
+      setMsg(text);
+      document.getElementById('my-data')?.scrollIntoView({ block: 'center' });
+    };
+    const WRONG = '옮기기 링크가 만료됐거나 잘못됐어요. 보낸 기기에서 다시 만들어 주세요.';
+    const receive = async () => {
+      const { hash } = window.location;
+      if (!hash.startsWith('#t=')) return;
+      // 키가 주소에 남지 않게 먼저 지운다
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      const m = hash.match(TRANSFER_HASH);
+      if (!m) return fail('옮기기 링크의 일부가 빠졌어요. 링크 전체를 다시 복사해 여세요.');
+      const r = await fetch(`/api/transfer?id=${m[1]}`).catch(() => null);
+      // 연결·서버 문제면 링크는 아직 쓸 수 있다
+      if (!r || (!r.ok && r.status !== 404)) return fail('지금은 옮긴 데이터를 받을 수 없어요. 잠시 뒤 같은 링크를 다시 여세요.');
       try {
-        const r = await fetch(`/api/transfer?id=${m[1]}`);
         if (!r.ok) throw new Error(String(r.status));
         const data = readBackup(await unseal(((await r.json()) as { data: string }).data, m[2]!));
         if (!data) throw new Error('bad');
-        if (!window.confirm('다른 기기에서 옮긴 데이터로 이 기기에 저장된 내용을 바꿀까요?')) return;
+        if (!window.confirm('이 기기에 저장된 내용을 지우고 다른 기기에서 옮긴 데이터로 바꿀까요?')) return;
         if (!restore(data)) {
           setMsg(NO_ROOM);
           return;
         }
         window.location.reload();
       } catch {
-        setMsg('옮기기 링크가 만료됐거나 잘못됐어요. 보낸 기기에서 다시 만들어 주세요.');
-        document.getElementById('my-data')?.scrollIntoView({ block: 'center' });
+        fail(WRONG);
       }
-    })();
+    };
+    const onHash = () => void receive();
+    onHash();
+    // 이미 열어 둔 계산기의 주소 칸에 링크를 붙여 넣으면 화면은 그대로고 #만 바뀐다
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
   const exportFile = () => {
@@ -161,7 +179,7 @@ export function DataBackup() {
       setMsg('테라호밍(홈레디)에서 내보낸 파일이 아니에요.');
       return;
     }
-    if (!window.confirm('지금 이 기기에 저장된 내용을 파일 내용으로 바꿀까요?')) return;
+    if (!window.confirm('지금 이 기기에 저장된 내용을 지우고 파일 내용으로 바꿀까요?')) return;
     if (!restore(data)) {
       setMsg(NO_ROOM);
       return;

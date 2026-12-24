@@ -94,7 +94,8 @@ export function parseModel(r: Raw): PresaleModel | null {
 export function addressForGeocode(a: string): string {
   return a
     .replace(/\(.*?\)/g, ' ')
-    .replace(/\s*(일원|일대|외\s*\d+\s*필지|번지).*$/, '')
+    // '일원'·'일대'는 떨어져 있거나 번지 뒤에 붙었을 때만 (강남구 일원동·일원로는 이름이다)
+    .replace(/(?:(?:\s+|(?<=\d))(?:일원|일대)(?=[\s,.]|$)|\s*외\s*\d+\s*필지|번지).*$/, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -213,11 +214,19 @@ export function mergeResults(cmpet: Raw[], scores: Raw[]): PresaleResult[] {
   return [...by.values()];
 }
 
-/** 한 공고의 경쟁률과 당첨 가점 (API 2번) */
+/** 한 공고의 경쟁률과 당첨 가점 (API 2번, 100줄이 넘으면 쪽마다 한 번 더) */
 export async function fetchResults(id: string, pblancNo: string): Promise<PresaleResult[]> {
-  const params: Record<string, string> = { page: '1', perPage: '100', 'cond[HOUSE_MANAGE_NO::EQ]': id };
+  const params: Record<string, string> = { perPage: '100', 'cond[HOUSE_MANAGE_NO::EQ]': id };
   if (pblancNo) params['cond[PBLANC_NO::EQ]'] = pblancNo;
-  const c = await get('getAPTLttotPblancCmpet', params, CMPET_BASE);
-  const s = await get('getAptLttotPblancScore', params, CMPET_BASE);
-  return mergeResults(c.data, s.data);
+  // 주택형 × 순위 × 지역마다 한 줄이라 큰 단지는 100줄을 넘는다
+  const all = async (path: string) => {
+    const out: Raw[] = [];
+    for (let page = 1; page <= 5; page++) {
+      const { data, totalCount } = await get(path, { page: String(page), ...params }, CMPET_BASE);
+      out.push(...data);
+      if (data.length < 100 || page * 100 >= totalCount) break;
+    }
+    return out;
+  };
+  return mergeResults(await all('getAPTLttotPblancCmpet'), await all('getAptLttotPblancScore'));
 }

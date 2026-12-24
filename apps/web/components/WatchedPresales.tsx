@@ -1,6 +1,6 @@
 'use client';
 
-import { todayKst } from '@/lib/today';
+import { useToday } from '@/lib/useToday';
 import { useEffect, useState } from 'react';
 import type { PresaleItem } from './KakaoPresaleMap';
 import { presaleStage } from './presaleStage';
@@ -8,6 +8,7 @@ import { presaleStage } from './presaleStage';
 /** 분양 지도에서 담은 관심 공고 중 아직 안 끝난 것을 첫 화면에 한 줄로 (담은 게 없으면 요청도 안 한다) */
 export function WatchedPresales() {
   const [rows, setRows] = useState<{ id: string; name: string; label: string }[]>([]);
+  const today = useToday();
   useEffect(() => {
     let ids: unknown;
     try {
@@ -16,7 +17,6 @@ export function WatchedPresales() {
       return;
     }
     if (!Array.isArray(ids) || ids.length === 0) return;
-    const today = todayKst();
     fetch('/api/market/presales')
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { items?: PresaleItem[] } | null) => {
@@ -27,7 +27,7 @@ export function WatchedPresales() {
         setRows(rows);
       })
       .catch(() => {});
-  }, []);
+  }, [today]);
   if (rows.length === 0) return null;
   return (
     <a

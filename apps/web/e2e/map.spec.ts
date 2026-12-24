@@ -668,9 +668,38 @@ test('시세 지도: 관심 단지에 담으면 지도 아래 목록에 남고, 
   await list.getByRole('button', { name: /^가단지/ }).click();
   await expect(card).toBeVisible();
   await expect(list).not.toContainText('새 거래');
+  // 담은 뒤 새 거래가 있었으면 카드도 담은 날 값이 아니라 새 값으로 (계산기로 넘기는 값도)
+  await page.evaluate(() => {
+    const w = JSON.parse(localStorage.getItem('homeready.apt.watch.v1')!);
+    Object.assign(w[0], { lastPrice: 80000, lastArea: 59.9, lastDate: '2026-08-01', deals: 3, seen: '2026-08-01' });
+    localStorage.setItem('homeready.apt.watch.v1', JSON.stringify(w));
+  });
+  await page.reload();
+  await list.getByRole('button', { name: /^가단지/ }).click();
+  await expect(card).toContainText('9억 5,000만 전용 84.9㎡ · 26.11.07');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.apt.watch.v1')!)[0].lastPrice)).toBe(95000);
   // 빼면 목록도 사라진다
   await card.getByRole('button', { name: '★ 관심 단지' }).click();
   await expect(page.getByRole('region', { name: /^관심 단지/ })).toHaveCount(0);
+});
+
+test('시세 지도: 카드를 열면 초점이 카드로, Esc로 닫으면 누른 핀으로 돌아오고, 빌라로 바꾸면 닫힌다', async ({ page }) => {
+  await mockMap(page);
+  await page.goto('/map');
+  await page.getByRole('button', { name: /^강남 / }).click();
+  await page.getByRole('button', { name: /^역삼동/ }).click();
+  const pin = page.getByRole('button', { name: /^가단지 .*최근 거래/ });
+  await pin.focus();
+  await page.keyboard.press('Enter');
+  const card = page.getByRole('dialog', { name: '가단지 최근 거래' });
+  await expect(card).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await expect(pin).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toBeVisible();
+  await page.getByRole('button', { name: '빌라', exact: true }).click();
+  await expect(card).toHaveCount(0);
 });
 
 test('청약 가점 탭: 점수가 나오면 최근 발표된 주택형의 최저 당첨 가점과 견준다 (자료가 없으면 안 보인다)', async ({ page }) => {
@@ -738,6 +767,32 @@ test('시세 지도: 자료를 모은 때를 보여 주고, 새벽 배치가 하
   await page.clock.setFixedTime(new Date('2026-12-12T12:00:00+09:00'));
   await page.reload();
   await expect(page.getByRole('note').filter({ hasText: '자료가 12월 10일 04:30 이후로 새로 들어오지 않았어요' })).toBeVisible();
+});
+
+test('시세 지도: 단지 페이지에서 지도에서 보기로 오면 그 단지 카드가 열려 있고, 다시 불러오면 열리지 않는다', async ({ page }) => {
+  await mockMap(page);
+  await page.goto('/map');
+  await page.getByRole('button', { name: /^강남 / }).waitFor();
+  // 단지 페이지(DB가 있어야 열린다)가 넘기는 값
+  await page.evaluate(() => sessionStorage.setItem('homeready.map.focus', JSON.stringify({ id: 'c1', lawd: '11680', jibun: '1', name: '가단지', lat: 37.5, lng: 127.04, deals: 12, dong: '역삼동', place: '서울특별시 강남구' })));
+  await page.reload();
+  const card = page.getByRole('dialog', { name: '가단지 최근 거래' });
+  await expect(card).toContainText('9억 5,000만');
+  await page.reload();
+  await page.getByRole('button', { name: /^가단지 .*최근 거래/ }).first().waitFor();
+  await expect(card).toHaveCount(0);
+});
+
+test('첫 화면 관심 공고: 밤새 켜 둔 앱도 날이 바뀌면 D-day를 새로 센다', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-10T22:00:00+09:00') });
+  await page.addInitScript(() => localStorage.setItem('homeready.presale.watch.v1', JSON.stringify(['p1'])));
+  await page.route('**/api/market/presales', (r) =>
+    r.fulfill({ json: { items: [{ id: 'p1', kind: 'apt', name: '새단지', lat: 37.5, lng: 127, receiptBegin: '2026-12-14', receiptEnd: '2026-12-15', winnerDate: '2026-12-22', contractBegin: '2027-01-04', contractEnd: '2027-01-06', models: [] }] } }));
+  await page.goto('/');
+  const row = page.getByRole('link', { name: /관심 공고/ });
+  await expect(row).toContainText('D-4');
+  await page.clock.fastForward('10:00:00');
+  await expect(row).toContainText('D-3');
 });
 
 test('시세 지도: 단지 카드에서 단지 페이지로 가는 링크 (주소로 공유)', async ({ page, request }) => {

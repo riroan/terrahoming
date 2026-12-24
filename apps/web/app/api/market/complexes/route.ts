@@ -3,6 +3,7 @@ import type { RowDataPacket } from 'mysql2';
 import { dbEnabled, query } from '@/lib/db';
 import { MAP_AREAS } from '@/lib/ingest';
 import { json } from '@/lib/json';
+import { kaptOf } from '@/lib/kapt';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +25,8 @@ export async function GET(req: Request) {
   const many = words.length > 1;
   try {
     const rows = await query<RowDataPacket>(
-      `SELECT lawd, dong, jibun, name, lat, lng, last_price, last_area, last_date, deals_12m, median_per_pyeong
+      `SELECT lawd, dong, jibun, name, lat, lng, last_price, last_area, last_date, deals_12m, median_per_pyeong, build_year,
+              households, buildings, hall, heat, parking, subway, subway_min, builder
        FROM complexes WHERE (REPLACE(name, ' ', '') LIKE ? OR dong LIKE ?${many ? ` OR (${word.map((x) => x.sql).join(' AND ')})` : ''}) AND lat IS NOT NULL AND deals_12m > 0
        ORDER BY deals_12m DESC LIMIT 10`,
       [like(all), like(all), ...(many ? word.flatMap((x) => x.args) : [])],
@@ -35,7 +37,7 @@ export async function GET(req: Request) {
     return json(
       req,
       {
-        items: rows.map((r) => ({ id: `${r.lawd}-${r.dong}-${r.jibun}-${r.name}`, lawd: r.lawd, jibun: r.jibun, name: r.name, gu: gu.get(r.lawd) ?? '', place: places.get(r.lawd), dong: r.dong, lat: r.lat, lng: r.lng, lastPrice: r.last_price, lastArea: r.last_area, lastDate: r.last_date, deals: r.deals_12m, perPyeong: r.median_per_pyeong })),
+        items: rows.map((r) => ({ id: `${r.lawd}-${r.dong}-${r.jibun}-${r.name}`, lawd: r.lawd, jibun: r.jibun, name: r.name, gu: gu.get(r.lawd) ?? '', place: places.get(r.lawd), dong: r.dong, lat: r.lat, lng: r.lng, lastPrice: r.last_price, lastArea: r.last_area, lastDate: r.last_date, deals: r.deals_12m, perPyeong: r.median_per_pyeong, buildYear: r.build_year, ...kaptOf(r) })),
       },
       { headers: { 'cache-control': 'public, max-age=600' } },
     );

@@ -21,7 +21,7 @@ export async function GET(req: Request) {
       return json(req, { trades: hit ? [brief(hit)] : [] }, { headers: { 'cache-control': 'public, max-age=600' } });
     }
     const { trades, areas } = await complexTrades(key);
-    return json(req, { trades: trades.slice(0, 8).map(brief), areas }, { headers: { 'cache-control': 'public, max-age=600' } });
+    return json(req, { trades: trades.slice(0, 8).map(brief), areas, count: trades.length }, { headers: { 'cache-control': 'public, max-age=600' } });
   } catch (err) {
     console.warn('[market] 단지 거래 조회 실패', err instanceof Error ? err.message : err);
     return Response.json({ error: 'db' }, { status: 503, headers: { 'cache-control': 'no-store' } });

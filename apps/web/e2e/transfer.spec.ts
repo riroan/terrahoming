@@ -98,3 +98,17 @@ test('링크로 옮기기: 로그인 화면을 거쳐도(#t=…가 로그인 화
   await b.locator('[data-ready]').waitFor({ state: 'attached' });
   await expect.poll(() => b.evaluate(() => sessionStorage.getItem('homeready.pendingHash')).catch(() => 'reloading')).toBeNull();
 });
+
+test('링크로 옮기기: 이미 열어 둔 화면에 붙여 넣어도 받고, 일부가 빠졌거나 연결이 안 되면 그렇다고 알린다', async ({ page }) => {
+  const server = fakeServer();
+  await server.attach(page);
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  const paste = (h: string) => page.evaluate((x) => { window.location.hash = x; }, h);
+  await paste(`#t=${'B'.repeat(22)}.${'C'.repeat(40)}`);
+  await expect(page.getByText('옮기기 링크의 일부가 빠졌어요.')).toBeVisible();
+  await expect.poll(() => page.url()).not.toContain('#t=');
+  await page.route('**/api/transfer**', (r) => r.fulfill({ status: 503, json: { error: 'db' } }));
+  await paste(`#t=${'B'.repeat(22)}.${'C'.repeat(43)}`);
+  await expect(page.getByText('잠시 뒤 같은 링크를 다시 여세요.')).toBeVisible();
+});

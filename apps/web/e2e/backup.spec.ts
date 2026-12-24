@@ -25,10 +25,13 @@ test('내 데이터: 내보낸 파일을 가져오면 조건이 돌아온다', a
   // 다른 값으로 바꾼 뒤 가져오기
   await page.locator('#cash').fill('1000');
   await page.locator('#cash').blur();
+  // 백업에 없는 값(이 기기에서만 바꾼 저축액)은 남지 않는다: 남으면 두 기기 값이 섞여 결과가 달라진다
+  await page.evaluate(() => localStorage.setItem('homeready.tools.v1', JSON.stringify({ 'savings.monthly': 50 })));
   page.on('dialog', (d) => d.accept());
   await page.locator('input[type=file]').setInputFiles(path!);
   await page.waitForLoadState('load');
   await expect(page.locator('#cash')).toHaveValue('41,000');
+  expect(await page.evaluate(() => localStorage.getItem('homeready.tools.v1'))).toBeNull();
 });
 
 test('내 데이터: 다른 파일은 거절', async ({ page }) => {

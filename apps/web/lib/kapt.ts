@@ -102,6 +102,10 @@ async function getBody(url: string): Promise<Record<string, unknown>> {
   return kaptBody(j);
 }
 
+/** complexes 줄에서 화면에 줄 단지 정보 (K-apt에 없는 작은 단지면 빈 것) */
+export const kaptOf = (r: Record<string, unknown>) =>
+  r.households ? { kapt: { households: r.households, buildings: r.buildings, hall: r.hall, heat: r.heat, parking: r.parking, subway: r.subway, subwayMin: r.subway_min, builder: r.builder } } : {};
+
 export interface KaptIngestResult { calls: number; fetched: number; matched: number; refused?: string }
 
 /** 인코딩 키(%가 들어 있음)를 넣었으면 풀어 둔다 (URLSearchParams가 다시 인코딩한다) */

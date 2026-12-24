@@ -98,6 +98,8 @@ export const shortName = (n: string) => {
 export const HOME = { lat: 37.54, lng: 127.0, level: 9 };
 /** 계산기에 다녀와도 보던 곳으로 돌아오게 (탭을 닫으면 잊는다) */
 export const VIEW_KEY = 'homeready.map.view';
+/** 단지 페이지에서 '지도에서 보기'로 넘긴 단지: 지도가 열리면 카드까지 연다 (한 번 쓰고 지운다) */
+export const FOCUS_KEY = 'homeready.map.focus';
 export function savedView(): typeof HOME {
   try {
     const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? 'null') as typeof HOME | null;
@@ -162,13 +164,17 @@ export const isWatched = (x: unknown): boolean => {
 };
 type Latest = { date: string; price: number; areaM2: number };
 
-const memo = new Map<string, Promise<{ items: Item[]; truncated?: boolean; updatedAt?: string | null }>>();
+const memo = new Map<string, { at: number; p: Promise<{ items: Item[]; truncated?: boolean; updatedAt?: string | null }> }>();
+/** 자료는 새벽에 바뀐다. 밤새 켜 둔 앱도 새 자료를 받게 오래된 것은 버린다 */
+const MEMO_MS = 3_600_000;
 export function getItems(url: string) {
-  let p = memo.get(url);
+  const hit = memo.get(url);
+  let p = hit && Date.now() - hit.at < MEMO_MS ? hit.p : undefined;
   if (!p) {
     p = fetchJson<{ items: Item[]; truncated?: boolean; updatedAt?: string | null }>(url);
     p.catch(() => memo.delete(url));
-    memo.set(url, p);
+    memo.delete(url);
+    memo.set(url, { at: Date.now(), p });
     if (memo.size > 200) memo.delete(memo.keys().next().value!);
   }
   return p;
@@ -216,6 +222,27 @@ export function usePickedPin(
   }, [mapRef, box, card, picked, grown]);
 }
 
+/**
+ * 카드를 열면 초점을 카드로, 닫으면 연 곳(핀·목록)으로 옮긴다.
+ * 핀이 수백 개라 카드가 핀 뒤에 있으면 키보드·화면 읽기로는 닿기 어렵다. 닫는 함수를 돌려준다
+ */
+export function useCardFocus(box: React.RefObject<HTMLDivElement | null>, card: React.RefObject<HTMLDivElement | null>, picked: { id: string } | null, close: () => void) {
+  const opener = useRef<HTMLElement | null>(null);
+  const id = picked?.id;
+  useEffect(() => {
+    if (!id) return;
+    const from = document.activeElement;
+    if (!card.current?.contains(from)) opener.current = from instanceof HTMLElement && from !== document.body && !(from instanceof HTMLInputElement) ? from : null;
+    card.current?.focus({ preventScroll: true });
+  }, [card, id]);
+  return () => {
+    close();
+    const to = opener.current?.isConnected ? opener.current : box.current;
+    if (to === box.current && to) to.tabIndex = -1;
+    to?.focus({ preventScroll: true });
+  };
+}
+
 export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false, search = false, onSdkError, leading, watch, setWatch, focus, onGu, corner }: {
   jsKey: string;
   type: 'apt' | 'villa';
@@ -245,6 +272,10 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   const overlays = useRef(new Map<string, KOverlay>());
   const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
   const [picked, setPicked] = useState<Item | null>(null);
+  /** 관심 단지에서 연 카드: 담은 날의 값이라 받은 최근 거래로 바꿔 보여 준다 (핀·검색에서 연 것은 지금 자료다) */
+  const [snapshot, setSnapshot] = useState<Item | null>(null);
+  // 집 종류를 바꾸면 열어 둔 단지 카드는 닫는다 (아래의 '이 단지로 옮기기'보다 먼저 돌아야 한다)
+  useEffect(() => setPicked(null), [type]);
   const [note, setNote] = useState('');
   /** 지도는 떠 있는데 옮긴 자리의 자료를 못 받았다 (그려 둔 핀은 그대로 둔다) */
   const [stale, setStale] = useState(false);
@@ -262,6 +293,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   /** 단지 단계에서 화면 안 단지 (지도 아래 목록, 거래 많은 순) */
   const [list, setList] = useState<Item[]>([]);
   const [more, setMore] = useState(LIST_STEP);
+  const listCond = useRef('');
   /** 살 수 있는 곳만 (계산기 조건이 있을 때) */
   const [onlyFits, setOnlyFits] = useStored('homeready.map.onlyFits.v1', false);
   /** 건축연도 (단지 단계에서만 거른다) */
@@ -282,9 +314,14 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   // 고른 단지의 최근 거래 (카드에 최근 순으로)
   const [deals, setDeals] = useState<Array<{ date: string; price: number; areaM2: number; floor: number }>>([]);
   const [areas, setAreas] = useState<ComplexAreaStat[]>([]);
+  const [dealCount, setDealCount] = useState<number | null>(null);
   const [dealsFailed, setDealsFailed] = useState(false);
   const [dealsTry, setDealsTry] = useState(0);
   usePickedPin(mapRef, box, card, picked, deals);
+  const closeCard = useCardFocus(box, card, picked, () => setPicked(null));
+  const fresh = picked && picked === snapshot ? deals[0] : undefined;
+  /** 카드에 보일 값 */
+  const shownItem: Item | null = picked && fresh ? { ...picked, lastPrice: fresh.price, lastArea: fresh.areaM2, lastDate: fresh.date, deals: dealCount ?? picked.deals } : picked;
   const watching = picked ? watch.some((w) => w.id === picked.id) : false;
   const onGuRef = useRef(onGu);
   onGuRef.current = onGu;
@@ -294,13 +331,15 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   useEffect(() => {
     setDeals([]);
     setAreas([]);
+    setDealCount(null);
     setDealsFailed(false);
     if (!picked?.lawd || !picked.jibun || !picked.dong) return;
     const ctl = new AbortController();
-    fetchJson<{ trades: typeof deals; areas?: ComplexAreaStat[] }>(`/api/market/complex-trades?${new URLSearchParams({ lawd: picked.lawd, dong: picked.dong, jibun: picked.jibun, name: picked.name })}`, ctl.signal)
+    fetchJson<{ trades: typeof deals; areas?: ComplexAreaStat[]; count?: number }>(`/api/market/complex-trades?${new URLSearchParams({ lawd: picked.lawd, dong: picked.dong, jibun: picked.jibun, name: picked.name })}`, ctl.signal)
       .then((d) => {
         setDeals(d.trades);
         setAreas(d.areas ?? []);
+        setDealCount(d.count ?? null);
       }, () => !ctl.signal.aborted && setDealsFailed(true));
     return () => ctl.abort();
   }, [picked, dealsTry]);
@@ -309,7 +348,9 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
     const top = deals[0]?.date;
     if (!picked || !top) return;
     const w = watch.find((x) => x.id === picked.id);
-    if (w && (w.seen ?? '') < top) setWatch(watch.map((x) => (x.id === picked.id ? { ...x, seen: top } : x)));
+    // 담은 값(저축 목표 고르기에도 쓴다)도 본 거래로 맞춘다
+    const d = deals[0]!;
+    if (w && ((w.seen ?? '') < top || (w.lastDate ?? '') < top)) setWatch(watch.map((x) => (x.id === picked.id ? { ...x, seen: top, lastPrice: d.price, lastArea: d.areaM2, lastDate: d.date } : x)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deals]);
   // 단지 이름 검색 (아파트만: 빌라는 단지 좌표가 없다)
@@ -343,6 +384,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   goToRef.current = goTo;
   useEffect(() => {
     if (!focus) return;
+    setSnapshot(focus.item);
     if (mapRef.current) goTo(focus.item);
     else pendingFocus.current = focus.item;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -413,7 +455,10 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
               const fitsMax = (it: Item) => latest.current.maxPrice > 0 && priceOf(it) != null && priceOf(it)! <= latest.current.maxPrice;
               const shown = latest.current.onlyFits ? d.items.filter(fitsMax) : d.items;
               setList(lv === 'complex' ? shown : []);
-              setMore(LIST_STEP);
+              // 지도를 옮겨도(카드에 가린 핀을 보이려고 앱이 밀 때도) 펼친 만큼은 둔다. 조건이 바뀔 때만 처음으로
+              const cond = `${lv}|${latest.current.type}|${q}|${latest.current.onlyFits}`;
+              if (cond !== listCond.current) setMore(LIST_STEP);
+              listCond.current = cond;
               if (d.items.length > 0 && shown.length === 0)
                 setNote(lv === 'complex' ? '이 화면에는 최대 매매가 안의 단지가 없어요. 지도를 옮기거나 축소해 보세요.' : '최대 매매가 안인 곳이 이 화면에 없어요.');
               // 지도를 조금 옮기면 핀은 대부분 그대로다: 같은 핀은 두고 바뀐 것만 빼고 넣는다
@@ -592,8 +637,8 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
             {note}
           </p>
         )}
-        {picked && (
-          <div ref={card} className="absolute inset-x-2 bottom-2 z-10 rounded-xl sm:right-auto sm:w-96 border border-line bg-panel p-3 shadow-lg" role="dialog" aria-label={`${picked.name} 최근 거래`}>
+        {picked && shownItem && (
+          <div ref={card} tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && closeCard()} className="absolute inset-x-2 bottom-2 z-10 outline-none rounded-xl sm:right-auto sm:w-96 border border-line bg-panel p-3 shadow-lg" role="dialog" aria-label={`${picked.name} 최근 거래`}>
             <p className="flex items-baseline justify-between gap-3">
               <b className="min-w-0 break-words">{picked.name}</b>
               <span className="flex flex-none items-baseline gap-3">
@@ -602,32 +647,32 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
                     type="button"
                     aria-pressed={watching}
                     disabled={!watching && watch.length >= WATCH_MAX}
-                    onClick={() => setWatch(watching ? watch.filter((w) => w.id !== picked.id) : [...watch, { ...picked, seen: deals[0]?.date ?? picked.lastDate ?? undefined }])}
+                    onClick={() => setWatch(watching ? watch.filter((w) => w.id !== picked.id) : [...watch, { ...picked, seen: deals[0]?.date ?? shownItem.lastDate ?? undefined }])}
                     className="min-h-9 text-sm font-bold disabled:opacity-40"
                   >
                     {watching ? '★ 관심 단지' : '☆ 관심 단지에 담기'}
                   </button>
                 )}
-                <button type="button" onClick={() => setPicked(null)} className="min-h-9 text-sm text-mute underline">닫기</button>
+                <button type="button" onClick={closeCard} className="min-h-9 text-sm text-mute underline">닫기</button>
               </span>
             </p>
             <p className="mt-1 text-sm text-mute">
-              {picked.dong}{picked.buildYear ? ` · ${picked.buildYear}년 준공` : ''} · 최근 12개월 {picked.deals}건{picked.perPyeong ? ` · 평당 ${won(picked.perPyeong)}` : ''}
+              {picked.dong}{picked.buildYear ? ` · ${picked.buildYear}년 준공` : ''} · 최근 12개월 {shownItem.deals}건{picked.perPyeong ? ` · 평당 ${won(picked.perPyeong)}` : ''}
             </p>
             {picked.kapt && <p className="mt-0.5 break-words text-sm text-mute">{kaptLine(picked.kapt)}</p>}
-            {picked.lastPrice != null && (
+            {shownItem.lastPrice != null && (
               <>
                 <p className="num mt-2 whitespace-normal text-lg font-bold">
-                  <span className="whitespace-nowrap">{won(picked.lastPrice)}</span> <span className="whitespace-nowrap text-sm font-normal text-mute">전용 {picked.lastArea}㎡{picked.lastDate ? ` · ${picked.lastDate.slice(2).replace(/-/g, '.')}` : ''}</span>
+                  <span className="whitespace-nowrap">{won(shownItem.lastPrice)}</span> <span className="whitespace-nowrap text-sm font-normal text-mute">전용 {shownItem.lastArea}㎡{shownItem.lastDate ? ` · ${shownItem.lastDate.slice(2).replace(/-/g, '.')}` : ''}</span>
                 </p>
                 {maxPrice > 0 && (
-                  <p className={`num whitespace-normal text-sm font-bold ${picked.lastPrice <= maxPrice ? 'text-ok' : 'text-brick'}`}>
-                    {picked.lastPrice <= maxPrice ? `내 최대 매매가 안이에요 (${won(maxPrice - picked.lastPrice)} 여유)` : `내 최대 매매가보다 ${won(picked.lastPrice - maxPrice)} 비싸요`}
+                  <p className={`num whitespace-normal text-sm font-bold ${shownItem.lastPrice <= maxPrice ? 'text-ok' : 'text-brick'}`}>
+                    {shownItem.lastPrice <= maxPrice ? `내 최대 매매가 안이에요 (${won(maxPrice - shownItem.lastPrice)} 여유)` : `내 최대 매매가보다 ${won(shownItem.lastPrice - maxPrice)} 비싸요`}
                   </p>
                 )}
                 <button
                   type="button"
-                  onClick={() => onUsePrice({ aptName: picked.name, dong: picked.dong ?? '', jibun: '', areaM2: picked.lastArea ?? 0, floor: 0, price: picked.lastPrice!, date: picked.lastDate ?? '', buildYear: 0 }, picked.place, areas.find((a) => a.areaM2 === Math.floor(picked.lastArea ?? 0))?.jeonse ?? undefined)}
+                  onClick={() => onUsePrice({ aptName: picked.name, dong: picked.dong ?? '', jibun: '', areaM2: shownItem.lastArea ?? 0, floor: 0, price: shownItem.lastPrice!, date: shownItem.lastDate ?? '', buildYear: 0 }, picked.place, areas.find((a) => a.areaM2 === Math.floor(shownItem.lastArea ?? 0))?.jeonse ?? undefined)}
                   className="mt-2 min-h-11 rounded-lg bg-ink px-4 text-sm font-bold text-stone"
                 >
                   이 값으로 살 수 있나 보기

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 // 브라우저에 남기는 키(homeready.*)는 모두 내보내기·가져오기·모두 지우기(DataBackup STORAGE_KEYS)에 들어 있어야 한다.
 // 탭을 닫으면 사라지는 sessionStorage 키만 뺀다
-const SESSION_ONLY = ['homeready.map.view', 'homeready.decide.handoff.v1', 'homeready.pendingHash', 'homeready.tab'];
+const SESSION_ONLY = ['homeready.map.view', 'homeready.map.focus', 'homeready.decide.handoff.v1', 'homeready.pendingHash', 'homeready.tab'];
 const ROOT = join(__dirname, '..');
 const walk = (d: string): string[] =>
   readdirSync(d).flatMap((f) => {

@@ -44,7 +44,8 @@ export async function ingestPresales(opts: Partial<typeof PRESALE_DEFAULTS> & { 
         await exec(
           `INSERT INTO presales (id, pblanc_no, kind, name, address, region, units, notice_date, receipt_begin, receipt_end, winner_date, contract_begin, contract_end, move_in, url, rules, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
-           ON DUPLICATE KEY UPDATE pblanc_no = VALUES(pblanc_no), name = VALUES(name), address = VALUES(address), region = VALUES(region), units = VALUES(units),
+           -- 정정 공고로 주소가 바뀌면 자리를 다시 찾는다 (lat을 address보다 먼저 적어야 옛 주소와 견준다)
+           ON DUPLICATE KEY UPDATE lat = IF(address <=> VALUES(address), lat, NULL), pblanc_no = VALUES(pblanc_no), name = VALUES(name), address = VALUES(address), region = VALUES(region), units = VALUES(units),
              notice_date = VALUES(notice_date), receipt_begin = VALUES(receipt_begin), receipt_end = VALUES(receipt_end), winner_date = VALUES(winner_date),
              contract_begin = VALUES(contract_begin), contract_end = VALUES(contract_end), move_in = VALUES(move_in), url = VALUES(url), rules = VALUES(rules), updated_at = VALUES(updated_at)`,
           [p.id, p.pblancNo, p.kind, p.name, p.address, p.region, p.units, p.noticeDate, p.receiptBegin, p.receiptEnd, p.winnerDate, p.contractBegin, p.contractEnd, p.moveIn, p.url, p.rules],
@@ -108,7 +109,12 @@ export async function ingestPresales(opts: Partial<typeof PRESALE_DEFAULTS> & { 
   // 좌표: 주소로 찾고, 못 찾으면 단지 이름으로, 그래도 없으면 동네(도로명·동)까지만. 못 찾은 공고는 다음 배치에서 다시
   const key = o.kakaoKey;
   if (key && o.maxGeocode > 0) {
-    const todo = await query<RowDataPacket>('SELECT id, name, address, region FROM presales WHERE lat IS NULL ORDER BY notice_date DESC LIMIT ?', [o.maxGeocode]);
+    // '일원동·일원로'는 예전에 '일원'에서 잘려 구 한가운데로 잡혔다. 몇 건뿐이라 하루 한 번 다시 찾아 바로잡는다
+    const todo = await query<RowDataPacket>(
+      `SELECT id, name, address, region FROM presales WHERE lat IS NULL OR (address REGEXP '일원(동|로|길)' AND geocoded_at < UTC_TIMESTAMP() - INTERVAL 20 HOUR)
+       ORDER BY lat IS NULL DESC, notice_date DESC LIMIT ?`,
+      [o.maxGeocode],
+    );
     for (const r of todo) {
       try {
         let hit = await kakao(key, 'address', addressForGeocode(r.address as string));
@@ -122,7 +128,7 @@ export async function ingestPresales(opts: Partial<typeof PRESALE_DEFAULTS> & { 
           hit = await kakao(key, 'address', area);
           if (hit === 'stop') break;
         }
-        await exec('UPDATE presales SET lat = ?, lng = ?, geocoded_at = UTC_TIMESTAMP() WHERE id = ?', [hit?.lat ?? null, hit?.lng ?? null, r.id]);
+        await exec('UPDATE presales SET lat = COALESCE(?, lat), lng = COALESCE(?, lng), geocoded_at = UTC_TIMESTAMP() WHERE id = ?', [hit?.lat ?? null, hit?.lng ?? null, r.id]);
         if (hit) res.geocoded++;
       } catch {
         /* 다음 공고 */

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { readMapBasis } from '@/lib/mapBasis';
 import { LineChart } from './ui';
-import { VIEW_KEY, WATCH_MAX, useStored, isWatched, type Item, type Watched } from './KakaoMarketMap';
+import { FOCUS_KEY, VIEW_KEY, WATCH_MAX, useStored, isWatched, type Item, type Watched } from './KakaoMarketMap';
 
 /** 계산기에 넣어 둔 조건이 있으면 이 가격으로 샀을 때 현금이 남는지 바로 보여 준다 (지역 규제는 이 집 기준) */
 export function MyFit({ price, areaM2, place }: { price: number; areaM2: number; place: string }) {
@@ -60,9 +60,10 @@ export function ComplexActions({ item }: { item: Item }) {
       <button
         type="button"
         onClick={() => {
-          // 시세 지도를 이 단지 자리, 단지가 보이는 확대로 연다
+          // 시세 지도를 이 단지 자리에서 카드를 연 채로 연다
           try {
             sessionStorage.setItem(VIEW_KEY, JSON.stringify({ lat: item.lat, lng: item.lng, level: 4 }));
+            sessionStorage.setItem(FOCUS_KEY, JSON.stringify(item));
             localStorage.setItem('homeready.map.type.v1', JSON.stringify('apt'));
             localStorage.setItem('homeready.map.mode.v1', JSON.stringify('kakao'));
           } catch {

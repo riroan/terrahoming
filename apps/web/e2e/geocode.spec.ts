@@ -5,6 +5,13 @@ import { addressForGeocode, areaForGeocode, parseDetail } from '../lib/applyhome
 test('분양 주소: 정확한 주소를 못 찾을 때 도로명·동·시군구까지 줄인다', ({}, info) => {
   test.skip(info.project.name !== 'desktop');
   expect(addressForGeocode('서울특별시 동대문구 청량리동 199번지 일원')).toBe('서울특별시 동대문구 청량리동 199');
+  // '일원'이 동·길 이름이면 떼지 않는다
+  expect(addressForGeocode('서울특별시 강남구 일원동 612-1')).toBe('서울특별시 강남구 일원동 612-1');
+  expect(addressForGeocode('서울특별시 강남구 일원동 619-1번지 일원')).toBe('서울특별시 강남구 일원동 619-1');
+  expect(areaForGeocode('서울특별시 강남구 일원로 127')).toBe('서울특별시 강남구 일원로 127');
+  expect(addressForGeocode('경기도 광주시 역동 28-3 일대')).toBe('경기도 광주시 역동 28-3');
+  expect(addressForGeocode('경기도 광주시 역동 28-3일원 (역동지구)')).toBe('경기도 광주시 역동 28-3');
+  expect(addressForGeocode('부산광역시 남구 대연동 1 외 3필지')).toBe('부산광역시 남구 대연동 1');
   expect(areaForGeocode('경기도 광명시 소하동 광명 구름산지구 도시개발사업지구 A6BL')).toBe('경기도 광명시 소하동');
   expect(areaForGeocode('경기도 파주시 물향기1로 45(동패동) 운정중앙역 우미 린 더 센텀')).toBe('경기도 파주시 물향기1로 45');
   expect(areaForGeocode('경기도 용인시 처인구 양지읍 양지리 산105-8번지 일원')).toBe('경기도 용인시 처인구 양지읍');
@@ -31,4 +38,25 @@ test('청약홈 공고: 분양가상한제·투기과열·조정대상(Y만)을 
   // 위축지역(D)·N·빈 값은 규제가 아니다
   expect(parseDetail({ ...base, PARCPRC_ULS_AT: 'N', SPECLT_RDN_EARTH_AT: '', MDAT_TRGET_AREA_SECD: 'D' }, 'apt')?.rules).toBeNull();
   expect(parseDetail(base, 'remndr')?.rules).toBeNull();
+});
+
+test('당첨 결과: 100줄이 넘는 큰 단지는 다음 쪽까지 받는다', async ({}, info) => {
+  test.skip(info.project.name !== 'desktop');
+  const { fetchResults } = await import('../lib/applyhome');
+  const rows = Array.from({ length: 20 }, (_, t) => ['해당지역', '기타경기', '기타지역'].flatMap((area) => ['1', '2'].map((rank) => ({ HOUSE_TY: `0${50 + t}.0000A`, SUBSCRPT_RANK_CODE: rank, RESIDE_SENM: area, CMPET_RATE: '3.5', REQ_CNT: '10' })))).flat();
+  const real = globalThis.fetch;
+  const key = process.env.MOLIT_SERVICE_KEY;
+  process.env.MOLIT_SERVICE_KEY = 'x';
+  globalThis.fetch = (async (u: string) => {
+    const page = Number(new URL(u).searchParams.get('page'));
+    const all = u.includes('Cmpet') ? rows : [];
+    return Response.json({ data: all.slice((page - 1) * 100, page * 100), matchCount: all.length });
+  }) as typeof fetch;
+  try {
+    expect(await fetchResults('1', '1')).toHaveLength(20);
+  } finally {
+    globalThis.fetch = real;
+    if (key === undefined) delete process.env.MOLIT_SERVICE_KEY;
+    else process.env.MOLIT_SERVICE_KEY = key;
+  }
 });

@@ -3,6 +3,7 @@ import { dbEnabled, query } from '@/lib/db';
 import { GU_CENTERS } from '@/lib/guCenters';
 import { MAP_AREAS } from '@/lib/ingest';
 import { json } from '@/lib/json';
+import { kaptOf } from '@/lib/kapt';
 
 export const dynamic = 'force-dynamic';
 
@@ -107,7 +108,7 @@ export async function GET(req: Request) {
         truncated: rows.length >= MAX_COMPLEXES,
         items: rows.map((r) => {
           const b = band ? (r.bands as Record<string, { p: number; a: number; d: string }> | null)?.[band] : undefined;
-          return { id: `${r.lawd}-${r.dong}-${r.jibun}-${r.name}`, lawd: r.lawd, jibun: r.jibun, name: r.name, dong: r.dong, lat: r.lat, lng: r.lng, lastPrice: b?.p ?? r.last_price, lastArea: b?.a ?? r.last_area, lastDate: b?.d ?? r.last_date, deals: r.deals_12m, perPyeong: r.median_per_pyeong, buildYear: r.build_year, place: places.get(r.lawd), ...(r.households ? { kapt: { households: r.households, buildings: r.buildings, hall: r.hall, heat: r.heat, parking: r.parking, subway: r.subway, subwayMin: r.subway_min, builder: r.builder } } : {}) };
+          return { id: `${r.lawd}-${r.dong}-${r.jibun}-${r.name}`, lawd: r.lawd, jibun: r.jibun, name: r.name, dong: r.dong, lat: r.lat, lng: r.lng, lastPrice: b?.p ?? r.last_price, lastArea: b?.a ?? r.last_area, lastDate: b?.d ?? r.last_date, deals: r.deals_12m, perPyeong: r.median_per_pyeong, buildYear: r.build_year, place: places.get(r.lawd), ...kaptOf(r) };
         }),
       });
     }

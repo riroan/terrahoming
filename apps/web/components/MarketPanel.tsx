@@ -37,7 +37,7 @@ import {
   type Trade,
 } from '@terrahoming/engine';
 import { SEOUL_DISTRICTS, SEOUL_MAP } from '@/lib/seoulMap';
-import { KakaoMarketMap, MapWatchRow, WATCH_MAX, shortName, useStored, isWatched, type Item, type Watched } from './KakaoMarketMap';
+import { FOCUS_KEY, KakaoMarketMap, MapWatchRow, WATCH_MAX, shortName, useStored, isWatched, type Item, type Watched } from './KakaoMarketMap';
 import { CAPITAL_CONTEXT, CAPITAL_MAP, CAPITAL_SEOUL, GYEONGGI_DISTRICTS } from '@/lib/capitalMap';
 import { Help, LineChart, Select, field, labelCls, useWidth, focusNext } from './ui';
 import { track } from './Usage';
@@ -713,6 +713,19 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
       if (p) openComplex(`${w.dong}|${w.name}`, p.district);
     }
   };
+
+  // 단지 페이지의 '지도에서 보기'로 왔으면 그 단지 카드를 연다
+  useEffect(() => {
+    try {
+      const it: unknown = JSON.parse(sessionStorage.getItem(FOCUS_KEY) ?? 'null');
+      sessionStorage.removeItem(FOCUS_KEY);
+      if (isWatched(it)) openMapWatch(it as Watched);
+    } catch {
+      /* 저장소를 못 쓰면 지도만 */
+    }
+    // 처음 열 때 한 번만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const toggle = (group: string, items: ReadonlyArray<readonly [string, string]>, value: string, onPick: (k: string) => void) => (
     <div className="mb-2 flex flex-none gap-1 rounded-lg bg-stone p-1" role="group" aria-label={group}>
@@ -1659,7 +1672,8 @@ function ComplexDots({ complex, maxPrice }: { complex: Complex; maxPrice: number
           {[lo, hi].map((g) => (
             <g key={g}>
               <line x1={pad.l} x2={w - pad.r} y1={y(g)} y2={y(g)} stroke="var(--color-line)" strokeWidth={1} />
-              <text x={w - pad.r} y={y(g) - 4} textAnchor="end" fontSize={12} fill="var(--color-mute)" style={{ paintOrder: 'stroke', stroke: 'var(--color-panel)', strokeWidth: 4 }}>
+              {/* 최고가는 선 위, 최저가는 선 아래: 그 바깥에는 점이 없어 겹치지 않는다 */}
+              <text x={w - pad.r} y={g === hi ? y(g) - 7 : y(g) + 16} textAnchor="end" fontSize={12} fill="var(--color-mute)" style={{ paintOrder: 'stroke', stroke: 'var(--color-panel)', strokeWidth: 4 }}>
                 {won(g)}
               </text>
             </g>
@@ -1705,7 +1719,7 @@ function ComplexDots({ complex, maxPrice }: { complex: Complex; maxPrice: number
         {h && (
           <div
             className="pointer-events-none absolute z-10 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[13px] shadow-md"
-            style={{ left: Math.min(Math.max(x(h[0]) - 70, 0), w - 150), top: Math.max(0, y(h[3]) - 58) }}
+            style={{ left: Math.min(Math.max(x(h[0]) - 70, 0), w - 150), top: y(h[3]) >= 62 ? y(h[3]) - 58 : y(h[3]) + 10 }}
             aria-hidden
           >
             <p className="num font-bold">{won(h[3])}</p>
