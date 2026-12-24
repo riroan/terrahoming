@@ -242,7 +242,7 @@ export function BudgetPanel({ input, result, rules, dualIncome = false }: { inpu
                   <span className="block text-[13px] text-mute">팔지 않으면 손실이 아니지만, 갈아타거나 급히 팔 때 내 몫이 줄어요</span>
                 </span>
                 <span className={`num ml-auto font-bold ${equityDrop < 0 ? 'text-brick' : ''}`}>
-                  내 몫 {won(equityNow)} → {won(equityDrop).replace('-', '−')}
+                  내 몫 {won(equityNow)} → {won(equityDrop)}
                 </span>
               </li>
             </ul>

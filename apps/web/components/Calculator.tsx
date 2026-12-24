@@ -68,6 +68,8 @@ interface State {
 
 /** 비우면 계산하지 않는 필수 칸 */
 type ReqField = 'price' | 'cash' | 'annualIncome' | 'ratePct';
+/** 2027년부터 DSR 심사 소득을 평균으로 보는 기준 (안내용) */
+const INCOME_AVERAGING = getRuleSet(new Date(2027, 0, 2)).incomeAveraging;
 const REQ_NAME: Record<ReqField, string> = { price: '매매가', cash: '보유 현금', annualIncome: '연소득', ratePct: '주담대 금리' };
 
 const DEFAULT_STATE: State = {
@@ -547,10 +549,13 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const switching = rawInput.owner === 'oneHomeDispose';
   // 넣지 않은 매도 칸이 있으면 양도차익 0(양도세 없음)으로 보고 계산한다 (화면에도 그렇게 알린다)
   const saleResult = useMemo(() => capitalGainsOnSale(sale.missing?.length ? { ...sale, acquisitionCost: sale.salePrice } : sale, taxRulesOn()), [sale]);
-  const saleCash = switching && sale.include ? Math.max(0, saleResult.netProceeds) : 0;
+  const saleNet = switching && sale.include && sale.salePrice > 0 ? saleResult.netProceeds : 0;
+  const saleCash = Math.max(0, saleNet);
+  // 팔아도 대출을 다 못 갚으면 모자란 만큼은 보유 현금에서 나간다
+  const saleShort = Math.max(0, -saleNet);
   // 갈아타기면 기존 집을 팔고 남는 돈을 보유 현금에 더해 계산한다
   const leaseDeposit = Math.max(0, state.leaseDeposit ?? 0);
-  const input = useMemo<PurchaseInput>(() => (saleCash + leaseDeposit > 0 ? { ...rawInput, cash: rawInput.cash + saleCash + leaseDeposit } : rawInput), [rawInput, saleCash, leaseDeposit]);
+  const input = useMemo<PurchaseInput>(() => (saleCash + saleShort + leaseDeposit > 0 ? { ...rawInput, cash: Math.max(0, rawInput.cash + saleCash - saleShort + leaseDeposit) } : rawInput), [rawInput, saleCash, saleShort, leaseDeposit]);
   const result = useMemo(() => {
     if (mode === 'reverse') {
       const { price: _ignored, ...rest } = input;
@@ -1020,6 +1025,11 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
                 {sale.missing?.length ? ' (양도세는 아직 반영 전)' : ''}
               </button>
             )}
+            {saleShort >= 1 && (
+              <button type="button" onClick={() => { setTab('sale'); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="mt-1 text-left text-[13px] font-bold text-brick underline">
+                − 기존 집을 팔아도 모자란 돈 {won(saleShort)}원{leaseDeposit > 0 ? '' : `, ${won(input.cash)}원으로 계산 중`}
+              </button>
+            )}
             {switching && sale.salePrice === 0 && (
               <button type="button" onClick={() => { setTab('sale'); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="mt-1 text-left text-[13px] font-bold text-ink underline">
                 기존 집 매도가를 넣으면 판 돈을 보유 현금에 더해요
@@ -1055,7 +1065,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             onChange={(v) => set('annualIncome', v)}
             {...req('annualIncome')}
             steps={[100, 1_000]}
-            help={<Help term="DSR">모든 대출의 1년 원리금 ÷ 연소득. 은행은 40%까지 허용해요. 부부가 공동 차주면 합산 소득을 쓸 수 있어요.</Help>}
+            help={<Help term="DSR">모든 대출의 1년 원리금 ÷ 연소득. 은행은 40%까지 허용해요. 부부가 공동 차주면 합산 소득을 쓸 수 있어요.{INCOME_AVERAGING && ` 2027년부터는 1년 새 소득이 ${INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 오르면 최근 ${x.years}년 평균`).join(', ')} 소득으로 심사하기로 했어요. 크게 올랐다면 평균 소득도 넣어 보세요.`}</Help>}
           />
           {/* 휴대폰에서는 금리와 만기를 한 줄에 */}
           <div className="grid grid-cols-2 items-start gap-x-3.5 sm:contents">
@@ -1301,7 +1311,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
                     {pp.middleInterest > 0 && <span className="block text-mute">이자후불제면 입주 때 이자 약 {won(pp.middleInterest)}도 내요 (금리 {input.ratePct}%·평균 {DEAL_RULES.presaleMiddleYears}년 어림, 무이자면 없음)</span>}
                   </li>
                   <li>
-                    ③ 입주 때 잔금 <b className="num">{won(pp.balance)}</b>: 주담대 <b className="num">{won(result.loan)}</b>와 내 돈 <b className="num">{won(pp.cashAtMoveIn)}</b>(취득세 등 포함)으로 잔금을 내고 중도금 대출을 갚아요
+                    ③ 입주 때 잔금 <b className="num">{won(pp.balance)}</b>: 주담대 <b className="num">{won(result.loan)}</b>과 내 돈 <b className="num">{won(pp.cashAtMoveIn)}</b>(취득세 등 포함)으로 잔금을 내고 중도금 대출을 갚아요
                   </li>
                 </ol>
                 {left >= 0 && result.cashGap < 0 && <p className="mt-1 text-mute">계약금은 되지만 입주(보통 2~3년 뒤) 전까지 {won(-result.cashGap)}을 더 마련해야 해요.</p>}
@@ -1513,7 +1523,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           ) : (
           <Later now={activeTab === 'sale' || activeTab === 'policy'}>
           <PanelBoundary key={activeTab}>
-          {activeTab === 'levers' && <LeversPanel input={effectiveInput} ownCash={rawInput.cash} rules={rules} result={result} onApply={(p) => { patch(p.cash !== undefined ? { ...p, cash: Math.max(0, rawInput.cash + (p.cash - effectiveInput.cash)) } : p); setToast('적용했어요. 위 결과가 바뀌었어요.', state); // 누른 줄이 사라지므로 포커스를 도구 영역에 둔다
+          {activeTab === 'levers' && <LeversPanel input={effectiveInput} ownCash={Math.max(0, rawInput.cash - saleShort)} rules={rules} result={result} onApply={(p) => { patch(p.cash !== undefined ? { ...p, cash: Math.max(0, rawInput.cash + (p.cash - effectiveInput.cash)) } : p); setToast('적용했어요. 위 결과가 바뀌었어요.', state); // 누른 줄이 사라지므로 포커스를 도구 영역에 둔다
             requestAnimationFrame(() => { if (document.activeElement === document.body) toolsRef.current?.focus({ preventScroll: true }); }); }} />}
           {activeTab === 'policy' && <PolicyPanel input={effectiveInput} result={result} household={state.household} onHousehold={(h) => setState((st) => ({ ...st, household: h }))} onTryPrice={(price) => { setState((st) => ({ ...st, mode: 'forward', input: { ...st.input, price } })); setToast(`${won(price)}짜리 집을 살 수 있는지 계산했어요.`, state); }} />}
           {activeTab === 'sale' && <SalePanel sale={sale} result={saleResult} onChange={(next) => setState((st) => ({ ...st, sale: next }))} />}
@@ -1570,7 +1580,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               onSave={saveScenario}
               onLoad={(s) => {
                 // 저장된 현금에 매도 대금·보증금이 이미 들어 있어 따로 더하지 않는다
-                setState((st) => ({ ...st, sale: { ...st.sale, include: false }, leaseDeposit: s.leaseDeposit ?? 0, input: { ...s.input, cash: s.input.cash - (s.leaseDeposit ?? 0), owner: toSupportedOwner(s.input.owner) }, scenario2027: s.scenario2027, province: s.province, district: s.district, mode: 'forward' }));
+                setState((st) => ({ ...st, sale: { ...st.sale, include: false }, leaseDeposit: s.leaseDeposit ?? 0, input: { ...s.input, cash: Math.max(0, s.input.cash - (s.leaseDeposit ?? 0)), owner: toSupportedOwner(s.input.owner) }, scenario2027: s.scenario2027, province: s.province, district: s.district, mode: 'forward' }));
                 setToast(`"${s.name}" 조건을 불러왔어요.`, state);
               }}
               onRemove={(id) => {

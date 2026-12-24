@@ -29,6 +29,7 @@ const DEFAULTS: Saved = { years: 10, growth: 3, stock: 7, account: 'overseas', w
 /** 표에 넣을 짧은 차이: +1.2억, −3,200만 */
 const signed = (v: number) => {
   const a = Math.abs(v);
+  if (a < 50) return '0만'; // 100만 단위로 반올림해 0이면 부호를 붙이지 않는다
   return `${v >= 0 ? '+' : '−'}${a >= 10_000 ? `${+(a / 10_000).toFixed(1)}억` : `${comma(Math.round(a / 100) * 100)}만`}`;
 };
 
@@ -119,7 +120,7 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
     [result, plan, v.growth, v.stock],
   );
   const buyWins = x.buyAdvantage >= 0;
-  const fmtPct = (p: number) => `${+p.toFixed(1)}%`;
+  const fmtPct = (p: number) => `${p <= -0.05 ? '−' : ''}${+Math.abs(p).toFixed(1)}%`;
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">

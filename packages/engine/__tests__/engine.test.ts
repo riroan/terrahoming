@@ -273,9 +273,14 @@ describe('표시 형식', () => {
     [37_700, '3억 7,700만'],
     [60_000, '6억'],
     [850, '850만'],
-    [-1_200, '-1,200만'],
+    [-1_200, '−1,200만'],
     [Infinity, '없음'],
   ])('%p → %s', (v, s) => {
     expect(formatManwon(v)).toBe(s);
   });
+});
+
+test('DSR 심사 소득을 평균으로 보는 기준은 2027년 규칙부터 있다 (20% 초과 2년, 30% 초과 3년)', () => {
+  expect(getRuleSet(new Date(2026, 11, 31)).incomeAveraging).toBeUndefined();
+  expect(getRuleSet(new Date(2027, 0, 2)).incomeAveraging).toEqual([{ overPct: 20, years: 2 }, { overPct: 30, years: 3 }]);
 });

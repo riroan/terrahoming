@@ -12,8 +12,8 @@ export const comma2 = (v: number): string => group(v, 2);
 export function formatManwon(manwon: number): string {
   if (!Number.isFinite(manwon)) return '없음';
   const v = Math.round(Math.abs(manwon));
-  // 반올림해 0이면 부호를 붙이지 않는다 ('-0만' 방지)
-  const sign = manwon < 0 && v > 0 ? '-' : '';
+  // 반올림해 0이면 부호를 붙이지 않는다 ('−0만' 방지). 부호는 화면 글자에 맞춰 하이픈이 아닌 빼기표(−)
+  const sign = manwon < 0 && v > 0 ? '−' : '';
   const eok = Math.floor(v / 10_000);
   const rest = v % 10_000;
   if (eok && rest) return `${sign}${eok}억 ${comma(rest)}만`;

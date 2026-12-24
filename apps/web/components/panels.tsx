@@ -816,7 +816,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
                       <span>{r.y}년 안에 <span className="text-mute">({when(r.y * 12)}까지)</span></span>
                       <span>
                         월 <b>{won(r.need)}</b>
-                        {p !== null && <span className={p > 100 ? 'text-brick' : 'text-mute'}> · {incomeName}의 {p}%</span>}
+                        {p !== null && <span className={p > 100 ? 'text-brick' : 'text-mute'}> · {incomeName}의 {p > 999 ? "10배 넘음" : `${p}%`}</span>}
                       </span>
                     </button>
                   </li>
@@ -867,7 +867,7 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
     ['필요한 현금', (x) => <span className={x.r.cashNeeded === bestCash && cashDiffers ? 'font-bold text-ok' : ''}>{won(x.r.cashNeeded)}</span>],
     // 판 돈·돌려받을 보증금까지 더한 값이라 입력칸의 '보유 현금'과 다를 수 있다
     ['현금 합계', (x) => won(x.s.input.cash)],
-    ['현금 여유·부족', (x) => (x.r.cashGap >= 0 ? `+${won(x.r.cashGap)}` : won(x.r.cashGap).replace('-', '−'))],
+    ['현금 여유·부족', (x) => (x.r.cashGap >= 0 ? `+${won(x.r.cashGap)}` : won(x.r.cashGap))],
     ['월 상환액', (x) => won(x.r.monthlyPayment)],
     ['준비 단계', (x) => { const rd = readiness(x.s.input, x.r); return <span className="whitespace-normal">{rd.stage}/5 {rd.title}</span>; }],
     ['취득세 등 부대비용', (x) => won(x.r.costs.total)],

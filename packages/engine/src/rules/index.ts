@@ -61,7 +61,12 @@ const H1_2027: RuleSet = {
   provisional: false,
   label: '2027년 상반기 현행 규제',
   sources: [...H2_2026.sources, '금융위원회 관계기관 합동 가계부채 점검회의: 지방 주담대 2단계 스트레스 DSR 2027년 상반기까지 적용 (2026.12.10)'],
-  verify: [...H2_2026.verify, 'mortgageStress (2027 상반기 스트레스 금리 고시)'],
+  // 8·13 대책의 DSR 소득산정 합리화 (2027.1.1 시행 예정, 시행세칙 확정은 확인하지 못해 안내에만 쓴다)
+  incomeAveraging: [
+    { overPct: 20, years: 2 },
+    { overPct: 30, years: 3 },
+  ],
+  verify: [...H2_2026.verify, 'mortgageStress (2027 상반기 스트레스 금리 고시)', 'incomeAveraging (시행세칙)'],
 };
 
 /**

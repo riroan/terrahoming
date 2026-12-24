@@ -1560,3 +1560,17 @@ test('살까 말까: 연말정산 환급을 두 비교에 반영하고, 끄면 �
   await page.reload();
   await expect(page.getByRole('checkbox', { name: /연말정산 공제 반영/ })).not.toBeChecked();
 });
+
+test('갈아타기: 기존 집을 팔아도 대출을 다 못 갚으면 모자란 만큼 보유 현금에서 뺀다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const sale = { salePrice: 50000, acquisitionCost: 50000, holdYears: 3, resideYears: 3, adjustedAtPurchase: false, loanBalance: 52000, include: true };
+    localStorage.setItem('homeready.calculator.v2', JSON.stringify({ input: { price: 60000, cash: 30000, annualIncome: 8000, ratePct: 4, owner: 'oneHomeDispose' }, sale }));
+  });
+  await page.goto('/');
+  // 5억 − 대출 5.2억 − 중개보수 220만(부가세 포함) = −2,220만
+  const line = page.getByRole('button', { name: /기존 집을 팔아도 모자란 돈/ });
+  await expect(line).toContainText('2,220만원, 2억 7,780만원으로 계산 중');
+  await line.click();
+  await expect(page.getByRole('note').filter({ hasText: '더 필요해요' })).toContainText('2,220만');
+  await expect(page.getByText('−2,220만원', { exact: true })).toBeVisible();
+});

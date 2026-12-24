@@ -65,6 +65,8 @@ export interface RuleSet {
   capRegions: Region[];
   /** DSR 산정 시 인정하는 최장 만기 (년) */
   maxTermYears: Record<Region, number>;
+  /** DSR 심사 소득: 1년 새 이만큼(%) 넘게 오르면 최근 몇 년 평균으로 본다 (없으면 최근 1년 소득). 낮은 비율부터 */
+  incomeAveraging?: Array<{ overPct: number; years: number }>;
   /** DSR 한도 (%) */
   dsrLimitPct: Record<Lender, number>;
   /** 주담대 스트레스 금리 */

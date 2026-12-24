@@ -313,6 +313,11 @@ export function SalePanel({ sale, result, onChange }: { sale: SaleState; result:
                 : '양도차익이 없어 양도세가 없어요.'}
         </p>
         )}
+        {sale.salePrice > 0 && result.netProceeds <= -1 && (
+          <p className="mt-2 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">
+            팔아도 대출과 비용을 다 갚으려면 {won(-result.netProceeds)}이 더 필요해요.{sale.include && ' 그만큼 보유 현금에서 빼고 계산해요.'}
+          </p>
+        )}
         {laterMatters && (
           <p className="mt-2 border-l-[3px] border-warn bg-warn/10 px-3 py-1.5 text-sm" role="note">
             늦게 팔면 양도세가 늘어요. 보유·거주 기간이 같다고 보면 {later.map(([when, r]) => `${when} 팔면 ${won(r.totalTax)}(공제 ${r.ltdPct}%)`).join(', ')}이에요.
@@ -570,12 +575,12 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
         {rows.map(([k, v]) => (
           <tr key={k} className="border-b border-line">
             <td className="py-1.5">{k}</td>
-            <td className="num py-1.5 text-right">{won(v).replace('-', '−')}</td>
+            <td className="num py-1.5 text-right">{won(v)}</td>
           </tr>
         ))}
         <tr className="font-bold">
           <td className="py-1.5">순비용</td>
-          <td className="num py-1.5 text-right">{won(total).replace('-', '−')}</td>
+          <td className="num py-1.5 text-right">{won(total)}</td>
         </tr>
       </tbody>
     </table>
