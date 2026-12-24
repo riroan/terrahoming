@@ -47,6 +47,14 @@ describe('부모님께 빌리기', () => {
     expect(l.safeMax).toBe(21_700);
     expect(familyLoan(22_000, 0).deemedGiftPerYear).toBeCloseTo(1_012, 6);
   });
+  test('안전하다고 알려 주는 최대 금액은 정말 증여로 보지 않고, 한 단위 위는 증여로 본다', () => {
+    for (let r = 0; r < 46; r++) {
+      const rate = r / 10;
+      const max = familyLoan(1, rate).safeMax;
+      expect([rate, familyLoan(max, rate).deemedGiftPerYear]).toEqual([rate, 0]);
+      expect(familyLoan(max + 200, rate).deemedGiftPerYear).toBeGreaterThan(0);
+    }
+  });
   test('적정이자율 이상이면 한도 없음', () => {
     expect(familyLoan(50_000, 4.6).safeMax).toBe(Infinity);
   });
@@ -68,8 +76,12 @@ describe('청약 가점', () => {
     expect(s.homeless).toBe(12); // 5년 → 2×6
     expect(s.dependents).toBe(15);
     expect(s.account).toBe(9);
-    expect(s.spouseBonus).toBe(3); // 배우자 6점의 절반
+    expect(s.spouseBonus).toBe(3); // 4년의 절반 2년 → 3점
     expect(s.total).toBe(39);
+  });
+  test('배우자 통장은 가입 기간의 절반으로: 2년 미만 1점, 4년 미만 2점, 4년부터 3점', () => {
+    const at = (y: number) => subscriptionScore({ age: 35, married: true, marriedYears: 3, dependents: 1, accountYears: 5, spouseAccountYears: y }).spouseBonus;
+    expect([0, 0.3, 1.9, 2, 3.9, 4, 10].map(at)).toEqual([0, 1, 1, 2, 2, 3, 3]);
   });
   test('28세에 혼인했으면 혼인일부터', () => {
     const s = subscriptionScore({ age: 31, married: true, marriedYears: 3, dependents: 1, accountYears: 2 });
@@ -84,6 +96,11 @@ describe('대출 갈아타기', () => {
     expect(r.upfront).toBeCloseTo(150, 6);
     expect(r.breakEvenMonths).toBe(Math.ceil(150 / r.monthlySaving));
     expect(r.netSaving).toBeCloseTo(r.interestSaving - 150, 6);
+  });
+  test('남은 기간보다 오래 걸려야 본전이면 회수 못 하는 것으로', () => {
+    const r = refinance({ balance: 10_000, remainingYears: 2, oldRatePct: 5, newRatePct: 4.8, prepayFeePct: 1, newCosts: 30 });
+    expect(r.netSaving).toBeLessThan(0);
+    expect(r.breakEvenMonths).toBeNull();
   });
   test('금리가 같으면 회수 못 함', () => {
     expect(refinance({ balance: 30_000, remainingYears: 25, oldRatePct: 4, newRatePct: 4, prepayFeePct: 0, newCosts: 30 }).breakEvenMonths).toBeNull();

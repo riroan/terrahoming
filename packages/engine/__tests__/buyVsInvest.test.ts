@@ -1,4 +1,4 @@
-import { buyVsInvest, buyVsInvestBreakEven, calcPurchase, getRuleSetById, leaseBrokerageFee, type BuyVsInvestInput, type PurchaseInput } from '../src';
+import { buyVsInvest, buyVsInvestBreakEven, calcPurchase, getRuleSetById, leaseBrokerageFee, type BuyVsInvestInput, type PurchaseInput, TAX_2027_PROVISIONAL, holdingTax } from '../src';
 
 const rules = getRuleSetById('2026H2');
 const input: PurchaseInput = {
@@ -155,4 +155,19 @@ describe('매수 vs 주식: 리뷰에서 나온 경우', () => {
     expect(v.invest.depositBack).toBeLessThan(40_000);
     expect(v.invest.jeonseLoan).toBeLessThan(40_000 - (10_000 - leaseBrokerageFee(40_000, 0) - r.costs.moving));
   });
+});
+
+test('매수 쪽 보유세는 들어가 사는 집 기준: 실거주 공제와 5년째부터 장기보유 공제', () => {
+  const p = calcPurchase({ region: 'regulated', owner: 'noHome', price: 300_000, cash: 300_000, annualIncome: 20_000, ratePct: 4, termYears: 30, rateType: 'mixed', lender: 'bank', creditBalance: 0, creditRatePct: 5, otherAnnualDebt: 0, over85: false }, rules);
+  const run = (years: number) => buyVsInvest(p, { years, priceGrowthPct: 0, stockReturnPct: 5, account: 'domestic', cash: 300_000, ratePct: 4, deposit: 150_000, monthlyRent: 0, jeonseLoanRatePct: 4, rentGrowthPct: 0, extraMonthlyCost: 0, adjustedAtPurchase: true }, TAX_2027_PROVISIONAL).buy.holdingTaxPaid;
+  const year = (holdYears: number) => holdingTax(300_000, undefined, TAX_2027_PROVISIONAL, { resident: true, holdYears }).total;
+  expect(run(1)).toBeCloseTo(year(0), 4);
+  expect(run(6) - run(5)).toBeCloseTo(year(5), 4);
+  expect(year(5)).toBeLessThan(year(0));
+});
+
+test('만기까지 고정금리면 금리가 올라도 월 상환이 그대로다', () => {
+  const at = (rateType: 'fixed' | 'mixed') => calcPurchase({ region: 'metro', owner: 'noHome', price: 60_000, cash: 30_000, annualIncome: 8_000, ratePct: 4, termYears: 30, rateType, lender: 'bank', creditBalance: 0, creditRatePct: 5, otherAnnualDebt: 0, over85: false }, rules);
+  expect(at('fixed').monthlyPaymentPlus2).toBe(at('fixed').monthlyPayment);
+  expect(at('mixed').monthlyPaymentPlus2).toBeGreaterThan(at('mixed').monthlyPayment);
 });

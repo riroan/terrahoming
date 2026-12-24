@@ -29,7 +29,18 @@ describe('월 실수령액 어림 (2026)', () => {
     expect(takeHomePay(-100).net).toBe(0);
   });
   test('낮은 소득은 근로소득세액공제로 소득세가 거의 없다', () => {
-    expect(takeHomePay(2_000).incomeTax).toBeLessThan(1);
+    expect(takeHomePay(2_000).incomeTax).toBeLessThan(1.5);
+  });
+
+  test('건강·고용보험료 공제와 표준세액공제는 함께 받지 않고 유리한 쪽만', () => {
+    // 연봉 6,000만: 보험료 공제(세율 15% 구간) > 13만
+    const t = takeHomePay(6_000);
+    const y = (x: number) => x * 12;
+    const base = 6_000 - 1_275 - 150 - y(t.pension + t.health + t.longTermCare + t.employment); // 근로소득공제 350+400+450+75
+    const computed = 84 + (base - 1_400) * 0.15;
+    expect(y(t.incomeTax)).toBeCloseTo((computed - 66) * 1.1, 6);
+    // 세금이 두 공제를 겹친 값보다 적게 나오지 않는다
+    expect(y(t.incomeTax)).toBeGreaterThan((computed - 66 - 13) * 1.1);
   });
 });
 

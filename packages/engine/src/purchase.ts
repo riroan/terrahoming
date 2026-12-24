@@ -31,7 +31,8 @@ export function calcPurchase(input: PurchaseInput, rules: RuleSet): PurchaseResu
     cashNeeded,
     cashGap: input.cash - cashNeeded,
     monthlyPayment: annualPayment(limit.loan, input.ratePct, limit.termYears) / 12,
-    monthlyPaymentPlus2: annualPayment(limit.loan, input.ratePct + 2, limit.termYears) / 12,
+    // 만기까지 고정이면 시장 금리가 올라도 그대로다
+    monthlyPaymentPlus2: annualPayment(limit.loan, input.ratePct + (input.rateType === 'fixed' ? 0 : 2), limit.termYears) / 12,
   };
 }
 

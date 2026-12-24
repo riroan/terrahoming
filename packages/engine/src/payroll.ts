@@ -24,15 +24,18 @@ export function takeHomePay(annualIncome: number, r: PayrollRules = PAYROLL_2026
   const employment = (m * r.employmentPct) / 100;
 
   const earnedDeduction = Math.min(r.earnedIncomeDeductionCap, progressive(gross, r.earnedIncomeDeduction));
-  // 연금보험료와 건강·고용보험료는 소득에서 빼 준다
-  const insuranceYear = (pension + health + longTermCare + employment) * 12;
-  const taxBase = Math.max(0, gross - earnedDeduction - r.personalDeduction - insuranceYear);
-  const computed = progressive(taxBase, r.brackets);
+  const pensionBase = gross - earnedDeduction - r.personalDeduction - pension * 12;
   const c = r.earnedTaxCredit;
-  const creditRaw = computed <= c.threshold ? (computed * c.lowPct) / 100 : (c.threshold * c.lowPct) / 100 + ((computed - c.threshold) * c.highPct) / 100;
+  /** 과세표준 → 근로소득세액공제까지 뺀 세금 */
+  const afterEarnedCredit = (base: number) => {
+    const computed = progressive(Math.max(0, base), r.brackets);
+    const creditRaw = computed <= c.threshold ? (computed * c.lowPct) / 100 : (c.threshold * c.lowPct) / 100 + ((computed - c.threshold) * c.highPct) / 100;
+    return Math.max(0, computed - Math.min(creditRaw, creditCap));
+  };
   const tier = [...r.earnedTaxCreditCap].reverse().find((t) => gross > t.from) ?? r.earnedTaxCreditCap[0];
   const creditCap = Math.max(tier.min, tier.base - (gross - tier.from) * tier.slope);
-  const tax = Math.max(0, computed - Math.min(creditRaw, creditCap) - r.standardCredit);
+  // 건강·고용보험료 소득공제와 표준세액공제(13만)는 함께 받을 수 없어 유리한 쪽 (소득세법 제59조의4 제9항). 연금보험료는 늘 빼 준다
+  const tax = Math.min(afterEarnedCredit(pensionBase - (health + longTermCare + employment) * 12), Math.max(0, afterEarnedCredit(pensionBase) - r.standardCredit));
   const incomeTax = (tax * (1 + r.localTaxPct / 100)) / 12;
   const net = m - pension - health - longTermCare - employment - incomeTax;
   return { grossMonthly: m, pension, health, longTermCare, employment, incomeTax, net };

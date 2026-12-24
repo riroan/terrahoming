@@ -70,11 +70,13 @@ export function capitalGainsOnSale(s: SaleInput, rules: TaxRules = TAX_2026): Sa
     if (s.salePrice <= cg.exemptPriceLimit) taxableGain = 0;
     else taxableGain = (gain * (s.salePrice - cg.exemptPriceLimit)) / s.salePrice;
   }
-  // 장기보유특별공제: 비과세 요건을 갖춘 1주택이 2년 이상 거주했으면 보유·거주 공제, 아니면 일반 공제
+  // 장기보유특별공제: 비과세 요건을 갖춘 1주택이 2년 이상 거주했으면 보유·거주 공제, 아니면 일반 공제.
+  // 둘 다 3년 이상 보유해야 한다 (소득세법 제95조 제2항). 2~3년 보유한 집은 거주 공제(8%)도 없다
   const t = cg.ltdOneHome;
   if (qualifies && s.resideYears >= t.resideFromYears) {
-    const hold = s.holdYears >= t.holdFromYears ? Math.min(t.holdMax, Math.floor(s.holdYears) * t.holdPerYear) : 0;
-    const reside = Math.min(t.resideMax, Math.floor(s.resideYears) * t.residePerYear);
+    const held = s.holdYears >= t.holdFromYears;
+    const hold = held ? Math.min(t.holdMax, Math.floor(s.holdYears) * t.holdPerYear) : 0;
+    const reside = held ? Math.min(t.resideMax, Math.floor(s.resideYears) * t.residePerYear) : 0;
     ltdPct = hold + reside;
   } else {
     const g = cg.ltdGeneral;

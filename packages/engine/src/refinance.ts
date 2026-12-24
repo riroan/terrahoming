@@ -16,7 +16,7 @@ export interface RefinanceResult {
   interestSaving: number;
   upfront: number;
   netSaving: number;
-  /** 비용을 회수하는 데 걸리는 개월 (못 회수하면 null) */
+  /** 비용을 회수하는 데 걸리는 개월 (남은 기간 안에 못 회수하면 null) */
   breakEvenMonths: number | null;
 }
 
@@ -41,6 +41,6 @@ export function refinance(i: RefinanceInput): RefinanceResult {
     interestSaving,
     upfront,
     netSaving: interestSaving - upfront,
-    breakEvenMonths: monthlySaving > 0 ? Math.ceil(upfront / monthlySaving) : null,
+    breakEvenMonths: monthlySaving > 0 && upfront <= interestSaving ? Math.ceil(upfront / monthlySaving) : null,
   };
 }

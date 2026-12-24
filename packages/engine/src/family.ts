@@ -59,13 +59,15 @@ export function familyLoan(amount: number, ratePct: number, rules: GiftRules = G
   const actualInterest = (amount * ratePct) / 100;
   const gap = Math.max(0, appropriateInterest - actualInterest);
   const diff = ar - ratePct;
+  // 차이가 기준 "미만"이어야 하므로, 경계보다 작은 100만 원 단위 최대값 (소수 오차로 경계 값이 들어가면 한 단위 내린다)
+  let safeMax = diff <= 0 ? Infinity : Math.floor(rules.loan.exemptGapPerYear / diff) * 100;
+  if (Number.isFinite(safeMax) && (safeMax * diff) / 100 >= rules.loan.exemptGapPerYear - 1e-6) safeMax -= 100;
   return {
     appropriateInterest,
     actualInterest,
     gap,
     deemedGiftPerYear: gap >= rules.loan.exemptGapPerYear ? gap : 0,
-    // 차이가 기준 "미만"이어야 하므로, 경계보다 작은 100만 원 단위 최대값
-    safeMax: diff <= 0 ? Infinity : Math.ceil((rules.loan.exemptGapPerYear / diff) * 100 / 100) * 100 - 100,
+    safeMax,
   };
 }
 
@@ -93,6 +95,9 @@ export interface SubscriptionScore {
 
 const accountPoints = (y: number) => (y < 0.5 ? 1 : y < 1 ? 2 : Math.min(S.account.max, Math.floor(y) + 2));
 
+/** 배우자 통장: 가입 기간의 절반으로 매긴다 */
+const spousePoints = (half: number) => S.spouseAccount.reduce((acc, [from, pts]) => (half >= from ? pts : acc), 0);
+
 export function subscriptionScore(i: SubscriptionInput): SubscriptionScore {
   // 무주택기간 시작: 만 30세와 혼인신고일 중 빠른 날
   const sinceThirty = Math.max(0, i.age - S.homeless.startAge);
@@ -103,7 +108,7 @@ export function subscriptionScore(i: SubscriptionInput): SubscriptionScore {
   const homeless = !started ? 0 : Math.min(S.homeless.max, 2 * (Math.floor(counted) + 1));
   const dependents = Math.min(S.dependents.max, S.dependents.base + S.dependents.per * Math.max(0, Math.floor(i.dependents)));
   const account = accountPoints(Math.max(0, i.accountYears));
-  const spouseBonus = i.married && (i.spouseAccountYears ?? 0) > 0 ? Math.min(S.spouseAccountMax, Math.floor(accountPoints(i.spouseAccountYears!) / 2)) : 0;
+  const spouseBonus = i.married && (i.spouseAccountYears ?? 0) > 0 ? spousePoints(i.spouseAccountYears! / 2) : 0;
   const accountTotal = Math.min(S.account.max, account + spouseBonus);
   return { homeless, dependents, account, spouseBonus: accountTotal - account, total: homeless + dependents + accountTotal, homelessYearsCounted: started ? counted : 0 };
 }

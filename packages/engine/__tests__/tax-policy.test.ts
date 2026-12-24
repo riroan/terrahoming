@@ -47,6 +47,14 @@ describe('양도소득세 (1세대 1주택)', () => {
     expect(r.totalTax).toBeGreaterThan(0);
   });
 
+  test('2~3년 보유한 고가주택은 2년 넘게 살았어도 장기보유공제가 없다 (3년 이상 보유가 요건)', () => {
+    const at = (holdYears: number) => capitalGainsOnSale({ ...base, salePrice: 150_000, acquisitionCost: 80_000, holdYears, resideYears: 2.5 });
+    expect(at(2.5).exemptFailReason).toBeNull();
+    expect(at(2.5).ltdPct).toBe(0);
+    expect(at(2.99).ltdPct).toBe(0);
+    expect(at(3).ltdPct).toBe(20); // 보유 3년 12% + 거주 2년 8%
+  });
+
   test('비조정지역이면 거주 없이도 2년 보유로 비과세', () => {
     expect(capitalGainsOnSale({ ...base, holdYears: 2, resideYears: 0, adjustedAtPurchase: false }).exempt).toBe(true);
   });

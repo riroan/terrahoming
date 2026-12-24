@@ -4,7 +4,6 @@ import { useOtherTab } from '@/lib/otherTab';
 import { useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
 import {
-  annualPayment,
   compareLoanOffers,
   COST_RULES,
   DEAL_RULES,
@@ -96,9 +95,9 @@ export function BudgetPanel({ input, result, rules }: { input: PurchaseInput; re
   const leftWith = (o: { mortgage?: number; takeHome?: number }) =>
     postPurchaseBudget({ takeHome: o.takeHome ?? takeHome, mortgage: o.mortgage ?? result.monthlyPayment, otherDebt, holdingTaxYear: taxYear, maintenance: mgmt, living: living ?? 0 }).left;
   const shocks: Array<[string, number, string]> = [
-    ['금리가 2%p 오르면', leftWith({ mortgage: annualPayment(result.loan, input.ratePct + 2, result.termYears) / 12 }), '변동·혼합형 금리가 다시 정해질 때'],
+    ['금리가 2%p 오르면', leftWith({ mortgage: result.monthlyPaymentPlus2 }), input.rateType === 'fixed' ? '만기까지 고정금리라 월 상환은 그대로' : '변동·혼합형 금리가 다시 정해질 때'],
     ['수입이 30% 줄면', leftWith({ takeHome: takeHome * 0.7 }), '이직·육아휴직·맞벌이 중 한 명 쉬기'],
-    ['둘 다 겹치면', leftWith({ mortgage: annualPayment(result.loan, input.ratePct + 2, result.termYears) / 12, takeHome: takeHome * 0.7 }), ''],
+    ['둘 다 겹치면', leftWith({ mortgage: result.monthlyPaymentPlus2, takeHome: takeHome * 0.7 }), ''],
   ];
   // 집값이 20% 내리면 내 몫(집값 − 대출)이 얼마나 줄어드나
   const equityNow = result.price - result.loan;

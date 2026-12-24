@@ -193,7 +193,7 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
   const priceAt = (m: number) => r.price * Math.pow(1 + Math.max(-99, i.priceGrowthPct) / 100, m / 12);
   // 빚(주거비를 주식으로도 못 메운 돈)은 대출 금리 중 높은 쪽으로 이자가 붙고, 남는 돈이 생기면 먼저 갚는다
   const debtRate = Math.max(i.ratePct, i.jeonseLoanRatePct) / 100 / 12;
-  // 보유세는 해마다 그 해 집값으로 한 번 계산한다
+  // 보유세는 해마다 그 해 집값으로 한 번 계산한다 (들어가 사는 집이라 실거주 공제, 5년째부터 장기보유 공제. 나이는 모르니 고령자 공제는 뺀다)
   let ht = 0;
 
   const snap = (m: number): Snap => {
@@ -215,7 +215,7 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
 
   for (let m = 0; m < months; m++) {
     const yi = Math.floor(m / 12);
-    if (m % 12 === 0) ht = holdingTax(priceAt(m), undefined, taxRules).total / 12;
+    if (m % 12 === 0) ht = holdingTax(priceAt(m), undefined, taxRules, { resident: true, holdYears: yi }).total / 12;
     // 2년마다 재계약: 보증금·월세를 올리고, 늘어난 보증금은 주식에서 꺼내 낸다 (모자라면 전세대출)
     if (m > 0 && m % 24 === 0) {
       const g = Math.pow(1 + Math.max(-99, i.rentGrowthPct) / 100, 2);
