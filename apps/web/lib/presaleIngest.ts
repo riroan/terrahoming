@@ -7,7 +7,7 @@ import { addressForGeocode, ApplyhomeError, areaForGeocode, applyhomeCalls, fetc
  *
  * 부하 관리
  * - 공고 목록은 최근 lookbackDays일치만 (전국 하루 수십 건이라 몇 쪽이면 끝난다).
- * - 주택형(분양가)은 공고마다 한 번만, 한 번 돌 때 maxModelCalls번까지.
+ * - 주택형(분양가)은 공고마다 한 번만(비어 있으면 14일까지 다시), 한 번 돌 때 maxModelCalls번까지.
  * - 좌표는 찾을 때까지 공고마다 배치 한 번에 한 번씩(최대 세 번 검색), 한 번 돌 때 maxGeocode개까지.
  * - 활용신청이 안 돼 거절되면(401·403) 그 종류는 이번 배치에서 다시 부르지 않는다.
  * - 당첨 결과(경쟁률·당첨 가점)는 발표 뒤 60일 안의 APT 공고만, 받으면 다시 부르지 않는다 (발표 직후 비어 있으면 14일까지 다시). 한 번 돌 때 maxResults개(공고당 2번).
@@ -58,8 +58,11 @@ export async function ingestPresales(opts: Partial<typeof PRESALE_DEFAULTS> & { 
     }
   }
 
-  // 주택형별 분양가: 아직 없는 공고만, 최근 공고부터
-  const needModels = await query<RowDataPacket>('SELECT id, pblanc_no, kind FROM presales WHERE models_json IS NULL ORDER BY notice_date DESC LIMIT ?', [o.maxModelCalls]);
+  // 주택형별 분양가: 아직 없는 공고만, 최근 공고부터. 공고보다 늦게 올라오기도 해서 분양가가 빈 공고는 공고일부터 14일까지 다시 받는다
+  const needModels = await query<RowDataPacket>(
+    'SELECT id, pblanc_no, kind FROM presales WHERE models_json IS NULL OR (min_price IS NULL AND notice_date >= ?) ORDER BY notice_date DESC LIMIT ?',
+    [ymd(new Date(now.getTime() - 14 * 86_400_000)), o.maxModelCalls],
+  );
   for (const r of needModels) {
     if (res.refused.includes(r.kind as PresaleKind)) continue;
     try {

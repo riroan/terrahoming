@@ -63,6 +63,7 @@ describe('역전세 점검 기준가', () => {
     // 걸린 단지가 모두 한 동이면 동까지 좁힌다
     expect(jeonseBenchmark(rs.filter((r) => r.aptName !== '현대 8차'), { areaM2: 84, aptName: '현' }, today)).toMatchObject({ scope: 'dong', samples: 10 });
     expect(jeonseBenchmark(rs, { areaM2: 84, aptName: '8차' }, today)).toMatchObject({ scope: 'complex', median: 90_000 });
+    expect(jeonseBenchmark(rs, { areaM2: 84, aptName: '현대 8차 아파트' }, today)).toMatchObject({ scope: 'complex', median: 90_000 });
   });
   test('역전세 계수와 갱신요구권 구간은 규칙에 둔다', () => {
     expect(LEASE_RULES.reverseJeonseFactorPct).toBe(90);

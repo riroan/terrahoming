@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { complexAreaStats, LAWD_CODES, PYEONG_M2, REGULATED_AREAS, affordableUnits, vsComplexMedian, isPeriodHigh, withLotInName, priceHistogram, pairedChange, highJeonseUnits, searchComplexes, complexAreas, basePrice, jeonseKey, parseRentsXml, summarizeJeonse, districtOverview, groupByComplex, matchComplex, parseTradesXml, quantiles, recentDealMonths, shareAtOrBelow, summarizeTrades } from '../src';
+import { complexAreaStats, LAWD_CODES, searchWords, PYEONG_M2, REGULATED_AREAS, affordableUnits, vsComplexMedian, isPeriodHigh, withLotInName, priceHistogram, pairedChange, highJeonseUnits, searchComplexes, complexAreas, basePrice, jeonseKey, parseRentsXml, summarizeJeonse, districtOverview, groupByComplex, matchComplex, parseTradesXml, quantiles, recentDealMonths, shareAtOrBelow, summarizeTrades } from '../src';
 
 const xml = readFileSync(join(__dirname, 'fixtures/apt-trade.xml'), 'utf8');
 
@@ -187,6 +187,15 @@ test('여러 구에서 단지 찾기', () => {
   expect(r[2]).toMatchObject({ areaM2: 84, median: 81_000, count: 3 });
   expect(searchComplexes(groups, '래미동').map((h) => h.aptName)).toEqual(['주공']); // 동 이름으로도
   expect(searchComplexes(groups, '  ')).toEqual([]);
+  // 동·구 이름을 섞어 띄어 쓰거나, 끝에 '아파트'를 붙여도 찾는다
+  expect(searchComplexes(groups, '래미동 주공').map((h) => h.aptName)).toEqual(['주공']);
+  expect(searchComplexes(groups, '주공아파트').map((h) => h.aptName)).toEqual(['주공']);
+  expect(searchComplexes(groups, '래미안 주공')).toEqual([]);
+  const placed = groups.map((g) => ({ ...g, place: '강남구' }));
+  expect(searchComplexes(placed, '강남 주공').map((h) => h.aptName)).toEqual(['주공']);
+  expect(searchComplexes(placed, '강남')).toEqual([]); // 구 이름 하나로 그 구 단지를 다 꺼내지 않는다
+  expect(searchWords('대치 은마 아파트')).toEqual({ all: '대치은마', words: ['대치', '은마'] });
+  expect(searchWords('아파트')).toEqual({ all: '아파트', words: ['아파트'] });
 });
 
 test('매매가 분포', () => {

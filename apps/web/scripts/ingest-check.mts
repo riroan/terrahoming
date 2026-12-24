@@ -6,10 +6,18 @@ process.env.KAKAO_REST_KEY = 'dummy';
 let molit = 0, kakao = 0;
 /** 켜면 국토부가 정상 코드로 0건을 준다 */
 let empty = false;
+/** 켜면 청약홈 주택형 자료가 비어 있다 (공고가 먼저 올라온 때) */
+let noModels = true;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (url: string) => {
   const u = String(url);
   if (u.includes('dapi.kakao.com')) { kakao++; return new Response(JSON.stringify({ documents: [{ x: '127.03', y: '37.50' }] }), { status: 200 }); }
+  // 청약홈: 공고 하나. 주택형은 noModels가 켜져 있으면 아직 없다
+  if (u.includes('api.odcloud.kr')) {
+    const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    const data = u.includes('getAPTLttotPblancDetail') ? [{ HOUSE_MANAGE_NO: '1', PBLANC_NO: '1', HOUSE_NM: '새단지', HSSPLY_ADRES: '서울특별시 강남구 역삼동 1', RCRIT_PBLANC_DE: today }] : u.includes('getAPTLttotPblancMdl') && !noModels ? [{ HOUSE_TY: '084.9800A', LTTOT_TOP_AMOUNT: '95000', SUPLY_HSHLDCO: 10 }] : [];
+    return new Response(JSON.stringify({ data, matchCount: data.length }));
+  }
   molit++;
   const ymd = /DEAL_YMD=(\d{6})/.exec(u)![1]!;
   const y = ymd.slice(0, 4), m = String(Number(ymd.slice(4)));
@@ -63,6 +71,15 @@ const [gone] = await query("SELECT deals, median_price FROM area_stats WHERE law
 must(Number(gone!.deals) === 0 && gone!.median_price === null, '최근 3개월 거래가 없어진 동은 0건으로');
 const cs = await query("SELECT name, deals_12m FROM complexes WHERE lawd = '11680' ORDER BY name");
 must(cs.length === 3 && cs.every((c) => (c.name === '옛단지' ? Number(c.deals_12m) === 0 : Number(c.deals_12m) > 0)), '12개월 안에 거래가 없는 단지는 0건으로, 나머지는 그대로');
+
+// 분양: 공고보다 주택형이 늦게 올라와도 다음 배치가 채우고, 채운 뒤에는 다시 부르지 않는다
+const presale = async () => (await query('SELECT models_json, min_price FROM presales'))[0]!;
+must((await presale()).min_price === null, '주택형이 아직 없으면 분양가 없이 저장한다');
+noModels = false;
+const p1 = await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
+must(p1!.presale!.models === 1 && Number((await presale()).min_price) === 95000, '늦게 올라온 주택형·분양가를 다음 배치가 채운다');
+const p2 = await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
+must(p2!.presale!.models === 0, '분양가를 받은 공고는 다시 부르지 않는다');
 
 // 장애: 배치가 버티고, 있던 자료를 지키는지
 await exec("UPDATE molit_months SET row_count = 300, fetched_at = '2020-01-01'");

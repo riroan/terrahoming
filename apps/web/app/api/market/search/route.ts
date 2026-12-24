@@ -18,10 +18,10 @@ export async function GET(req: Request) {
     const places = [...SEOUL_DISTRICTS, ...GYEONGGI_DISTRICTS];
     const groups = await pool(places, 4, async (d) => {
       try {
-        return { code: d.code, trades: await fetchTrades(d.code, 3, type) };
+        return { code: d.code, place: d.name, trades: await fetchTrades(d.code, 3, type) };
       } catch {
         failed++;
-        return { code: d.code, trades: [] as Trade[] };
+        return { code: d.code, place: d.name, trades: [] as Trade[] };
       }
     });
     if (failed === places.length) throw new Error('모든 지역 조회 실패');

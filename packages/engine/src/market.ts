@@ -371,11 +371,31 @@ export function complexAreas(c: Complex, today = new Date()): Array<{ areaM2: nu
     .map(([areaM2, ts]) => ({ areaM2, count: ts.length, ...basePrice(ts, today), last: ts[0]! }));
 }
 
+const squash = (s: string) => s.replace(/\s+/g, '').toLowerCase();
+
+/**
+ * 단지 찾는 말을 나눈다. all: 붙여 쓴 전체, words: 띄어 쓴 낱말들.
+ * 실거래 단지명에는 보통 '아파트'가 없어 끝에 붙은 '아파트'는 뗀다 ('은마아파트' → '은마')
+ */
+export function searchWords(q: string): { all: string; words: string[] } {
+  const words = q.toLowerCase().split(/\s+/).map((w) => w.replace(/(.)아파트$/, '$1')).filter(Boolean);
+  const kept = words.length > 1 ? words.filter((w) => w !== '아파트') : words;
+  return { all: kept.join(''), words: kept };
+}
+
+/**
+ * 붙여 쓴 전체가 단지명이나 동 이름에 있거나, 띄어 쓴 낱말이 모두 단지명·동·구 이름 중 어디든 있으면 맞다 ('대치 은마', '강남 래미안').
+ * 구 이름은 낱말이 둘 이상일 때만 본다 ('강남' 하나로 강남구 단지가 모두 나오지 않게)
+ */
+function matchesSearch({ all, words }: ReturnType<typeof searchWords>, name: string, dong: string, place = ''): boolean {
+  const [n, d, p] = [squash(name), squash(dong), squash(place)];
+  if (n.includes(all) || d.includes(all)) return true;
+  return words.length > 1 && words.every((w) => n.includes(w) || d.includes(w) || p.includes(w));
+}
+
 /** 단지명 검색: 공백 무시, 부분 일치 */
 export function matchComplex(c: Complex, q: string): boolean {
-  const norm = (s: string) => s.replace(/\s+/g, '').toLowerCase();
-  const n = norm(q);
-  return n === '' || norm(c.aptName).includes(n) || norm(c.dong).includes(n);
+  return matchesSearch(searchWords(q), c.aptName, c.dong);
 }
 
 /** 아파트 전월세 실거래 (RTMSDataSvcAptRent) */
@@ -658,18 +678,16 @@ export interface ComplexHit {
   median: number;
 }
 
-/** 여러 시군구의 거래에서 단지명(또는 동 이름)으로 찾는다. 이름이 앞에서 맞는 것, 거래가 많은 것 먼저 */
-export function searchComplexes(groups: Array<{ code: string; trades: Trade[] }>, q: string, limit = 20): ComplexHit[] {
-  const norm = (s: string) => s.replace(/\s+/g, '').toLowerCase();
-  const n = norm(q);
-  if (!n) return [];
+/** 여러 시군구의 거래에서 단지명(또는 동 이름)으로 찾는다. place: 구 이름 ('강남 래미안'처럼 섞어 찾을 때). 이름이 앞에서 맞는 것, 거래가 많은 것 먼저 */
+export function searchComplexes(groups: Array<{ code: string; trades: Trade[]; place?: string }>, q: string, limit = 20): ComplexHit[] {
+  const s = searchWords(q);
+  if (!s.all) return [];
   const hits: Array<ComplexHit & { prefix: boolean }> = [];
   for (const g of groups) {
     for (const c of groupByComplex(g.trades)) {
-      const name = norm(c.aptName);
-      if (!name.includes(n) && !norm(c.dong).includes(n)) continue;
+      if (!matchesSearch(s, c.aptName, c.dong, g.place)) continue;
       const top = [...complexAreas(c)].sort((a, b) => b.count - a.count || a.areaM2 - b.areaM2)[0]!;
-      hits.push({ code: g.code, aptName: c.aptName, dong: c.dong, buildYear: c.buildYear, count: c.count, areaM2: top.areaM2, median: top.median, prefix: name.startsWith(n) });
+      hits.push({ code: g.code, aptName: c.aptName, dong: c.dong, buildYear: c.buildYear, count: c.count, areaM2: top.areaM2, median: top.median, prefix: squash(c.aptName).startsWith(s.all) });
     }
   }
   return hits
@@ -770,9 +788,9 @@ export function jeonseBenchmark(
 ): { median: number; samples: number; windowMonths: number; scope: 'complex' | 'dong' | 'district'; ambiguous?: string[] } | null {
   const jeonse = rents.filter((r) => r.monthlyRent === 0 && !r.renewal);
   const band = bandOf(target.areaM2);
-  const q = target.aptName?.replace(/\s/g, '').toLowerCase();
+  const q = target.aptName ? searchWords(target.aptName).all : undefined;
   const scopes: Array<['complex' | 'dong' | 'district', (r: Rent) => boolean]> = [];
-  const nameOf = (r: Rent) => r.aptName.replace(/\s/g, '').toLowerCase();
+  const nameOf = (r: Rent) => squash(r.aptName);
   // 이름에 걸리는 단지 (동·이름별). 이름이 똑같은 단지가 있으면 그것만
   const hits = new Map<string, Rent>();
   if (q) for (const r of rents) if (nameOf(r).includes(q) && (!target.dong || r.dong === target.dong)) hits.set(`${r.dong}|${nameOf(r)}`, r);
