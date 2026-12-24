@@ -371,6 +371,8 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
         name = '';
       }
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      // 화면 이동은 주소에 #이 있으면 맨 위로 올리지 않는다 (지도에서 내려간 만큼 내려간 채로 열린다)
+      window.scrollTo({ top: 0, behavior: 'instant' });
       if (price > 0 && price < 10_000_000) {
         const before = next;
         // 분양 지도에서 왔으면 중개보수를 빼고, 실거래 지도에서 왔으면 다시 넣는다

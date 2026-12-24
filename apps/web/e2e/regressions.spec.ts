@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mockMarket } from './fixtures/market';
 
 /** 실제로 났던 버그를 다시 내지 않게 (저장된 조건을 넣고 그 도구를 바로 연다) */
 const saved = (input: object = {}, more: object = {}) =>
@@ -13,7 +14,8 @@ async function open(page: Page, local: Record<string, string>, tab?: string, pat
     [local, tab ?? ''] as const,
   );
   await page.goto(path);
-  await page.locator('[data-ready]').first().waitFor({ state: 'attached' });
+  if (path === '/map') await page.getByRole('region', { name: '구 시세' }).waitFor();
+  else await page.locator('[data-ready]').waitFor({ state: 'attached' });
 }
 const retype = async (page: Page, id: string, v: string) => {
   await page.locator(id).fill('');
@@ -93,4 +95,25 @@ test('비교 목록이 다시 찬 뒤 되돌리면 왜 안 되는지 알린다',
   await expect(page.locator('[data-remove]')).toHaveCount(6);
   await undo.click();
   await expect(page.getByText(/꽉 차서\(6개\) 되돌릴 수 없어요/)).toBeVisible();
+});
+
+test('뒤로 가면 보던 자리로 돌아온다 (시세 지도는 자료가 온 뒤에 길어진다)', async ({ page }) => {
+  await mockMarket(page);
+  await open(page, { 'homeready.calculator.v2': saved() }, undefined, '/map');
+  const use = page.getByRole('button', { name: /^이 값으로/ }).first();
+  await use.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(300);
+  await use.click();
+  await page.waitForURL((u) => u.pathname === '/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(5);
+  await page.goBack();
+  await expect.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - y), { timeout: 5000 }).toBeLessThan(60);
+  // 새로 여는 화면은 맨 위에서 시작한다
+  await page.getByRole('button', { name: '메뉴' }).click();
+  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '살까 말까', exact: true }).click();
+  await page.waitForURL(/\/decide$/);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(5);
 });

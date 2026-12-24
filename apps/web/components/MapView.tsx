@@ -92,7 +92,7 @@ export function MapView() {
   useEffect(loadStatus, []);
   // 계산기로 넘어가 그 값으로 살 수 있는지 본다
   const usePrice = (t: { price: number; areaM2: number; aptName: string }, place: string | undefined, presale = false, jeonse?: number) => {
-    window.location.href = `/#price=${Math.round(t.price)}&area=${t.areaM2}&name=${encodeURIComponent(t.aptName)}${presale ? '&presale=1' : ''}${place ? `&place=${encodeURIComponent(place)}` : ''}${jeonse ? `&jeonse=${Math.round(jeonse)}` : ''}`;
+    router.push(`/#price=${Math.round(t.price)}&area=${t.areaM2}&name=${encodeURIComponent(t.aptName)}${presale ? '&presale=1' : ''}${place ? `&place=${encodeURIComponent(place)}` : ''}${jeonse ? `&jeonse=${Math.round(jeonse)}` : ''}`);
   };
   const jsKey = typeof status === 'object' ? status.kakaoJsKey : null;
   const toggle = (
