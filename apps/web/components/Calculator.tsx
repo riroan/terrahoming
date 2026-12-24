@@ -241,7 +241,6 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const [state, setState] = useState<State>(DEFAULT_STATE);
   // 비운 필수 칸. 칸을 비워도 계산 값은 그대로라, 그 값이 어떤 경로로든(입력·되돌리기·불러오기·적용) 바뀌면 빈칸 표시를 푼다
   const [blank, setBlank] = useState<Partial<Record<ReqField, true>>>({});
-  const keepBlankKey = useRef(false);
   const [prevInput, setPrevInput] = useState(state.input);
   if (prevInput !== state.input) {
     setPrevInput(state.input);
@@ -265,15 +264,18 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const undoArmed = useRef(false);
   // 되돌리기를 건 버튼 (되돌린 뒤 포커스를 돌려준다)
   const undoOrigin = useRef<HTMLElement | null>(null);
-  // 첫 방문에서 불러오기로 빠른 시작을 닫았으면, 되돌릴 때 빠른 시작과 빈칸 목록도 돌려놓는다
-  const undoFirstVisit = useRef<{ blank: Partial<Record<ReqField, true>> } | null>(null);
+  // 되돌릴 때 조건과 함께 돌려놓을 빈칸 목록 (안 그러면 비워 둔 칸에 예시값이 내 값처럼 나온다)
+  const undoBlank = useRef<Partial<Record<ReqField, true>>>({});
+  // 첫 방문에서 불러오기로 빠른 시작을 닫았으면, 되돌릴 때 빠른 시작도 돌려놓는다
+  const undoFirstVisit = useRef(false);
   // 알림에 마우스나 포커스가 있으면 사라지지 않게
   const [toastHold, setToastHold] = useState(false);
   // 알림의 바로 가기 버튼 (결과 보기, 돌아가기 등)
   const [toastAction, setToastAction] = useState<{ label: string; run: () => void } | null>(null);
-  const setToast = (msg: string, undo?: State, action?: { label: string; run: () => void }) => {
+  const setToast = (msg: string, undo?: State, action?: { label: string; run: () => void }, blankBefore = blank) => {
     undoArmed.current = Boolean(undo);
-    undoFirstVisit.current = null;
+    undoBlank.current = blankBefore;
+    undoFirstVisit.current = false;
     if (undo) undoOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setUndoState(undo ?? null);
     setToastAction(action ?? null);
@@ -321,6 +323,15 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     const hash = window.location.hash.match(/^#s=(.+)$/);
     let saved: Partial<State> | null = hash ? decodeState(hash[1]!) : null;
     let first = false;
+    // 저장된 빈칸 목록. 공유 링크로 연 조건에는 쓰지 않고, 되돌려 내 조건으로 돌아갈 때만 쓴다
+    let savedBlank: Partial<Record<ReqField, true>> = {};
+    try {
+      const b = JSON.parse(localStorage.getItem(BLANK_KEY) ?? '[]') as unknown;
+      if (Array.isArray(b)) savedBlank = Object.fromEntries(b.filter((k) => (Object.keys(REQ_NAME) as string[]).includes(String(k))).map((k) => [k as ReqField, true]));
+    } catch {
+      /* 깨진 목록은 버린다 */
+    }
+    let nextBlank: Partial<Record<ReqField, true>> = {};
     if (hash && saved) {
       // 내 조건이 있으면 되돌릴 수 있게 하고, 주소에서 링크 값을 지워 새로고침해도 링크 값으로 돌아가지 않게 한다
       let own: Partial<State> | null = null;
@@ -330,22 +341,16 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
       } catch {
         own = null;
       }
-      setToast(own ? '공유받은 조건을 불러왔어요. 되돌리면 내 조건으로 돌아가요.' : '공유받은 조건을 불러왔어요.', own ? merge(own) : undefined);
+      setToast(own ? '공유받은 조건을 불러왔어요. 되돌리면 내 조건으로 돌아가요.' : '공유받은 조건을 불러왔어요.', own ? merge(own) : undefined, undefined, savedBlank);
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
-    // 공유 링크로 연 조건에는 내 빈칸 목록이 없으니, 직접 칸을 비우기 전까지 저장된 목록을 건드리지 않는다
-    if (hash && saved) keepBlankKey.current = true;
     if (!saved) {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         saved = raw ? (JSON.parse(raw) as Partial<State>) : null;
         first = !raw;
-        const b = JSON.parse(localStorage.getItem(BLANK_KEY) ?? '[]') as unknown;
         // 저장된 조건이 없으면(첫 방문) 빈칸 목록도 쓰지 않는다
-        if (raw && Array.isArray(b)) {
-          const keys = b.filter((k): k is ReqField => (Object.keys(REQ_NAME) as string[]).includes(String(k)));
-          if (keys.length) setBlank(Object.fromEntries(keys.map((k) => [k, true])));
-        }
+        if (raw) nextBlank = savedBlank;
       } catch {
         saved = null;
       }
@@ -379,7 +384,9 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
         }
         const pl = place ? placeOf(place) : null;
         if (pl) next = { ...next, province: pl.province, district: pl.district ?? '', input: { ...next.input, region: regionOf(pl.province, pl.district ?? '') } };
-        setBlank(({ price: _drop, ...rest }) => rest);
+        const blankBefore = nextBlank;
+        nextBlank = { ...nextBlank };
+        delete nextBlank.price;
         // 그 단지 같은 면적 전세 중앙값이 오면 전월세 vs 매수 탭을 그 값으로 채운다
         const jeonse = Number(fromMap[6] ?? 0);
         const withJeonse = jeonse > 0 && jeonse < price;
@@ -392,7 +399,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             /* 무시 */
           }
         }
-        setToast(`${name ? `${name} ` : ''}${won(price)}짜리 집을 살 수 있는지 ${pl ? `${placeName(next.province, next.district)} 기준으로 ` : ''}계산했어요.${withJeonse ? ` '살까 말까' 탭의 전월세 vs 매수에 이 단지 전세 ${won(jeonse)}을 넣어 뒀어요.` : ''}`, first ? undefined : before);
+        setToast(`${name ? `${name} ` : ''}${won(price)}짜리 집을 살 수 있는지 ${pl ? `${placeName(next.province, next.district)} 기준으로 ` : ''}계산했어요.${withJeonse ? ` '살까 말까' 탭의 전월세 vs 매수에 이 단지 전세 ${won(jeonse)}을 넣어 뒀어요.` : ''}`, first ? undefined : before, undefined, blankBefore);
       }
     }
     if (view === 'decide') {
@@ -405,13 +412,17 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
         if (r && typeof r.deposit === 'number' && r.deposit > 0) {
           // 시세 지도 구 시세의 '매수와 비교': 같은 단지·면적 매매가가 있으면 그 가격으로 사는 경우와 비교한다
           const before = next;
+          const blankBefore = nextBlank;
           const sale = typeof r.salePrice === 'number' && r.salePrice > 0 && r.salePrice < 10_000_000 ? r.salePrice : null;
           const monthly = Number(r.monthlyRent) || 0;
           const rent = `${String(r.aptName).slice(0, 40)} ${monthly > 0 ? `월세 ${won(r.deposit)}/${won(monthly)}` : `전세 ${won(r.deposit)}`}`;
           if (sale) next = { ...next, mode: 'forward', input: { ...next.input, price: sale, over85: Number(r.areaM2) > 85, presale: undefined } };
           const pl = r.place ? placeOf(String(r.place).slice(0, 300)) : null;
           if (pl) next = { ...next, province: pl.province, district: pl.district ?? '', input: { ...next.input, region: regionOf(pl.province, pl.district ?? '') } };
-          if (sale) setBlank(({ price: _drop, ...rest }) => rest);
+          if (sale) {
+            nextBlank = { ...nextBlank };
+            delete nextBlank.price;
+          }
           const label = sale
             ? r.estimatedFromRatio
               ? `${rent}, 같은 단지 매매가가 없어 구 전세가율 ${Math.round(r.estimatedFromRatio * 100)}%로 어림한 매매가 ${won(sale)}`
@@ -424,6 +435,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             sale && sale !== before.input.price ? `매매가를 ${won(sale)}으로 바꿔 전월세 vs 매수에서 비교했어요.` : sale && before.mode !== 'forward' ? "'이 집 살 수 있나'로 바꿔 전월세 vs 매수에서 비교했어요." : '전월세 vs 매수에서 비교했어요.',
             changed ? before : undefined,
             h?.back === 'map' ? { label: '시세 지도로', run: () => { scrollToOpenComplexOnReturn(); router.push('/map'); } } : undefined,
+            blankBefore,
           );
         }
       } catch {
@@ -431,6 +443,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
       }
     }
     setState(next);
+    setBlank(nextBlank);
     // 불러온 값을 바뀐 값으로 보고 빈칸 표시를 지우지 않게 한다
     setPrevInput(next.input);
     try {
@@ -457,10 +470,6 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   useLayoutEffect(() => {
     // 조건을 저장하지 않는 동안(첫 방문 그대로)에는 빈칸 목록도 저장하지 않는다
     if (!loaded || (firstVisit && state === DEFAULT_STATE)) return;
-    if (keepBlankKey.current) {
-      if (!Object.keys(blank).length) return;
-      keepBlankKey.current = false;
-    }
     try {
       const keys = Object.keys(blank);
       if (keys.length) localStorage.setItem(BLANK_KEY, JSON.stringify(keys));
@@ -502,9 +511,12 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     if (!undoState) return;
     const first = undoFirstVisit.current;
     setState(undoState);
+    // 돌려놓는 값을 바뀐 값으로 보고 빈칸 표시를 지우지 않게 한다
+    setPrevInput(undoState.input);
+    const back = undoBlank.current;
+    setBlank(back);
+    if (first || Object.keys({ ...back, ...blank }).some((k) => back[k as ReqField] !== blank[k as ReqField])) setFormKey((k) => k + 1);
     if (first) {
-      setBlank(first.blank);
-      setFormKey((k) => k + 1);
       setFirstVisit(true);
       // 예시 그대로로 돌아가면 저장도 지운다 (새로고침해도 빠른 시작이 나오게)
       if (undoState === DEFAULT_STATE) {
@@ -704,7 +716,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
       const loans = body.loans ? `, 대출 ${body.loans}건 ${won(body.creditBalance)}은 신용대출 칸에 (전세대출이면 지워 주세요)` : '';
       setToast(`moneger에서 불러왔어요: ${parts}${income}${loans}.${noIncome ? ' 수입 기록이 없어 연소득은 직접 넣어 주세요.' : ''}`, before);
       if (first) {
-        undoFirstVisit.current = { blank };
+        undoFirstVisit.current = true;
         setFirstVisit(false);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         resultRef.current?.focus({ preventScroll: true });
@@ -1581,6 +1593,11 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               onLoad={(s) => {
                 // 저장된 현금에 매도 대금·보증금이 이미 들어 있어 따로 더하지 않는다
                 setState((st) => ({ ...st, sale: { ...st.sale, include: false }, leaseDeposit: s.leaseDeposit ?? 0, input: { ...s.input, cash: Math.max(0, s.input.cash - (s.leaseDeposit ?? 0)), owner: toSupportedOwner(s.input.owner) }, scenario2027: s.scenario2027, province: s.province, district: s.district, mode: 'forward' }));
+                // 저장한 조건은 다 채운 값이다. 비워 둔 칸의 숨은 값과 같아도 빈칸으로 두지 않는다
+                if (Object.keys(blank).length) {
+                  setBlank({});
+                  setFormKey((k) => k + 1);
+                }
                 setToast(`"${s.name}" 조건을 불러왔어요.`, state);
               }}
               onRemove={(id) => {

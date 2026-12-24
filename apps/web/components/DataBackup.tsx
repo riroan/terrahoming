@@ -76,6 +76,8 @@ export function readBackup(text: string): Record<string, string> | null {
     // 저장은 모두 JSON이다. 글자 값(예: 지도 종류 "villa")도 따옴표까지 되돌려야 화면이 읽는다
     if (v !== undefined && v !== null) out[k] = JSON.stringify(v);
   }
+  // 비운 칸이 없으면 빈칸 목록은 저장되지 않아 백업에도 없다. 이 기기의 목록이 남으면 가져온 값이 빈칸으로 보인다
+  if (out['homeready.calculator.v2']) out['homeready.blank.v1'] ??= '[]';
   return Object.keys(out).length ? out : null;
 }
 

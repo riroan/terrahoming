@@ -99,3 +99,21 @@ test('저장된 값이 깨져 있어도 화면은 열린다', async ({ page }) =
   }
   expect(errors).toEqual([]);
 });
+
+test('내 데이터: 이 기기에서 비워 둔 칸이 있어도 가져온 조건의 값이 그대로 보인다', async ({ page }) => {
+  // 새 기기: 빠른 시작에서 현금·소득을 비운 채 둔 상태
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('homeready.calculator.v2', JSON.stringify({ mode: 'forward', input: { price: 90000 } }));
+    localStorage.setItem('homeready.blank.v1', JSON.stringify(['cash', 'annualIncome']));
+  });
+  page.on('dialog', (d) => void d.accept());
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  // 백업한 기기에는 비운 칸이 없어 그 표시(blank)도 없다
+  const backup = { app: 'homeready', version: 1, exportedAt: '2026-12-01T00:00:00Z', data: { 'homeready.calculator.v2': { mode: 'forward', input: { price: 80000, cash: 41234, annualIncome: 7654 } } } };
+  await Promise.all([page.waitForEvent('load'), page.getByLabel('백업 파일 고르기').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })]);
+  await expect(page.locator('#cash')).toHaveValue('41,234');
+  await expect(page.locator('#income')).toHaveValue('7,654');
+});

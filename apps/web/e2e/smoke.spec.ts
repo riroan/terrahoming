@@ -680,6 +680,42 @@ test('공유 링크: 내 조건을 덮어쓴 뒤 되돌릴 수 있고, 주소에
   await expect(page.locator('#price')).toHaveValue('90,000');
 });
 
+test('비워 둔 칸: 공유 링크로 연 값은 새로고침해도 보이고, 되돌리면 내 빈칸도 돌아온다', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openWithExample(page);
+  await page.locator('#cash').fill('41234');
+  await page.locator('#income').focus();
+  await page.getByRole('button', { name: '조건 링크 복사' }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  // 내 조건은 현금 칸을 비워 둔 상태
+  await page.locator('#cash').fill('');
+  await page.locator('#income').focus();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('homeready.blank.v1'))).toContain('cash');
+  const open = async () => {
+    await page.goto('about:blank');
+    await page.goto(link);
+    await page.locator('[data-ready]').waitFor({ state: 'attached' });
+    await expect(page.locator('#cash')).toHaveValue('41,234');
+  };
+  await open();
+  await page.getByRole('status').getByRole('button', { name: '되돌리기' }).click();
+  await expect(page.locator('#cash')).toHaveValue('');
+  await open();
+  await page.reload();
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(page.locator('#cash')).toHaveValue('41,234');
+});
+
+test('비워 둔 칸: 예시값으로 바꿨다가 되돌리면 다시 빈칸이다', async ({ page }) => {
+  await openWithExample(page);
+  await page.locator('#cash').fill('');
+  await page.locator('#income').focus();
+  await page.getByRole('button', { name: '예시값으로 바꾸기' }).click();
+  await expect(page.locator('#cash')).toHaveValue('35,000');
+  await page.getByRole('status').getByRole('button', { name: '되돌리기' }).click();
+  await expect(page.locator('#cash')).toHaveValue('');
+});
+
 test('전월세 vs 매수: 집값 상승률에 음수(하락)를 넣을 수 있다', async ({ page }) => {
   await openWithExample(page);
   await openDecide(page, '전월세 vs 매수');
