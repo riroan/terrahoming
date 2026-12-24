@@ -38,7 +38,7 @@ spec:
           containers:
             - name: ingest
               # Deploy 워크플로가 웹과 같은 태그로 바꾼다
-              image: registry.gitlab.com/riroan/riroan/homeready:v0.1.0
+              image: registry.gitlab.com/riroan/riroan/homeready:set-by-deploy
               command: ["node", "ingest.cjs"]
               envFrom:
                 - secretRef:

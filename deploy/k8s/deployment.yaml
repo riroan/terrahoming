@@ -33,8 +33,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: homeready
-          # Deploy 워크플로가 릴리스마다 태그를 바꾼다
-          image: registry.gitlab.com/riroan/riroan/homeready:v0.1.0
+          # Deploy 워크플로가 릴리스마다 태그를 바꾼다. 일부러 없는 태그다: 설치 뒤 이 파일을 그대로 apply 해도 옛 버전으로 돌아가지 않게 (README '매니페스트를 고친 뒤')
+          image: registry.gitlab.com/riroan/riroan/homeready:set-by-deploy
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

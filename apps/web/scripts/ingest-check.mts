@@ -6,6 +6,10 @@ process.env.KAKAO_REST_KEY = 'dummy';
 let molit = 0, kakao = 0;
 /** 켜면 국토부가 정상 코드로 0건을 준다 */
 let empty = false;
+/** 켜면 국토부가 모두 이 상태 코드로 거절한다 */
+let down = 0;
+/** 이 단지의 거래를 뺀다 (계약 해제) */
+let cancelled = '';
 /** 켜면 청약홈 주택형 자료가 비어 있다 (공고가 먼저 올라온 때) */
 let noModels = true;
 const realFetch = globalThis.fetch;
@@ -21,9 +25,11 @@ globalThis.fetch = (async (url: string) => {
   molit++;
   const ymd = /DEAL_YMD=(\d{6})/.exec(u)![1]!;
   const y = ymd.slice(0, 4), m = String(Number(ymd.slice(4)));
+  if (down) return new Response('', { status: down });
   if (empty) return new Response('<response><header><resultCode>00</resultCode></header><body><items></items><totalCount>0</totalCount></body></response>');
   if (u.includes('Rent')) return new Response(`<response><header><resultCode>00</resultCode></header><body><items><item><deposit>40,000</deposit><monthlyRent>0</monthlyRent><dealYear>${y}</dealYear><dealMonth>${m}</dealMonth><dealDay>1</dealDay><aptNm>가단지</aptNm><mhouseNm>가빌라</mhouseNm><umdNm>역삼동</umdNm><jibun>1</jibun><excluUseAr>84.9</excluUseAr><floor>3</floor></item></items><totalCount>1</totalCount></body></response>`);
-  return new Response(`<response><header><resultCode>00</resultCode></header><body><items><item><aptNm>가단지</aptNm><mhouseNm>가빌라</mhouseNm><umdNm>역삼동</umdNm><jibun>1</jibun><excluUseAr>84.9</excluUseAr><floor>5</floor><dealAmount>95,000</dealAmount><dealYear>${y}</dealYear><dealMonth>${m}</dealMonth><dealDay>7</dealDay><buildYear>2001</buildYear></item><item><aptNm>나단지</aptNm><mhouseNm>나빌라</mhouseNm><umdNm>도곡동</umdNm><jibun>2</jibun><excluUseAr>59.9</excluUseAr><floor>2</floor><dealAmount>70,000</dealAmount><dealYear>${y}</dealYear><dealMonth>${m}</dealMonth><dealDay>9</dealDay><buildYear>2010</buildYear></item></items><totalCount>2</totalCount></body></response>`);
+  const xml = `<response><header><resultCode>00</resultCode></header><body><items><item><aptNm>가단지</aptNm><mhouseNm>가빌라</mhouseNm><umdNm>역삼동</umdNm><jibun>1</jibun><excluUseAr>84.9</excluUseAr><floor>5</floor><dealAmount>95,000</dealAmount><dealYear>${y}</dealYear><dealMonth>${m}</dealMonth><dealDay>7</dealDay><buildYear>2001</buildYear></item><item><aptNm>나단지</aptNm><mhouseNm>나빌라</mhouseNm><umdNm>도곡동</umdNm><jibun>2</jibun><excluUseAr>59.9</excluUseAr><floor>2</floor><dealAmount>70,000</dealAmount><dealYear>${y}</dealYear><dealMonth>${m}</dealMonth><dealDay>9</dealDay><buildYear>2010</buildYear></item></items><totalCount>2</totalCount></body></response>`;
+  return new Response(cancelled ? xml.replace(new RegExp(`<item><aptNm>${cancelled}.*?</item>`), '') : xml);
 }) as typeof fetch;
 void realFetch;
 
@@ -52,7 +58,9 @@ const must = (ok: boolean, what: string) => { console.log(ok ? 'ok  ' : '실패'
 // 오래 멈췄다 다시 돌 때: 신고가 덜 들어온 채 저장된 지난 달은 다시 받고, 다 들어온 뒤 받은 달은 그대로 둔다
 const { recentDealMonths } = await import('@terrahoming/engine');
 const months12 = recentDealMonths(12);
-const old = months12[5]!; // 매일 새로 받는 최근 3개월보다 앞선 달
+const { rotatingMonth } = await import('../lib/ingest');
+const turn = rotatingMonth(months12, 3)!; // 오늘 다시 받을 차례인 지난 달
+const old = months12[5] === turn ? months12[4]! : months12[5]!; // 매일 새로 받는 최근 3개월보다 앞선 달
 const day = (ymd: string, plus: number, d: number) => new Date(Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(4)) - 1 + plus, d)).toISOString().slice(0, 10);
 await exec('UPDATE molit_months SET fetched_at = ? WHERE lawd = ? AND ymd = ? AND kind = ?', [day(old, 0, 20), '11680', old, 'trade']);
 await exec('UPDATE molit_months SET fetched_at = ? WHERE lawd = ? AND ymd = ? AND kind = ?', [day(old, 2, 5), '11650', old, 'trade']);
@@ -72,6 +80,29 @@ must(Number(gone!.deals) === 0 && gone!.median_price === null, '최근 3개월 �
 const cs = await query("SELECT name, deals_12m FROM complexes WHERE lawd = '11680' ORDER BY name");
 must(cs.length === 3 && cs.every((c) => (c.name === '옛단지' ? Number(c.deals_12m) === 0 : Number(c.deals_12m) > 0)), '12개월 안에 거래가 없는 단지는 0건으로, 나머지는 그대로');
 
+// 거래가 모두 취소된 단지는 지도에서 빠진다 (자료를 다 읽었을 때만)
+cancelled = '나단지';
+await exec("UPDATE molit_months SET fetched_at = '2020-01-01' WHERE kind = 'trade' AND lawd IN ('11680', '11650')");
+await runIngest({ maxCalls: 5000, pauseMs: 0, months: 12 });
+cancelled = '';
+const deals = async (name: string) => Number((await query('SELECT deals_12m n FROM complexes WHERE lawd = ? AND name = ?', ['11680', name]))[0]!.n);
+must((await deals('나단지')) === 0 && (await deals('가단지')) > 0, '거래가 모두 취소된 단지는 0건으로, 남은 단지는 그대로');
+
+// 좌표를 못 찾은 단지는 2주 뒤 다시 찾는다
+await exec("UPDATE complexes SET lat = NULL, geocoded_at = '2025-01-01' WHERE lawd = '11680' AND name = '가단지'");
+await exec("UPDATE complexes SET lat = NULL, geocoded_at = UTC_TIMESTAMP() WHERE lawd = '11650' AND name = '가단지'");
+await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
+const lat = async (lawd: string) => (await query("SELECT lat FROM complexes WHERE lawd = ? AND name = '가단지'", [lawd]))[0]!.lat;
+must((await lat('11680')) !== null && (await lat('11650')) === null, '못 찾은 좌표는 2주가 지나야 다시 찾는다');
+
+// 신고가 끝난 지난 달도 하루 한 달씩 매매를 다시 받는다 (뒤늦은 계약 해제)
+await exec('UPDATE molit_months SET fetched_at = ? WHERE lawd = ? AND ymd IN (?)', [day(turn, 3, 5), '11680', months12]);
+const before = await query('SELECT kind, ymd, fetched_at FROM molit_months WHERE lawd = ?', ['11680']);
+await runIngest({ maxCalls: 5000, pauseMs: 0, months: 12 });
+const after = await query('SELECT kind, ymd, fetched_at FROM molit_months WHERE lawd = ?', ['11680']);
+const redone = after.filter((r) => String(r.ymd) < months12[9]! && String(before.find((b) => b.kind === r.kind && b.ymd === r.ymd)!.fetched_at) !== String(r.fetched_at)).filter((r) => r.kind === 'trade' || r.kind === 'villaTrade');
+must(redone.some((r) => r.ymd === turn) && new Set(Array.from({ length: 9 }, (_, i) => rotatingMonth(months12, 3, new Date(Date.now() + i * 86_400_000)))).size === 9, '지난 달 매매를 하루 한 달씩 돌아가며 다시 받는다');
+
 // 분양: 공고보다 주택형이 늦게 올라와도 다음 배치가 채우고, 채운 뒤에는 다시 부르지 않는다
 const presale = async () => (await query('SELECT models_json, min_price FROM presales'))[0]!;
 must((await presale()).min_price === null, '주택형이 아직 없으면 분양가 없이 저장한다');
@@ -84,10 +115,24 @@ must(p2!.presale!.models === 0, '분양가를 받은 공고는 다시 부르지 
 // 장애: 배치가 버티고, 있던 자료를 지키는지
 await exec("UPDATE molit_months SET row_count = 300, fetched_at = '2020-01-01'");
 empty = true;
-const r4 = await runIngest({ maxCalls: 5000, pauseMs: 0, months: 3 });
+const e4 = await runIngest({ maxCalls: 5000, pauseMs: 0, months: 3 }).then(() => '', (e: Error) => e.message);
 empty = false;
 const [kept] = await query('SELECT MIN(row_count) lo FROM molit_months');
-must(r4!.failed > 0 && r4!.fetched === 0 && Number(kept!.lo) === 300, '갑자기 0건이 와도 있던 달 자료를 덮지 않는다');
+must(e4.includes('0건 응답') &&  Number(kept!.lo) === 300, '갑자기 0건이 와도 있던 달 자료를 덮지 않는다');
+// 국토부가 통째로 막히면 실패로 끝나고, 자료 시각은 마지막으로 받은 때 그대로다
+await exec("UPDATE molit_months SET fetched_at = '2026-01-02'");
+const { DB_MONTH_CACHE, fetchTrades: again } = await import('../lib/molit');
+DB_MONTH_CACHE.ttlMs = 0;
+for (const code of [500, 401]) {
+  down = code;
+  const e = await runIngest({ maxCalls: 5000, pauseMs: 0, months: 3 }).then(() => '', (x: Error) => x.message);
+  const [age] = await query("SELECT MAX(updated_at) at FROM area_stats WHERE kind = 'apt' AND dong = ''");
+  must(e.includes('하나도 받지 못함') && new Date(age!.at as Date).toISOString().startsWith('2026-01-0'), `국토부가 ${code}로 막히면 배치가 실패하고 자료 시각이 새로워지지 않는다`);
+}
+// 새 달 첫날: 이번 달이 아직 없고 국토부도 막혔으면 받아 둔 달만으로 보여 준다
+await exec('DELETE FROM molit_months WHERE lawd = ? AND ymd = ?', ['11620', months12[11]!]);
+must((await again('11620', 3).catch(() => [])).length > 0, '이번 달을 못 받아도 받아 둔 달은 보인다');
+down = 0;
 await exec('DROP TABLE area_stats');
 const err = await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 }).then(() => '', (e: Error) => e.message);
 const [last] = await query('SELECT finished_at, note FROM ingest_runs ORDER BY id DESC LIMIT 1');

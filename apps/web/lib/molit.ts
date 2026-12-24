@@ -76,7 +76,7 @@ export const apiCalls = { count: 0 };
  * 메모리를 지키려고 개수로 자르고(가장 오래 안 쓴 것부터), 10분 지나면 다시 읽는다.
  * 같은 프로세스에서 저장하면 바로 지우지만, 새벽 배치는 따로 도는 CronJob이라 웹 파드에는 최대 10분 늦게 보인다.
  */
-const DB_MONTH_CACHE = { max: 48, ttlMs: 10 * 60_000 };
+export const DB_MONTH_CACHE = { max: 48, ttlMs: 10 * 60_000 };
 const dbMonths = new Map<string, { at: number; value: { rows: unknown[]; fetchedAt: number } }>();
 
 type DbMonth = { rows: unknown[]; fetchedAt: number };
@@ -240,12 +240,15 @@ export function fetchMonth<K extends Kind>(kind: K, lawd: string, ymd: string, n
   return entry.value as Promise<Row<K>[]>;
 }
 
-/** 최근 n개월 자료 중 가장 오래전에 받은 시각 (받은 적 없으면 null) */
+/**
+ * 자료를 받은 시각: 배치가 매일 새로 받는 최근 석 달 가운데 가장 오래전 것 (그 앞 달은 신고가 끝나 일부러 다시 받지 않는다).
+ * 못 받은 달은 빼고, 받은 달이 없으면 null
+ */
 export function dataAsOf(kind: Kind, lawd: string, months: number): string | null {
   let min = Infinity;
-  for (const ymd of recentDealMonths(months)) {
+  for (const ymd of recentDealMonths(Math.min(months, 3))) {
     const at = cache.get(`${kind}:${lawd}:${ymd}`)?.okAt;
-    if (at === undefined) return null;
+    if (at === undefined) continue;
     min = Math.min(min, at);
   }
   return Number.isFinite(min) ? new Date(min).toISOString() : null;
@@ -269,8 +272,21 @@ export async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>
 /** DB에서는 필요한 달을 한꺼번에(쿼리 하나로), DB가 없으면 국토부에 무리가 가지 않게 셋씩 */
 const monthsAtOnce = () => (dbEnabled() ? 12 : 3);
 
+/**
+ * 이번 달 자료가 아직 DB에 없는데(매달 1일 새벽 배치 전) 국토부도 막혔으면 이번 달만 비운다.
+ * 한 달 때문에 받아 둔 열한 달까지 못 보이면 안 된다
+ */
+const fetchMonthOrEmpty = async <K extends Kind>(kind: K, lawd: string, ymd: string): Promise<Row<K>[]> => {
+  try {
+    return await fetchMonth(kind, lawd, ymd);
+  } catch (e) {
+    if (!dbEnabled() || ymd !== recentDealMonths(1)[0]) throw e;
+    return [];
+  }
+};
+
 export async function fetchTrades(lawd: string, months: number, type: HouseType = 'apt'): Promise<Trade[]> {
-  const list = await pool(recentDealMonths(months), monthsAtOnce(), (ymd) => fetchMonth(tradeKind(type), lawd, ymd));
+  const list = await pool(recentDealMonths(months), monthsAtOnce(), (ymd) => fetchMonthOrEmpty(tradeKind(type), lawd, ymd));
   return type === 'villa' ? withLotInName(list.flat()) : list.flat();
 }
 
@@ -278,7 +294,7 @@ let lastRentWarn = 0;
 /** 전월세. 활용 신청을 따로 해야 하는 API라 실패하면 null (매매 시세는 그대로 보여 준다) */
 export async function fetchRentsOrNull(lawd: string, months: number, type: HouseType = 'apt'): Promise<Rent[] | null> {
   try {
-    const list = await pool(recentDealMonths(months), monthsAtOnce(), (ymd) => fetchMonth(rentKind(type), lawd, ymd));
+    const list = await pool(recentDealMonths(months), monthsAtOnce(), (ymd) => fetchMonthOrEmpty(rentKind(type), lawd, ymd));
     return type === 'villa' ? withLotInName(list.flat()) : list.flat();
   } catch (e) {
     // 전월세 API를 신청하지 않았으면 모든 구가 실패하므로 10분에 한 번만 남긴다

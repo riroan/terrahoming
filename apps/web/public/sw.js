@@ -9,6 +9,8 @@ const SHELL = `shell-${VERSION}`;
 const STATIC = `static-${VERSION}`;
 const DATA = `data-${VERSION}`;
 const STATIC_MAX = 300;
+// 지도를 옮길 때마다 주소가 달라 끝없이 쌓인다: 오래 안 쓴 것부터 지운다
+const DATA_MAX = 200;
 const NAV_TIMEOUT = 3000;
 
 self.addEventListener('install', (e) => {
@@ -46,7 +48,7 @@ async function safePut(cache, key, res) {
 async function networkFirst(req, cacheName, key, timeoutMs) {
   const cache = await caches.open(cacheName);
   const net = fetch(req).then((res) => {
-    if (storable(res)) safePut(cache, key, res.clone());
+    if (storable(res)) safePut(cache, key, res.clone()).then((ok) => { if (ok && cacheName === DATA) trim(cache, DATA_MAX); });
     return res;
   });
   net.catch(() => {}); // 저장본을 먼저 돌려준 뒤 실패해도 처리되지 않은 오류로 남지 않게

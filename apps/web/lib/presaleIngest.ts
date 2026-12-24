@@ -82,11 +82,11 @@ export async function ingestPresales(opts: Partial<typeof PRESALE_DEFAULTS> & { 
     await sleep(o.pauseMs);
   }
 
-  // 당첨 결과: 발표가 끝난 APT 공고
+  // 당첨 결과: 발표가 끝난 APT 공고. 가점은 경쟁률보다 늦게 올라올 수 있어 2주 동안은 가점이 없으면 다시 받는다
   const today = ymd(now);
   const needResults = await query<RowDataPacket>(
     `SELECT id, pblanc_no FROM presales WHERE kind = 'apt' AND winner_date IS NOT NULL AND winner_date < ? AND winner_date >= ?
-       AND (results_json IS NULL OR (results_json = '[]' AND winner_date >= ?)) ORDER BY winner_date DESC LIMIT ?`,
+       AND (results_json IS NULL OR (results_json NOT REGEXP '"avgScore":[0-9]' AND winner_date >= ?)) ORDER BY winner_date DESC LIMIT ?`,
     [today, ymd(new Date(now.getTime() - 60 * 86_400_000)), ymd(new Date(now.getTime() - 14 * 86_400_000)), o.maxResults],
   );
   for (const r of needResults) {

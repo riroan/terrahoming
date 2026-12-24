@@ -104,8 +104,11 @@ async function getBody(url: string): Promise<Record<string, unknown>> {
 
 export interface KaptIngestResult { calls: number; fetched: number; matched: number; refused?: string }
 
+/** 인코딩 키(%가 들어 있음)를 넣었으면 풀어 둔다 (URLSearchParams가 다시 인코딩한다) */
+const plainKey = (k: string | undefined) => (k?.includes('%') ? decodeURIComponent(k) : k);
+
 /** 지도 지역(시군구 코드들)의 K-apt 단지를 최대 max곳 새로 받고, 실거래 단지에 옮겨 적는다 */
-export async function ingestKapt(lawds: string[], max: number, key = process.env.MOLIT_SERVICE_KEY?.trim()): Promise<KaptIngestResult> {
+export async function ingestKapt(lawds: string[], max: number, key = plainKey(process.env.MOLIT_SERVICE_KEY?.trim())): Promise<KaptIngestResult> {
   const res: KaptIngestResult = { calls: 0, fetched: 0, matched: 0 };
   if (!key || max <= 0) return res;
   const fresh = new Set(

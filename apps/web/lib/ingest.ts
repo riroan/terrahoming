@@ -14,8 +14,8 @@ import { ingestPresales, type PresaleIngestResult } from './presaleIngest';
  * 부하 관리
  * - 국토부 API는 한 번에 동시 2개, 호출 사이 쉬고, 한 번 돌 때 최대 maxCalls번까지만 부른다.
  * - 이번 달·지난달·그 전달(신고가 아직 들어오는 달)만 매일 새로 받고, 그 전 달은 DB에 없거나 신고가 덜 들어온 채 저장됐을 때만 받는다.
- * - 전월세 등 활용 신청이 안 된 API는 한 번 거절되면 그 배치에서 다시 부르지 않는다.
- * - 카카오 좌표는 단지마다 한 번만 찾고(결과는 DB에), 한 번 돌 때 maxGeocode개까지만.
+ * - 전월세 등 활용 신청이 안 된 API는 세 번 잇달아 거절되면 그 배치에서 다시 부르지 않는다.
+ * - 카카오 좌표는 단지마다 한 번만 찾고(결과는 DB에. 새 단지라 못 찾았으면 2주 뒤 다시), 한 번 돌 때 maxGeocode개까지만.
  * - MySQL 이름 잠금으로 배치는 한 곳에서만 돈다.
  */
 export const INGEST_DEFAULTS = {
@@ -43,6 +43,15 @@ async function savedMonth(kind: Kind, lawd: string, ymd: string): Promise<{ at: 
 
 /** 신고가 다 들어온 뒤에 받은 달인가: 계약 뒤 30일까지 신고하므로 다다음 달 1일(한국 시간)부터. 배치가 몇 달 멈췄다 다시 돌 때 덜 들어온 달을 다시 받으려고 본다 */
 const settled = (ymd: string, at: number) => at >= Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(4)) + 1, 1) - 9 * 3600_000;
+
+/**
+ * 신고가 끝난 지난 달도 하루에 한 달씩 돌아가며 매매를 다시 받는다: 계약을 해제하면 해제한 날부터 30일 안에 신고하므로,
+ * 몇 달 전 거래가 이제 취소될 수 있다 (다시 받지 않으면 취소된 최고가가 1년 동안 남는다)
+ */
+export const rotatingMonth = (months: string[], refreshMonths: number, now = new Date()): string | undefined => {
+  const past = months.slice(0, -refreshMonths);
+  return past[Math.floor((now.getTime() + 9 * 3600_000) / 86_400_000) % past.length];
+};
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const median = (xs: number[]) => {
@@ -77,7 +86,12 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
     const res: IngestResult = { apiCalls: 0, geocodeCalls: 0, fetched: 0, skipped: 0, failed: 0, stoppedByBudget: false };
     const months = recentDealMonths(o.months, o.now);
     const fresh = new Set(months.slice(-o.refreshMonths));
+    const again = rotatingMonth(months, o.refreshMonths, o.now);
     const refusedKinds = new Set<Kind>();
+    /** 잇달아 거절된 횟수. 순간 과부하(429)도 거절로 보이므로 세 번 이어질 때만 그 API를 그만 부른다 */
+    const refusals = new Map<Kind, number>();
+    /** 최근 달 아파트 매매를 받은·못 받은 구 수: 하나도 못 받으면 배치 실패로 알린다 */
+    const recent = { ok: 0, failed: 0 };
     const todo: Array<[Kind, string, string]> = [];
     // 최근 달부터 (예산이 모자라면 오래된 달을 다음 날로 미룬다)
     // 지도 지역 + 사용자가 검색해 DB에 한 번 들어온 지역 (그 지역도 최근 달은 배치가 새로 받는다)
@@ -112,8 +126,9 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
             const have = await savedMonth(kind, lawd, ymd);
             // 지난 달 자료는 신고가 다 들어온 뒤에 받았으면 다시 받지 않는다. 최근 달은 6시간 안에 받았을 때만 건너뛴다
             // (실패 뒤 바로 다시 돌릴 때용. 20시간으로 두었더니 낮에 수동으로 한 번 돌리면 다음 날 새벽 갱신이 빠졌다)
-            if (have !== null && ((!fresh.has(ymd) && settled(ymd, have.at)) || Date.now() - have.at < 6 * 3600_000)) {
+            if (have !== null && ((!fresh.has(ymd) && settled(ymd, have.at) && !(ymd === again && (kind === 'trade' || kind === 'villaTrade'))) || Date.now() - have.at < 6 * 3600_000)) {
               res.skipped++;
+              if (kind === 'trade' && fresh.has(ymd)) recent.ok++; // 방금 받은 자료가 있다
               continue;
             }
             // 받는 동안은 자리와 실제 호출이 겹쳐 세져 예산보다 조금 일찍 멈출 수 있다 (넘지는 않는다)
@@ -123,11 +138,16 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
             await saveMonthToDb(kind, lawd, ymd, rows);
             forgetMonth(kind, lawd, ymd);
             res.fetched++;
+            refusals.delete(kind);
+            if (kind === 'trade' && fresh.has(ymd)) recent.ok++;
           } catch (e) {
             res.failed++;
             const msg = e instanceof Error ? e.message : String(e);
-            if (isAuthError(msg)) refusedKinds.add(kind);
-            else if (errors.length < 5) errors.push(`${kind} ${lawd} ${ymd}: ${msg.slice(0, 80)}`);
+            if (kind === 'trade' && fresh.has(ymd)) recent.failed++;
+            if (isAuthError(msg)) {
+              refusals.set(kind, (refusals.get(kind) ?? 0) + 1);
+              if (refusals.get(kind)! >= 3) refusedKinds.add(kind);
+            } else if (errors.length < 5) errors.push(`${kind} ${lawd} ${ymd}: ${msg.slice(0, 80)}`);
           } finally {
             inFlight--;
           }
@@ -139,6 +159,7 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
 
     // 한 단계가 실패해도 뒤 단계는 돌린다. 이 둘이 실패하면 끝에서 실패로 알려 다시 돌게 한다
     const broken: string[] = [];
+    if (!recent.ok && recent.failed) broken.push('최근 매매를 하나도 받지 못함 (키·한도·국토부 장애 확인)');
     const step = async (name: string, run: () => Promise<void>) => {
       try {
         await run();
@@ -190,20 +211,26 @@ export async function buildAreaStats(now?: Date) {
   for (const [type, kind] of [['apt', 'trade'], ['villa', 'villaTrade']] as const) {
     for (const a of MAP_AREAS) {
       const trades: Trade[] = [];
+      // 자료 시각은 집계한 때가 아니라 거래를 받은 때 (국토부가 막혀 못 받은 날에도 '오늘 자료'로 보이지 않게)
+      let got = 0;
       for (const ymd of months) {
         const m = await readMonthFromDb(kind, a.code, ymd);
-        if (m) trades.push(...(m.rows as Trade[]));
+        if (!m) continue;
+        trades.push(...(m.rows as Trade[]));
+        got = Math.max(got, m.fetchedAt);
       }
+      if (!got) continue; // 아직 받은 적 없는 곳
+      const at = new Date(got);
       const byDong = new Map<string, Trade[]>([['', trades]]);
       for (const t of trades) if (t.dong) byDong.set(t.dong, [...(byDong.get(t.dong) ?? []), t]);
       for (const [dong, ts] of byDong) {
         await exec(
-          'INSERT INTO area_stats (kind, lawd, dong, months, deals, median_price, median_per_pyeong, updated_at) VALUES (?, ?, ?, 3, ?, ?, ?, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE deals = VALUES(deals), median_price = VALUES(median_price), median_per_pyeong = VALUES(median_per_pyeong), updated_at = VALUES(updated_at)',
-          [type, a.code, dong, ts.length, median(ts.map((t) => t.price)), median(ts.filter((t) => t.areaM2 > 0).map((t) => t.price / (t.areaM2 / PYEONG)))],
+          'INSERT INTO area_stats (kind, lawd, dong, months, deals, median_price, median_per_pyeong, updated_at) VALUES (?, ?, ?, 3, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE deals = VALUES(deals), median_price = VALUES(median_price), median_per_pyeong = VALUES(median_per_pyeong), updated_at = VALUES(updated_at)',
+          [type, a.code, dong, ts.length, median(ts.map((t) => t.price)), median(ts.filter((t) => t.areaM2 > 0).map((t) => t.price / (t.areaM2 / PYEONG))), at],
         );
       }
       // 3개월 안에 거래가 없어진 동은 예전 값이 지도에 남지 않게 0건으로
-      await exec('UPDATE area_stats SET deals = 0, median_price = NULL, median_per_pyeong = NULL, updated_at = UTC_TIMESTAMP() WHERE kind = ? AND lawd = ? AND months = 3 AND deals > 0 AND dong NOT IN (?)', [type, a.code, [...byDong.keys()]]);
+      await exec('UPDATE area_stats SET deals = 0, median_price = NULL, median_per_pyeong = NULL, updated_at = ? WHERE kind = ? AND lawd = ? AND months = 3 AND deals > 0 AND dong NOT IN (?)', [at, type, a.code, [...byDong.keys()]]);
     }
   }
 }
@@ -217,8 +244,10 @@ export async function geocodeComplexes(max: number, now?: Date): Promise<number>
   for (const a of MAP_AREAS) {
     // 단지별 최근 12개월 거래: 마지막 거래와 평당가 중앙값
     const byComplex = new Map<string, Trade[]>();
+    let complete = true;
     for (const ymd of months) {
       const m = await readMonthFromDb('trade', a.code, ymd);
+      if (!m) complete = false;
       for (const t of (m?.rows ?? []) as Trade[]) {
         if (!t.dong || !t.jibun || !t.aptName) continue;
         const k = `${t.dong}|${t.jibun}|${t.aptName.slice(0, 100)}`;
@@ -245,6 +274,9 @@ export async function geocodeComplexes(max: number, now?: Date): Promise<number>
         [a.code, dong, jibun, name, 'apt', last.price, last.areaM2, last.date, ts.length, ppy, built, JSON.stringify(bands)],
       );
     }
+    // 거래가 모두 취소됐거나 단지 이름·지번이 바뀐 옛 줄은 0건으로 (12개월을 다 읽었을 때만: 못 읽은 달의 거래일 수 있다)
+    if (complete && byComplex.size)
+      await exec('UPDATE complexes SET deals_12m = 0 WHERE lawd = ? AND deals_12m > 0 AND (dong, jibun, name) NOT IN (?)', [a.code, [...byComplex.keys()].map((k) => k.split('|'))]);
   }
   // 마지막 거래가 12개월보다 오래된 단지는 예전 건수로 지도·검색에 남지 않게 0건으로 (좌표는 남겨 다시 거래되면 바로 나온다)
   const first = months[0]!;
@@ -252,7 +284,7 @@ export async function geocodeComplexes(max: number, now?: Date): Promise<number>
   const key = kakaoRestKey();
   if (!key || max <= 0) return 0;
   const names = new Map(MAP_AREAS.map((a) => [a.code, a.name]));
-  const todo = await query<RowDataPacket>('SELECT lawd, dong, jibun, name FROM complexes WHERE geocoded_at IS NULL LIMIT ?', [max]);
+  const todo = await query<RowDataPacket>('SELECT lawd, dong, jibun, name FROM complexes WHERE geocoded_at IS NULL OR (lat IS NULL AND deals_12m > 0 AND geocoded_at < UTC_TIMESTAMP() - INTERVAL 14 DAY) LIMIT ?', [max]);
   let calls = 0;
   for (const c of todo) {
     calls++;

@@ -152,7 +152,14 @@ kubectl -n homeready rollout restart deployment/homeready
 - 실거래가 키는 공공데이터포털(data.go.kr)에서 **국토교통부_아파트 매매 실거래가 자료**와 **국토교통부_아파트 전월세 실거래가 자료**를 활용 신청하면 나온다 (키는 같다). 전월세를 신청하지 않으면 전세 시세·전세가율만 빠진다. 빌라 보기는 **국토교통부_연립다세대 매매 실거래가 자료**와 **국토교통부_연립다세대 전월세 실거래가 자료**를 같은 키로 신청해야 나온다 (`RTMSDataSvcRHTrade`, `RTMSDataSvcRHRent`). 인코딩·디코딩 키 어느 쪽을 넣어도 된다. 키가 없으면 실거래가 탭은 지도로 지역만 고를 수 있다. 클러스터에서 `apis.data.go.kr` 로 나가는 HTTPS 가 열려 있어야 한다.
 - 로컬 개발은 `MOLIT_SERVICE_KEY=<키> pnpm dev:web`.
 
-- 첫 배포 전에는 `deployment.yaml` 의 이미지 태그(`v0.1.0`)가 아직 없으니 파드가 `ImagePullBackOff` 상태로 기다린다. 태그를 한 번 푸시하면 `Deploy` 가 바꿔 준다.
+- 첫 배포 전에는 `deployment.yaml` 의 이미지 태그(`set-by-deploy`)가 없으니 파드가 `ImagePullBackOff` 상태로 기다린다. 태그를 한 번 푸시하면 `Deploy` 가 바꿔 준다.
+- **매니페스트를 고친 뒤** 이미 돌고 있는 곳에 다시 적용할 때는 `kubectl apply -k` 를 그대로 쓰지 않는다 (이미지 태그까지 파일 값으로 돌아간다). 지금 이미지를 읽어 넣어 적용한다.
+
+  ```bash
+  IMAGE=$(kubectl -n homeready get deployment/homeready -o jsonpath='{.spec.template.spec.containers[0].image}')
+  kubectl kustomize deploy/k8s | sed "s|image: registry.*|image: ${IMAGE:?}|" | kubectl apply -f -
+  ```
+
 - `RollingUpdate`(`maxUnavailable: 0`)라 새 파드가 `/healthz` 에 응답한 뒤 옛 파드를 내린다.
 - Service 는 ClusterIP(`homeready:3000`)다. 외부 접속은 `deploy/k8s/ingress.example.yaml` 을 복사해 host 와 ingressClassName 을 고쳐 적용하거나 `kubectl port-forward` 를 쓴다.
 
@@ -162,10 +169,10 @@ kubectl -n homeready rollout restart deployment/homeready
 
 부하 관리
 - 국토부 API는 **새벽 4시 10분(한국 시간) 배치만** 부른다. 서울 25개 구와 경기 규제지역 15곳, 아파트·빌라 매매·전월세 4종을 받는다.
-- 매일 새로 받는 건 최근 3개월(신고가 아직 들어오는 달)뿐이고, 그 전 달(기본 12개월치)은 DB에 없을 때만 받는다. 평소 하루 약 480번(+ 거래가 많은 구의 다음 쪽), API 하나당 약 120번이다.
+- 매일 새로 받는 건 최근 3개월(신고가 아직 들어오는 달)뿐이고, 그 전 달(기본 12개월치)은 DB에 없을 때만 받는다. 단, 뒤늦은 계약 해제를 반영하려고 지난 달 가운데 하루 한 달씩 돌아가며 매매를 다시 받는다. 평소 하루 약 560번(+ 거래가 많은 구의 다음 쪽), API 하나당 많아야 약 160번이다. 최근 매매를 한 곳도 못 받으면 배치가 실패로 끝나고, 지도와 `/api/health/data`의 자료 시각은 거래를 실제로 받은 때를 따른다.
 - 한 번 돌 때 최대 `INGEST_MAX_CALLS`(기본 1500)번만 부르고, 넘으면 다음 날 이어서 받는다. 처음 12개월을 채우는 데 2일쯤 걸린다.
-- 활용 신청이 안 된 API(예: 빌라 전월세)는 한 번 거절되면 그 배치에서 다시 부르지 않는다.
-- 단지 좌표는 카카오 주소 검색으로 **단지마다 한 번만** 찾아 저장하고, 한 번에 `INGEST_MAX_GEOCODE`(기본 1500)개까지만 찾는다.
+- 활용 신청이 안 된 API(예: 빌라 전월세)는 세 번 잇달아 거절되면 그 배치에서 다시 부르지 않는다.
+- 단지 좌표는 카카오 주소 검색으로 **단지마다 한 번만** 찾아 저장하고(못 찾은 단지는 2주 뒤 다시), 한 번에 `INGEST_MAX_GEOCODE`(기본 1500)개까지만 찾는다.
 - 분양 공고는 같은 배치가 청약홈 API(한국부동산원_청약홈 분양정보 조회 서비스, 키는 `MOLIT_SERVICE_KEY` 그대로, data.go.kr에서 활용신청만)로 최근 120일치를 받는다. 주택형별 분양가는 공고마다 한 번만, 좌표는 찾을 때까지(주소 → 단지 이름 → 도로명·동까지만 줄인 주소 순, 한 번에 300·200개까지) 받고, 400일 지난 공고는 지운다. 활용신청 전이면 배치 기록(`ingest_runs.note`)에 '청약홈 거절'이 남고 실거래 배치는 그대로 끝난다.
 - K-apt 단지 정보는 같은 배치가 같은 키로 '국토교통부_공동주택 단지 목록제공 서비스'(`AptListService4`, 시군구별 단지코드)와 '국토교통부_공동주택 기본 정보제공 서비스'(`AptBasisInfoServiceV6`, 기본·상세 정보, 2026-12에 V5 → V6)를 불러 `kapt` 표에 둔다(lib/kapt.ts). 단지마다 2번, 한 번에 `INGEST_MAX_KAPT`(기본 2500)곳까지(개발 계정 하루 한도 안에서 처음 며칠에 걸쳐 채움), 받은 단지는 180일 뒤에 다시 받는다. 실거래 단지와는 시군구 + 지번 + 동(같거나 '봉담읍 동화리'처럼 그 동으로 끝남)으로 짝을 맞춰 `complexes`의 세대수·동수·복도·난방·주차·지하철·시공사 칸에 옮겨 적는다. 활용신청 전이거나 하루 한도를 넘거나 K-apt 서버가 막혀 HTTP 200으로 오류(`OpenAPI_ServiceResponse`, 예: `HTTP_ERROR(04)`)가 오면 그 배치에서 K-apt만 멈추고(빈 단지는 저장하지 않고 다음 배치에 이어 받는다) `ingest_runs.note`에 'K-apt 거절'이 남는다. 나머지 배치는 그대로 끝난다.
 - 당첨 결과(경쟁률·당첨 가점)는 같은 키로 '한국부동산원_청약홈 청약접수 경쟁률 및 특별공급 신청현황 조회 서비스'(`ApplyhomeInfoCmpetRtSvc`)를 부른다. 발표 뒤 60일 안의 APT 공고만 공고당 2번, 한 번에 100개까지, 받은 공고는 다시 부르지 않는다(발표 직후 비어 있으면 14일까지 다시). 활용신청 전이면 `ingest_runs.note`에 '청약 경쟁률 API 거절'이 남는다.
