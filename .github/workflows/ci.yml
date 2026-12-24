@@ -18,6 +18,16 @@ jobs:
   check:
     # ubuntu-latest(26.04)에서는 playwright --with-deps가 폰트 패키지를 못 찾아 실패한다
     runs-on: ubuntu-24.04
+    services:
+      mysql: # 로그인 필수 모드 검사용
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: login_check
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,6 +54,12 @@ jobs:
         run: pnpm --filter web build
         env:
           NEXT_TELEMETRY_DISABLED: 1
+
+      # e2e는 로그인 없는 서버만 본다. 운영은 로그인이 필수라 관문이 깨지면 아무도 못 쓴다
+      - name: Login check
+        run: pnpm --filter web check:login
+        env:
+          DATABASE_URL: mysql://root@127.0.0.1:3306/login_check
 
       - name: Install browser
         run: pnpm --filter web exec playwright install --with-deps chromium

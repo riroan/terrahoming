@@ -68,6 +68,8 @@ input { text-overflow: ellipsis; }
     --color-panel: #fff; --color-brick: #b02f18; --color-brick-soft: #f6d9d2; --color-ok: #2f6b3a; --color-down: #2a62a8;
   }
   html { color-scheme: light; }
+  /* 화면의 위아래 여백(아래 고정 막대 자리)이 남으면 끝에 빈 쪽이 하나 더 나온다 */
+  main { padding-block: 0 !important; }
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   /* 긴 구역까지 한 쪽에 몰면 빈 쪽이 생긴다: 작은 카드와 줄만 쪼개지 않는다 */
   li, tr, label, fieldset, .rounded-xl { break-inside: avoid; }

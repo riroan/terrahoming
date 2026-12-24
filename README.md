@@ -173,6 +173,7 @@ kubectl -n homeready rollout restart deployment/homeready
 - 배치는 MySQL 이름 잠금으로 한 곳에서만 돈다.
 - 지난 달 자료는 신고 기한(계약 뒤 30일)이 지나기 전에 저장된 것이면 배치가 다시 받는다(며칠·몇 달 멈췄다 다시 돌 때 건수가 모자란 채 굳지 않게). 거래가 끊긴 동·단지는 집계를 0건으로 바꿔 지도에서 뺀다.
 - 배치 검사: 빈 DB를 만들고 `DATABASE_URL=mysql://… pnpm --filter web check:ingest`(가짜 응답이라 실제 API는 부르지 않는다). CI에서도 돈다.
+- 로그인 필수 모드 검사: 빌드한 뒤 `DATABASE_URL=mysql://… pnpm --filter web check:login`(로그인 관문·세션·옮기기·DB 장애). e2e는 로그인 없는 서버만 본다. CI에서도 돈다.
 - 쿠버네티스에서는 CronJob `homeready-ingest`(`deploy/k8s/cronjob.yaml`)가 cron 전용 노드(`workload=cronjob`)에서 `node ingest.cjs` 로 돌리고, 웹 파드는 `INGEST_DISABLED=1` 로 배치를 돌리지 않는다. 바로 한 번 돌리려면 `kubectl -n homeready create job ingest-now --from=cronjob/homeready-ingest`.
 - `INGEST_DISABLED` 가 없으면(로컬 등) 웹 서버가 직접 새벽에 돌리고, 뜰 때 마지막 배치가 26시간 넘게 지났으면 1분 뒤 한 번 돈다.
 - 지도 API(`/api/market/map`)와 지도 단지 검색(`/api/market/complexes`), 단지 카드의 최근 거래와 면적별 매매·전세(`/api/market/complex-trades`)는 DB만 읽고 10분 캐시를 붙인다. 화면 좌표를 0.01도로 맞춰 같은 동네 요청이 캐시를 같이 쓴다.

@@ -7,6 +7,7 @@
     "build": "next build",
     "build:ingest": "esbuild scripts/ingest.ts --bundle --platform=node --target=node24 --outfile=dist/ingest.cjs",
     "check:ingest": "esbuild scripts/ingest-check.mts --bundle --platform=node --format=esm --packages=external --alias:@terrahoming/engine=../../packages/engine/src/index.ts --outfile=dist/ingest-check.mjs && node dist/ingest-check.mjs",
+    "check:login": "node scripts/login-check.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test"
