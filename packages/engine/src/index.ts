@@ -44,7 +44,7 @@ export { GIFT_2026, type GiftRules } from './rules/gift';
 export { SUBSCRIPTION_SCORE } from './rules/subscription';
 export { PAYROLL_2026, PAYROLL_2027, payrollRulesOn, type PayrollRules } from './rules/payroll';
 export { compareLoanOffers, type LoanOffer, type OfferResult } from './offers';
-export { takeHomePay, grossFromNet, postPurchaseBudget, type TakeHome, type BudgetInput, type Budget } from './payroll';
+export { takeHomePay, grossFromNet, annualIncomeTax, postPurchaseBudget, type TakeHome, type BudgetInput, type Budget } from './payroll';
 export { giftTax, familyLoan, subscriptionScore, subscriptionScoreIn, type GiftInput, type GiftResult, type FamilyLoanResult, type SubscriptionInput, type SubscriptionScore } from './family';
 export { refinance, type RefinanceInput, type RefinanceResult } from './refinance';
 export {
@@ -57,3 +57,5 @@ export {
 
 export { buyVsInvest, buyVsInvestBreakEven, type TaxRulesAt, type BuyVsInvestInput, type BuyVsInvestResult, type BuyVsInvestPoint, type BuyVsInvestSide } from './buyVsInvest';
 export { INVEST_TAX, type InvestAccount } from './rules/invest';
+export { YEAR_END_RULES, type YearEndRules } from './rules/yearEnd';
+export { mortgageDeductionCap, mortgageRefund, tenantRefund, type YearEndProfile } from './yearEnd';

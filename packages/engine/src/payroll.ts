@@ -14,15 +14,21 @@ export interface TakeHome {
   net: number;
 }
 
-/** 연봉(세전, 만원)으로 월 실수령액을 어림한다 (본인 1인, 비과세·특별공제 제외) */
-export function takeHomePay(annualIncome: number, r: PayrollRules = PAYROLL_2026): TakeHome {
-  const gross = Math.max(0, annualIncome);
+const insurance = (gross: number, r: PayrollRules) => {
   const m = gross / 12;
   const pension = (Math.min(m, r.pensionMonthlyCap) * r.pensionPct) / 100;
   const health = (m * r.healthPct) / 100;
   const longTermCare = (health * r.longTermCareOfHealthPct) / 100;
-  const employment = (m * r.employmentPct) / 100;
+  return { pension, health, longTermCare, employment: (m * r.employmentPct) / 100 };
+};
 
+/**
+ * 한 해 소득세 + 지방소득세 (본인 1인, 비과세 제외).
+ * extra: 주택자금 소득공제 금액(deduction)과 월세 세액공제 금액(credit)
+ */
+export function annualIncomeTax(annualIncome: number, r: PayrollRules = PAYROLL_2026, extra: { deduction?: number; credit?: number } = {}): number {
+  const gross = Math.max(0, annualIncome);
+  const { pension, health, longTermCare, employment } = insurance(gross, r);
   const earnedDeduction = Math.min(r.earnedIncomeDeductionCap, progressive(gross, r.earnedIncomeDeduction));
   const pensionBase = gross - earnedDeduction - r.personalDeduction - pension * 12;
   const c = r.earnedTaxCredit;
@@ -34,11 +40,19 @@ export function takeHomePay(annualIncome: number, r: PayrollRules = PAYROLL_2026
   };
   const tier = [...r.earnedTaxCreditCap].reverse().find((t) => gross > t.from) ?? r.earnedTaxCreditCap[0];
   const creditCap = Math.max(tier.min, tier.base - (gross - tier.from) * tier.slope);
-  // 건강·고용보험료 소득공제와 표준세액공제(13만)는 함께 받을 수 없어 유리한 쪽 (소득세법 제59조의4 제9항). 연금보험료는 늘 빼 준다
-  const tax = Math.min(afterEarnedCredit(pensionBase - (health + longTermCare + employment) * 12), Math.max(0, afterEarnedCredit(pensionBase) - r.standardCredit));
-  const incomeTax = (tax * (1 + r.localTaxPct / 100)) / 12;
-  const net = m - pension - health - longTermCare - employment - incomeTax;
-  return { grossMonthly: m, pension, health, longTermCare, employment, incomeTax, net };
+  // 건강·고용보험료와 주택자금 소득공제, 월세 세액공제는 표준세액공제(13만)와 함께 받을 수 없어 유리한 쪽 (소득세법 제59조의4 제9항). 연금보험료는 늘 빼 준다
+  const itemized = Math.max(0, afterEarnedCredit(pensionBase - (health + longTermCare + employment) * 12 - Math.max(0, extra.deduction ?? 0)) - Math.max(0, extra.credit ?? 0));
+  const tax = Math.min(itemized, Math.max(0, afterEarnedCredit(pensionBase) - r.standardCredit));
+  return tax * (1 + r.localTaxPct / 100);
+}
+
+/** 연봉(세전, 만원)으로 월 실수령액을 어림한다 (본인 1인, 비과세·특별공제 제외) */
+export function takeHomePay(annualIncome: number, r: PayrollRules = PAYROLL_2026): TakeHome {
+  const gross = Math.max(0, annualIncome);
+  const m = gross / 12;
+  const ins = insurance(gross, r);
+  const incomeTax = annualIncomeTax(gross, r) / 12;
+  return { grossMonthly: m, ...ins, incomeTax, net: m - ins.pension - ins.health - ins.longTermCare - ins.employment - incomeTax };
 }
 
 /** 월 실수령액(만원)에서 세전 연봉(만원)을 거꾸로 어림한다. 실수령은 연봉이 오르면 늘기만 해서 이분 탐색 */

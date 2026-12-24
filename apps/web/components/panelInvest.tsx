@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { buyVsInvest, buyVsInvestBreakEven, comma, formatManwon as won, INVEST_TAX, taxRulesOn, type BuyVsInvestInput, type InvestAccount, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
 import { Help, LineChart, MoneyInput, NumberInput, Select, YEARLY_MAX } from './ui';
 import { useDecideShared } from '@/lib/decideShared';
+import { yearEndProfile } from '@/lib/yearEndProfile';
+import { useAssessedRatio } from './panels2';
 
 /* ───────── 매수 vs 주식 ───────── */
 const KEY = 'homeready.buyinvest.v1';
@@ -30,7 +32,7 @@ const signed = (v: number) => {
   return `${v >= 0 ? '+' : '−'}${a >= 10_000 ? `${+(a / 10_000).toFixed(1)}억` : `${comma(Math.round(a / 100) * 100)}만`}`;
 };
 
-export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUseMax }: {
+export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUseMax, dualIncome = false }: {
   input: PurchaseInput;
   result: PurchaseResult;
   /** 지도·실거래가에서 고른 같은 단지 전세 (있으면 보증금 처음 값으로) */
@@ -39,9 +41,12 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
   linked?: boolean;
   /** 현금이 모자랄 때 '살 수 있는 최대 매매가'로 바꿔 비교한다 */
   onUseMax?: () => void;
+  /** 맞벌이 (연말정산은 소득을 반씩 번다고 보고 어림한다) */
+  dualIncome?: boolean;
 }) {
   const [own, setV] = useState<Saved>(DEFAULTS);
   const shared = useDecideShared();
+  const [ratio] = useAssessedRatio();
   const v: Saved = linked
     ? { ...own, growth: shared.growth, wolse: shared.monthlyRent > 0, rent: shared.monthlyRent, jeonseRate: shared.jeonseRate, deposit: shared.deposit }
     : own;
@@ -93,8 +98,10 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
       rentGrowthPct: v.rentGrowth,
       extraMonthlyCost: 0,
       adjustedAtPurchase: input.region === 'regulated',
+      assessedRatioPct: ratio,
+      yearEnd: shared.yearEnd ? yearEndProfile(input, result, ratio, dualIncome) : undefined,
     }),
-    [v, input.cash, input.ratePct, input.region, deposit],
+    [v, input, result, ratio, shared.yearEnd, dualIncome, deposit],
   );
   // 첫 달 주거비 (쓸 수 있는 돈 처음 값과 안내용)
   const first = useMemo(() => buyVsInvest(result, { ...basePlan, years: 1 }, lawAt).firstMonth, [result, basePlan]);
@@ -265,6 +272,7 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
                   <dt className="text-mute">낸 이자</dt><dd className="text-right">{won(Math.round(x.buy.interestPaid))}</dd>
                   <dt className="text-mute">낸 보유세</dt><dd className="text-right">{won(Math.round(x.buy.holdingTaxPaid))}</dd>
                   <dt className="text-mute">취득세·중개보수 등</dt><dd className="text-right">{won(Math.round(x.buy.oneTime))}</dd>
+                  {x.buy.refund >= 1 && (<><dt className="text-mute">연말정산 환급</dt><dd className="text-right">{won(Math.round(x.buy.refund))}</dd></>)}
                   {x.buy.stockIn > 0 && (
                     <>
                       <dt className="text-mute">남는 돈 주식 (세후)</dt><dd className="text-right">{won(Math.round(x.buy.stockValue - x.buy.stockTax))}</dd>
@@ -281,6 +289,7 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
                   {x.invest.jeonseLoan > 0 && (<><dt className="text-mute">갚을 전세대출</dt><dd className="text-right">−{won(Math.round(x.invest.jeonseLoan))}</dd></>)}
                   {x.invest.rentPaid > 0 && (<><dt className="text-mute">낸 월세</dt><dd className="text-right">{won(Math.round(x.invest.rentPaid))}</dd></>)}
                   {x.invest.loanInterest > 0 && (<><dt className="text-mute">낸 전세대출 이자</dt><dd className="text-right">{won(Math.round(x.invest.loanInterest))}</dd></>)}
+                  {x.invest.refund >= 1 && (<><dt className="text-mute">연말정산 환급</dt><dd className="text-right">{won(Math.round(x.invest.refund))}</dd></>)}
                 </dl>
               </div>
               <p className="mt-2 text-[13px] text-mute">

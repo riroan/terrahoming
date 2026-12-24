@@ -17,12 +17,15 @@ import {
   taxRulesOn,
   postPurchaseBudget,
   takeHomePay,
+  amortize,
+  mortgageRefund,
   type PriceCliff,
   type PurchaseInput,
   type PurchaseResult,
   type RuleSet,
 } from '@terrahoming/engine';
 import { HOLDING_KEY, useAssessedRatio } from './panels2';
+import { yearEndProfile } from '@/lib/yearEndProfile';
 import { Help, MoneyInput, NumberInput, field, YEARLY_MAX, focusNext } from './ui';
 
 /* ───────── 한 달 살림 (산 뒤 매달 남는 돈) ───────── */
@@ -35,7 +38,7 @@ interface BudgetSaved {
   living?: number | null;
 }
 
-export function BudgetPanel({ input, result, rules }: { input: PurchaseInput; result: PurchaseResult; rules: RuleSet }) {
+export function BudgetPanel({ input, result, rules, dualIncome = false }: { input: PurchaseInput; result: PurchaseResult; rules: RuleSet; dualIncome?: boolean }) {
   const [pay] = useState(() => payrollRulesOn());
   const est = useMemo(() => takeHomePay(input.annualIncome, pay), [input.annualIncome, pay]);
   const [saved, setSaved] = useState<BudgetSaved>({});
@@ -76,6 +79,11 @@ export function BudgetPanel({ input, result, rules }: { input: PurchaseInput; re
   const takeHome = saved.takeHome ?? Math.round(est.net);
   const living = saved.living ?? null;
   const taxYear = useMemo(() => holdingTax(result.price, ratio, taxRulesOn(), { ...holdOpts, resident }).total, [result.price, ratio, resident, holdOpts]);
+  // 첫해 주담대 이자로 연말정산에서 돌려받는 세금 (월 실수령액에는 안 들어 있어 따로 알린다)
+  const refund = useMemo(
+    () => mortgageRefund(yearEndProfile(input, result, ratio, dualIncome), amortize(result.loan, input.ratePct, result.termYears, 'equalPayment').years[0]?.interest ?? 0),
+    [input, result, ratio, dualIncome],
+  );
   // 실제로 매달 나가는 돈: 신용대출은 이자만 낸다고 보고(만기일시·마이너스통장), 그 밖의 대출은 넣은 연 원리금 그대로
   const otherDebt = (input.otherAnnualDebt + (input.creditBalance * input.creditRatePct) / 100) / 12;
   // DSR 심사는 신용대출 원금도 나눠 갚는다고 보니 더 크다 (안내에만 쓴다)
@@ -196,6 +204,11 @@ export function BudgetPanel({ input, result, rules }: { input: PurchaseInput; re
               </li>
             </ul>
           </>
+        )}
+        {refund >= 1 && (
+          <p className="mt-2 text-sm text-mute">
+            근로소득자라면 연말정산 때 주담대 이자 공제로 첫해에 약 <b className="num text-ink">{won(refund)}</b>을 더 돌려받을 수 있어요{dualIncome ? ' (맞벌이 소득을 반씩으로 보고 한 사람이 공제받을 때)' : ''}.
+          </p>
         )}
         {living !== null && b.left < 0 && (
           <p className="mt-3 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">

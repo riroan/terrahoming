@@ -1540,3 +1540,23 @@ test('갈아타기: 거주 기간이 짧으면 2028·2029년에 팔 때 늘어�
   await page.locator('#reside').fill('10');
   await expect(note).toHaveCount(0);
 });
+
+test('살까 말까: 연말정산 환급을 두 비교에 반영하고, 끄면 두 곳 모두 빠진다', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('homeready.calculator.v2', JSON.stringify({ input: { price: 60000, cash: 40000, annualIncome: 7000, ratePct: 4, owner: 'firstTime' }, province: 'other' }));
+    if (!localStorage.getItem('homeready.decide.shared.v1')) localStorage.setItem('homeready.decide.shared.v1', JSON.stringify({ deposit: 5000, monthlyRent: 100, jeonseRate: 4, growth: 2 }));
+  });
+  await page.goto('/decide');
+  // 월세 1,200만의 15% × 지방세 1.1 × 5년 = 990만
+  const row = page.getByRole('row', { name: /연말정산 환급/ });
+  await expect(row).toHaveCount(2);
+  await expect(row.nth(1)).toContainText('−990만');
+  await page.getByText('어떻게 계산했나').click();
+  await expect(page.getByRole('definition').filter({ hasText: /./ }).first()).toBeVisible();
+  await expect(page.getByText('연말정산 환급', { exact: true })).toHaveCount(2);
+  await page.getByRole('checkbox', { name: /연말정산 공제 반영/ }).uncheck();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByText('연말정산 환급', { exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('checkbox', { name: /연말정산 공제 반영/ })).not.toBeChecked();
+});

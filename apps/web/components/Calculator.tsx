@@ -877,13 +877,13 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
       <section aria-labelledby="decide-rent-h">
         <h2 id="decide-rent-h" className="mb-3 text-lg font-bold">전월세 vs 매수</h2>
         <PanelBoundary key="rent">
-          <RentVsBuyPanel key={rentPrefill?.n ?? 0} input={effectiveInput} result={result} district={district} prefill={rentPrefill ?? undefined} />
+          <RentVsBuyPanel key={rentPrefill?.n ?? 0} input={effectiveInput} result={result} district={district} prefill={rentPrefill ?? undefined} dualIncome={state.household.dualIncome} />
         </PanelBoundary>
       </section>
       <section aria-labelledby="decide-invest-h" className="border-t border-line pt-8">
         <h2 id="decide-invest-h" className="mb-3 text-lg font-bold">매수 vs 주식</h2>
         <PanelBoundary key="invest">
-          <BuyVsInvestPanel input={effectiveInput} result={result} prefill={rentPrefill ?? undefined} linked onUseMax={mode === 'forward' ? () => setState((s) => ({ ...s, mode: 'reverse' })) : undefined} />
+          <BuyVsInvestPanel input={effectiveInput} result={result} prefill={rentPrefill ?? undefined} dualIncome={state.household.dualIncome} linked onUseMax={mode === 'forward' ? () => setState((s) => ({ ...s, mode: 'reverse' })) : undefined} />
         </PanelBoundary>
       </section>
     </div>
@@ -1519,9 +1519,9 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           {activeTab === 'sale' && <SalePanel sale={sale} result={saleResult} onChange={(next) => setState((st) => ({ ...st, sale: next }))} />}
           {activeTab === 'holding' && <HoldingPanel input={effectiveInput} result={result} />}
           {activeTab === 'offers' && <OffersPanel input={effectiveInput} result={result} />}
-          {activeTab === 'budget' && <BudgetPanel input={effectiveInput} result={result} rules={rules} />}
-          {activeTab === 'invest' && <BuyVsInvestPanel input={effectiveInput} result={result} prefill={rentPrefill ?? undefined} />}
-          {activeTab === 'rent' && <RentVsBuyPanel key={rentPrefill?.n ?? 0} input={effectiveInput} result={result} district={district} prefill={rentPrefill ?? undefined} />}
+          {activeTab === 'budget' && <BudgetPanel input={effectiveInput} result={result} rules={rules} dualIncome={state.household.dualIncome} />}
+          {activeTab === 'invest' && <BuyVsInvestPanel input={effectiveInput} result={result} prefill={rentPrefill ?? undefined} dualIncome={state.household.dualIncome} />}
+          {activeTab === 'rent' && <RentVsBuyPanel key={rentPrefill?.n ?? 0} input={effectiveInput} result={result} district={district} prefill={rentPrefill ?? undefined} dualIncome={state.household.dualIncome} />}
           {activeTab === 'fundplan' && <FundingPlanPanel input={effectiveInput} result={result} saleCash={saleCash} leaseDeposit={leaseDeposit} />}
           {activeTab === 'schedule' && <SchedulePanel input={effectiveInput} result={result} lateCash={leaseDeposit} saleCash={saleCash} rulesEnd={rules.effectiveTo} rulesLabel={rules.label} />}
           {activeTab === 'repay' && (

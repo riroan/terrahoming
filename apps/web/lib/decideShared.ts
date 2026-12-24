@@ -12,9 +12,11 @@ export interface DecideShared {
   monthlyRent: number;
   jeonseRate: number;
   growth: number;
+  /** 연말정산 공제(주담대 이자·전세대출·월세)를 두 비교에 반영할지 */
+  yearEnd: boolean;
 }
 const KEY = 'homeready.decide.shared.v1';
-const DEFAULTS: DecideShared = { deposit: null, monthlyRent: 0, jeonseRate: 4, growth: 2 };
+const DEFAULTS: DecideShared = { deposit: null, monthlyRent: 0, jeonseRate: 4, growth: 2, yearEnd: true };
 
 let cur: DecideShared = DEFAULTS;
 let loaded = false;
@@ -32,6 +34,7 @@ function load() {
         monthlyRent: Math.max(0, num(s.monthlyRent, 0)),
         jeonseRate: num(s.jeonseRate, DEFAULTS.jeonseRate),
         growth: num(s.growth, DEFAULTS.growth),
+        yearEnd: typeof s.yearEnd === 'boolean' ? s.yearEnd : DEFAULTS.yearEnd,
       };
   } catch {
     /* 무시 */

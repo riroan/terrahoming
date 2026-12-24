@@ -16,6 +16,7 @@ import {
   TAX_2029_PROVISIONAL,
   capitalGainsOnSale,
   taxRulesOn,
+  YEAR_END_RULES,
   type PurchaseInput,
   type PurchaseResult,
   type SaleInput,
@@ -25,6 +26,7 @@ import {
 import { Help, MoneyInput, NumberInput, YEARLY_MAX } from './ui';
 import { useDistrictMarket } from './marketData';
 import { setDecideShared, useDecideShared } from '@/lib/decideShared';
+import { yearEndProfile } from '@/lib/yearEndProfile';
 
 /** 전세보증보험 기본 보증료율 (연 %, 보증금 기준) */
 const DEPOSIT_INSURANCE_PCT = 0.12;
@@ -487,9 +489,11 @@ export function HoldingPanel({ input, result }: { input: PurchaseInput; result: 
   );
 }
 
-export function RentVsBuyPanel({ input, result, district, prefill }: {
+export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = false }: {
   input: PurchaseInput;
   result: PurchaseResult;
+  /** 맞벌이 (연말정산은 소득을 반씩 번다고 보고 어림한다) */
+  dualIncome?: boolean;
   district?: string;
   /** 시세 지도 구 시세에서 고른 전월세 거래 (바뀌면 key로 다시 그린다) */
   prefill?: { deposit: number; monthlyRent: number; label: string; type?: 'apt' | 'villa' };
@@ -530,8 +534,9 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
         years, priceGrowthPct: growth, opportunityPct: opp, deposit, jeonseLoanRatePct: jeonseRate,
         cash: input.cash, annualHoldingTax: tax, extraMonthlyCost: 0, ratePct: input.ratePct, monthlyRent,
         depositInsurancePct: insured ? DEPOSIT_INSURANCE_PCT : 0,
+        yearEnd: shared.yearEnd ? yearEndProfile(input, result, ratio, dualIncome) : undefined,
       }),
-    [result, years, growth, opp, deposit, jeonseRate, input.cash, input.ratePct, tax, monthlyRent, insured],
+    [result, years, growth, opp, deposit, jeonseRate, input, ratio, dualIncome, shared.yearEnd, tax, monthlyRent, insured],
   );
   const buyWins = x.buyAdvantage >= 0;
   const buyRows: Array<[string, number]> = [
@@ -539,6 +544,7 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
     ['보유세', x.buy.holdingTax],
     ['취득세·중개보수 등', x.buy.oneTime],
     ['내 돈 기회비용', x.buy.opportunity],
+    ...(x.buy.refund > 0 ? [['연말정산 환급 (−)', -x.buy.refund] as [string, number]] : []),
     // 집값이 내리면 손실이라 '하락분'으로 더한다
     x.buy.appreciation >= 0 ? ['집값 상승분 (−)', -x.buy.appreciation] : ['집값 하락분 (+)', -x.buy.appreciation],
   ];
@@ -548,6 +554,7 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
     ['보증금 기회비용', x.rent.opportunity],
     ...(insured ? [[wolse ? '보증금 반환보증' : '전세보증보험', x.rent.insurance] as [string, number]] : []),
     ['중개보수', x.rent.brokerage],
+    ...(x.rent.refund > 0 ? [['연말정산 환급 (−)', -x.rent.refund] as [string, number]] : []),
   ];
   const jeonseEstimate = jeonseRatio > 0 ? Math.round((result.price * jeonseRatio) / 1000) * 1000 : 0;
   const suggestedRent = conversionPct > 0 && jeonseEstimate > deposit ? Math.round(rentFromConversion(jeonseEstimate, deposit, conversionPct)) : 0;
@@ -634,6 +641,12 @@ export function RentVsBuyPanel({ input, result, district, prefill }: {
         <div className="flex items-center gap-0.5 sm:col-span-2">
           <Check id="rvb-ins" label={`${wolse ? '보증금 반환보증' : '전세보증보험'} 가입 (보증금의 연 ${DEPOSIT_INSURANCE_PCT}%)`} checked={insured} onChange={setInsured} />
           <Help term="전세보증보험">보증금을 돌려받지 못할 때 보증기관(HUG·HF·SGI)이 대신 돌려주는 보험이에요. 아파트는 보증금의 연 0.1~0.15% 안팎이고, 보증금이 집값의 90%(공시가격 기준 126%)를 넘으면 가입이 안 될 수 있어요.</Help>
+        </div>
+        <div className="flex items-center gap-0.5 sm:col-span-2">
+          <Check id="rvb-yearend" label="연말정산 공제 반영 (근로소득자)" checked={shared.yearEnd} onChange={(b) => setDecideShared({ yearEnd: b })} />
+          <Help term="집 관련 연말정산">
+            {`사면 공시가격 ${won(YEAR_END_RULES.mortgage.maxAssessed)} 이하 집의 주담대 이자를 1년에 최대 ${won(YEAR_END_RULES.mortgage.long.fixedCap)}까지 소득에서 빼 줘요(만기 ${YEAR_END_RULES.mortgage.long.minYears}년 이상). 전월세는 전세대출 이자의 ${YEAR_END_RULES.jeonseLoan.pct}%(최대 ${won(YEAR_END_RULES.jeonseLoan.cap)})를 소득에서, 총급여 ${won(YEAR_END_RULES.rent.tiers[1]!.maxIncome)} 이하면 월세(연 ${won(YEAR_END_RULES.rent.cap)}까지)의 ${YEAR_END_RULES.rent.tiers[1]!.pct}~${YEAR_END_RULES.rent.tiers[0]!.pct}%를 세금에서 빼 줘요. 세대주이고 본인 명의일 때 기준이며, 다른 공제는 빼고 어림했어요${dualIncome ? '. 맞벌이라 소득을 반씩 번다고 봤어요' : ''}.`}
+          </Help>
         </div>
       </div>
       <div>

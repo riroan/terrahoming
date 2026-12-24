@@ -4,6 +4,7 @@ import { INVEST_TAX, type InvestAccount } from './rules/invest';
 import { TAX_2026, type TaxRules } from './rules/tax';
 import { capitalGainsOnSale, holdingTax } from './tax';
 import type { PurchaseResult } from './types';
+import { mortgageRefund, tenantRefund, type YearEndProfile } from './yearEnd';
 
 export interface BuyVsInvestInput {
   /** 비교 기간 (년) */
@@ -37,6 +38,10 @@ export interface BuyVsInvestInput {
   monthlyBudget?: number;
   /** 매달 쓸 수 있는 돈의 연 증가율 (%, 해마다 한 번) */
   budgetGrowthPct?: number;
+  /** 공시가격 ÷ 시세 (%). 없으면 세금 규칙의 기본값 */
+  assessedRatioPct?: number;
+  /** 연말정산 공제를 반영할 때의 가구·집 조건 (없으면 반영 안 함). 해마다 돌려받은 돈은 주식에 넣는다 */
+  yearEnd?: YearEndProfile;
 }
 
 export interface BuyVsInvestPoint {
@@ -67,6 +72,8 @@ export interface BuyVsInvestResult {
     loanLeft: number;
     interestPaid: number;
     holdingTaxPaid: number;
+    /** 주담대 이자 소득공제로 돌려받은 세금 합계 */
+    refund: number;
     /** 팔 때 양도세 + 매도 중개보수 */
     saleCost: number;
     /** 취득세·중개보수 등 처음 비용 */
@@ -75,6 +82,8 @@ export interface BuyVsInvestResult {
   invest: BuyVsInvestSide & {
     rentPaid: number;
     loanInterest: number;
+    /** 전세대출 소득공제·월세 세액공제로 돌려받은 세금 합계 */
+    refund: number;
     /** 임대차 중개보수 합계 */
     brokerage: number;
     depositBack: number;
@@ -192,6 +201,11 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
   /** 주거비가 쓸 수 있는 돈보다 커서 주식으로도 못 메운 돈 (순자산에서 뺀다) */
   let buyDebt = 0;
   let invDebt = 0;
+  let buyRefund = 0;
+  let invRefund = 0;
+  /** 이번 해에 낸 월세·전세대출 이자 (연말정산용) */
+  let yearRent = 0;
+  let yearLoanInterest = 0;
   let firstMonth = { buy: 0, invest: 0 };
   const priceAt = (m: number) => r.price * Math.pow(1 + Math.max(-99, i.priceGrowthPct) / 100, m / 12);
   // 빚(주거비를 주식으로도 못 메운 돈)은 대출 금리 중 높은 쪽으로 이자가 붙고, 남는 돈이 생기면 먼저 갚는다
@@ -211,15 +225,15 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
     const buyTax = buyP.tax();
     const invTax = invP.tax();
     return {
-      buy: { net: sale.netProceeds + buyP.value - buyTax - buyDebt, stockIn: buyP.in, stockValue: buyP.value, stockTax: buyTax, overflowIn: buyP.overflowIn, salePrice, loanLeft, interestPaid, holdingTaxPaid, saleCost: sale.totalTax + sale.sellBrokerage, oneTime },
-      invest: { net: invP.value - invTax + deposit - jeonseLoan - invDebt, stockIn: invP.in, stockValue: invP.value, stockTax: invTax, overflowIn: invP.overflowIn, rentPaid, loanInterest, brokerage, depositBack: deposit, jeonseLoan },
+      buy: { net: sale.netProceeds + buyP.value - buyTax - buyDebt, stockIn: buyP.in, stockValue: buyP.value, stockTax: buyTax, overflowIn: buyP.overflowIn, salePrice, loanLeft, interestPaid, holdingTaxPaid, refund: buyRefund, saleCost: sale.totalTax + sale.sellBrokerage, oneTime },
+      invest: { net: invP.value - invTax + deposit - jeonseLoan - invDebt, stockIn: invP.in, stockValue: invP.value, stockTax: invTax, overflowIn: invP.overflowIn, rentPaid, loanInterest, refund: invRefund, brokerage, depositBack: deposit, jeonseLoan },
     };
   };
   const out: Snap[] = [snap(0)];
 
   for (let m = 0; m < months; m++) {
     const yi = Math.floor(m / 12);
-    if (m % 12 === 0) ht = holdingTax(priceAt(m), undefined, rulesAt(m), { resident: true, holdYears: yi }).total / 12;
+    if (m % 12 === 0) ht = holdingTax(priceAt(m), i.assessedRatioPct, rulesAt(m), { resident: true, holdYears: yi }).total / 12;
     // 2년마다 재계약: 보증금·월세를 올리고, 늘어난 보증금은 주식에서 꺼내 낸다 (모자라면 전세대출)
     if (m > 0 && m % 24 === 0) {
       const g = Math.pow(1 + Math.max(-99, i.rentGrowthPct) / 100, 2);
@@ -254,6 +268,8 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
     const li = (jeonseLoan * i.jeonseLoanRatePct) / 100 / 12;
     loanInterest += li;
     rentPaid += rent;
+    yearRent += rent;
+    yearLoanInterest += li;
     const invOut = rent + li;
     if (m === 0) firstMonth = { buy: buyOut, invest: invOut };
     if (budget > 0) {
@@ -284,7 +300,22 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
     invP.grow(mr);
     buyDebt *= 1 + debtRate;
     invDebt *= 1 + debtRate;
-    if ((m + 1) % 12 === 0) out.push(snap(m + 1));
+    if ((m + 1) % 12 === 0) {
+      if (i.yearEnd) {
+        // 돌려받은 세금은 밀린 빚부터 갚고 남으면 주식에 넣는다
+        const b = mortgageRefund(i.yearEnd, y?.interest ?? 0);
+        const t = tenantRefund(i.yearEnd, { yearRent, yearLoanPayment: yearLoanInterest });
+        buyRefund += b;
+        invRefund += t;
+        buyP.add(Math.max(0, b - buyDebt), m);
+        buyDebt = Math.max(0, buyDebt - b);
+        invP.add(Math.max(0, t - invDebt), m);
+        invDebt = Math.max(0, invDebt - t);
+      }
+      yearRent = 0;
+      yearLoanInterest = 0;
+      out.push(snap(m + 1));
+    }
   }
   return Object.assign(out, { firstMonth });
 }
