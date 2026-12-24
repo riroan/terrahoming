@@ -7,15 +7,14 @@ import { SessionGuard } from '@/components/SessionGuard';
 import { OfflineNote } from '@/components/OfflineNote';
 import { RestFonts } from '@/components/RestFonts';
 import { APP_FONT } from '@/lib/fontFiles';
-
-const DESCRIPTION = 'LTV, 시가별 주담대 한도, 스트레스 DSR로 실제 대출 한도와 필요한 현금을 계산하고, 서울·경기 실거래가로 살 수 있는 동네를 찾아요.';
+import { DESCRIPTION, OPEN_GRAPH } from '@/lib/share';
 
 export const metadata: Metadata = {
   // 공유 미리보기 이미지의 절대 주소용. 이미지 빌드 때 SITE_URL(예: https://terrahoming.example.com)을 넘긴다
   metadataBase: process.env.SITE_URL ? new URL(process.env.SITE_URL) : undefined,
   title: '테라호밍 · 이 집, 내가 살 수 있을까',
   description: DESCRIPTION,
-  openGraph: { title: '테라호밍 · 이 집, 내가 살 수 있을까', description: DESCRIPTION, type: 'website', locale: 'ko_KR', siteName: '테라호밍' },
+  openGraph: OPEN_GRAPH,
   twitter: { card: 'summary_large_image' },
   applicationName: '테라호밍',
   appleWebApp: { capable: true, title: '테라호밍', statusBarStyle: 'default' },

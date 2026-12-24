@@ -55,3 +55,11 @@ test('로그인 콜백은 꾸민 X-Forwarded-Host로도 다른 사이트에 보�
   expect(res.status()).toBe(307);
   expect(res.headers()['location']).toBe('/login?error=1');
 });
+
+test('로그인 화면의 공유 미리보기 이미지는 접속한 주소로 나간다', async ({ request }) => {
+  const image = async (headers: Record<string, string>) =>
+    /property="og:image" content="([^"]+)"/.exec(await (await request.get('/login', { headers })).text())?.[1];
+  expect(await image({ 'x-forwarded-host': 'home.example.com', 'x-forwarded-proto': 'https' })).toMatch(/^https:\/\/home\.example\.com\/opengraph-image/);
+  // 주소가 될 수 없는 값이 와도 화면은 뜬다
+  expect((await request.get('/login', { headers: { 'x-forwarded-host': 'a b' } })).status()).toBe(200);
+});

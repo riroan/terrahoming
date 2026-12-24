@@ -1,11 +1,27 @@
 import type { Metadata } from 'next';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { SESSION_COOKIE, safeNext, userOfToken } from '@/lib/auth';
+import { OPEN_GRAPH } from '@/lib/share';
 import { PageIcon, StandalonePage } from '@/components/BrandMark';
 import { KeepTransferHash } from '@/components/KeepTransferHash';
 
-export const metadata: Metadata = { title: '로그인 · 테라호밍', robots: { index: false } };
+/**
+ * 로그인해야 쓰는 곳이라 링크를 보내면 미리보기는 늘 이 화면에서 읽어 간다.
+ * 빌드 때 SITE_URL을 안 넣었으면 접속한 주소로 이미지 주소를 만든다 (안 그러면 localhost:3000이 나간다)
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  const h = await headers();
+  const host = h.get('x-forwarded-host') ?? h.get('host');
+  const url = process.env.SITE_URL || (host && `${h.get('x-forwarded-proto') ?? 'http'}://${host}`);
+  // 이미지를 여기서 다시 적어야 이 주소로 나간다 (파일로 둔 opengraph-image는 레이아웃의 주소를 쓴다)
+  const image = { url: '/opengraph-image.png', width: 1200, height: 630 };
+  return {
+    title: '로그인 · 테라호밍',
+    robots: { index: false },
+    ...(url && URL.canParse(url) && { metadataBase: new URL(url), openGraph: { ...OPEN_GRAPH, images: image }, twitter: { card: 'summary_large_image', images: image } }),
+  };
+}
 
 /** 로그인하면 쓸 수 있는 것 (맨 위 메뉴의 세 화면) */
 const FEATURES: Array<{ title: string; body: string; href: string }> = [
