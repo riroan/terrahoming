@@ -43,9 +43,9 @@ describe('시군구 코드', () => {
   test('서울 25개구 모두 코드가 있다', () => {
     for (const g of REGULATED_AREAS.seoul) expect(LAWD_CODES[g]).toMatch(/^11\d{3}$/);
   });
-  test('경기 규제지역은 동탄구만 빠진다', () => {
-    const missing = REGULATED_AREAS.gyeonggi.filter((g) => !LAWD_CODES[g]);
-    expect(missing).toEqual(['화성시 동탄구']);
+  test('경기 규제지역도 모두 코드가 있고 겹치지 않는다', () => {
+    for (const g of REGULATED_AREAS.gyeonggi) expect(LAWD_CODES[g]).toMatch(/^41\d{3}$/);
+    expect(new Set(Object.values(LAWD_CODES)).size).toBe(Object.keys(LAWD_CODES).length);
   });
 });
 
