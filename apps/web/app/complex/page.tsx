@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { formatManwon as won } from '@terrahoming/engine';
+import { AreaTable, DealRow } from '@/components/AreaTable';
 import { ComplexActions, ComplexChart, MyFit } from '@/components/ComplexActions';
 import { kaptLine } from '@/lib/kaptLine';
 import { TopNav } from '@/components/TopNav';
@@ -77,26 +78,9 @@ export default async function ComplexPage({ searchParams }: { searchParams: Sear
       {areas.length > 0 && (
         <section aria-labelledby="areas-h" className="mt-5 rounded-2xl border border-line bg-panel p-5">
           <h2 id="areas-h" className="text-base font-bold">면적별 최근 12개월 중앙값</h2>
-          <table className="num mt-2 w-full text-sm">
-            <thead className="text-left text-[13px] text-mute">
-              <tr>
-                <th scope="col" className="py-1 font-normal">전용</th>
-                <th scope="col" className="py-1 text-right font-normal">매매 (건)</th>
-                <th scope="col" className="py-1 text-right font-normal">전세 (건)</th>
-                <th scope="col" className="py-1 text-right font-normal">전세가율</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {areas.map((a) => (
-                <tr key={a.areaM2}>
-                  <th scope="row" className="py-2 text-left font-normal">{a.areaM2}㎡</th>
-                  <td className="py-2 text-right">{a.sale != null ? `${won(a.sale)} (${a.saleCount})` : '–'}</td>
-                  <td className="py-2 text-right">{a.jeonse != null ? `${won(a.jeonse)} (${a.jeonseCount})` : '–'}</td>
-                  <td className={`py-2 text-right ${a.sale && a.jeonse && a.jeonse / a.sale >= 0.8 ? 'font-bold text-brick' : ''}`}>{a.sale && a.jeonse ? `${Math.round((a.jeonse / a.sale) * 100)}%` : '–'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="mt-2">
+            <AreaTable areas={areas} />
+          </div>
           <p className="mt-2 text-[13px] text-mute">전세는 신규 계약만. 전세가율 80% 이상은 빨간색 (깡통전세 주의)</p>
         </section>
       )}
@@ -113,7 +97,7 @@ export default async function ComplexPage({ searchParams }: { searchParams: Sear
           <h2 id="trades-h" className="text-base font-bold">최근 거래 {Math.min(trades.length, 30)}건</h2>
           <ul className="num mt-2 divide-y divide-line text-sm" aria-label="최근 매매 거래">
             {trades.slice(0, 10).map((t, i) => (
-              <TradeRow key={`${t.date}-${i}`} t={t} />
+              <DealRow key={`${t.date}-${i}`} d={t} />
             ))}
           </ul>
           {/* 처음엔 10건만, 나머지는 접어 둔다 (자바스크립트 없이) */}
@@ -122,7 +106,7 @@ export default async function ComplexPage({ searchParams }: { searchParams: Sear
               <summary className="flex min-h-11 cursor-pointer items-center text-mute">{Math.min(trades.length, 30) - 10}건 더 보기</summary>
               <ul className="num divide-y divide-line border-t border-line" aria-label="최근 매매 거래 더 보기">
                 {trades.slice(10, 30).map((t, i) => (
-                  <TradeRow key={`${t.date}-${i}`} t={t} />
+                  <DealRow key={`${t.date}-${i}`} d={t} />
                 ))}
               </ul>
             </details>
@@ -139,16 +123,5 @@ export default async function ComplexPage({ searchParams }: { searchParams: Sear
         )}
       </p>
     </main>
-  );
-}
-
-function TradeRow({ t }: { t: { date: string; areaM2: number; floor: number; price: number } }) {
-  return (
-    <li className="flex justify-between gap-3 py-2">
-      <span className="text-mute">
-        {t.date} · 전용 {t.areaM2}㎡ · {t.floor}층
-      </span>
-      <b>{won(t.price)}</b>
-    </li>
   );
 }

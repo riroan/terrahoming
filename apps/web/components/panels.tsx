@@ -479,7 +479,7 @@ export function RepaymentPanel({ input, result }: { input: PurchaseInput; result
       </div>
       <details className="mt-3 text-sm">
         <summary className="flex min-h-11 cursor-pointer items-center font-bold">연도별 표 보기</summary>
-        <div className="max-h-80 overflow-auto">
+        <div className="max-h-80 overflow-auto" role="region" aria-label="연도별 상환 표" tabIndex={0}>
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="border-b-2 border-ink text-left text-[13px] text-mute">

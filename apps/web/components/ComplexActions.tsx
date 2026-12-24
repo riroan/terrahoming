@@ -19,7 +19,7 @@ export function MyFit({ price, areaM2, place }: { price: number; areaM2: number;
   }, [price, areaM2, place]);
   return (
     // 늦게 채워져도 아래 버튼이 밀리지 않게 자리를 둔다
-    <p className="num mt-1 min-h-6 text-[15px]">
+    <p className="num mt-1 min-h-6 whitespace-normal text-[15px]">
       {r && (
         <>
           내 조건이면 <b className={r.gap < 0 ? 'text-brick' : 'text-ok'}>{r.gap < 0 ? `현금 ${won(-r.gap)} 부족` : `현금 ${won(r.gap)} 남음`}</b>

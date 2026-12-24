@@ -96,8 +96,8 @@ test('시세 지도: 단지를 누르면 카드가 지도 위에 보이고, 자�
   await expect(card.getByRole('button', { name: '이 값으로 살 수 있나 보기' })).toBeInViewport({ ratio: 1 });
   // 면적별 매매·전세 중앙값과 전세가율 (전세만 있는 면적은 매매·전세가율이 비어 있다)
   const areas = card.getByRole('table', { name: /면적별 최근 12개월 중앙값/ });
-  await expect(areas.getByRole('row', { name: /^84㎡/ })).toHaveText(/84㎡\s*9억 5,000만 \(4\)\s*6억 1,000만 \(5\)\s*64%/);
-  await expect(areas.getByRole('row', { name: /^114㎡/ })).toHaveText(/114㎡\s*–\s*8억 \(1\)\s*–/);
+  await expect(areas.getByRole('row', { name: /^84㎡/ })).toHaveText(/84㎡\s*9억 5,000만\s*4건\s*6억 1,000만\s*5건\s*64%/);
+  await expect(areas.getByRole('row', { name: /^114㎡/ })).toHaveText(/114㎡\s*–\s*8억\s*1건\s*–/);
   // 좁은 휴대폰에서도 표가 카드 밖으로 넘치지 않는다
   await page.setViewportSize({ width: 320, height: 667 });
   expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
@@ -177,7 +177,7 @@ test('시세 지도: 단지 이름으로 찾으면 그 단지로 가서 카드�
   await page.getByRole('list', { name: '찾은 단지' }).getByRole('button', { name: /가단지 강남구 역삼동/ }).click();
   await expect(page.getByRole('dialog', { name: '가단지 최근 거래' })).toBeVisible();
   await page.getByText('최근 거래 2건').click();
-  await expect(page.getByRole('list', { name: '최근 거래' }).getByText('26-09-20 · 59.9㎡ · 3층')).toBeVisible();
+  await expect(page.getByRole('list', { name: '최근 거래' }).getByText('26.09.20 · 59.9㎡ · 3층')).toBeVisible();
   await expect(page.getByRole('link', { name: '카카오맵에서 주변 보기' })).toHaveAttribute('href', 'https://map.kakao.com/link/map/%EA%B0%80%EB%8B%A8%EC%A7%80,37.5,127.04');
   await expect(box).toHaveValue('');
   // 빌라에서는 단지 검색을 숨긴다 (빌라는 단지 좌표가 없다)
@@ -934,4 +934,37 @@ test('지도를 보던 중 자료를 못 받으면 그린 핀은 두고 다시 �
   down = false;
   await card.getByRole('button', { name: '다시 불러오기' }).click();
   await expect(card.getByText('최근 거래 2건')).toBeVisible();
+});
+
+test('시세 지도: 320px에서 금액이 긴 단지도 카드의 표와 거래 목록이 겹치거나 넘치지 않는다', async ({ page }) => {
+  await mockMap(page);
+  await page.setViewportSize({ width: 320, height: 693 });
+  await page.route('**/api/market/complex-trades?**', (r) =>
+    r.fulfill({ json: { trades: [{ date: '2026-11-07', price: 164_412, areaM2: 114.97, floor: 13 }, { date: '2026-09-20', price: 1_123_456, areaM2: 114.97, floor: 22 }],
+      areas: [{ areaM2: 114, sale: 1_162_849, saleCount: 14, jeonse: 148_927, jeonseCount: 111 }] } }),
+  );
+  await page.goto('/map');
+  await page.getByRole('button', { name: /^강남 / }).click();
+  await page.getByRole('button', { name: /^역삼동/ }).click();
+  await page.getByRole('button', { name: /^가단지 .*최근 거래/ }).click();
+  const card = page.getByRole('dialog', { name: '가단지 최근 거래' });
+  const table = card.getByRole('table');
+  await expect(table).toContainText('116억 2,849만');
+  await card.getByText('최근 거래 2건').click();
+  const bad = await card.evaluate((el) => {
+    const out: string[] = [];
+    const box = el.getBoundingClientRect();
+    for (const row of el.querySelectorAll('tr, li')) {
+      const parts = [...row.children].map((c) => {
+        const r = document.createRange();
+        r.selectNodeContents(c);
+        return r.getBoundingClientRect();
+      });
+      parts.forEach((p, i) => {
+        if (p.right > box.right - 8 || (i > 0 && p.left < parts[i - 1]!.right)) out.push(row.textContent!);
+      });
+    }
+    return out;
+  });
+  expect(bad).toEqual([]);
 });

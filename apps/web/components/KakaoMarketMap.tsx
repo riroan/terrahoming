@@ -2,6 +2,7 @@
 
 import { useOtherTab } from '@/lib/otherTab';
 import { fetchJson } from '@/lib/fetchJson';
+import { AreaTable, DealRow } from './AreaTable';
 import { Retry } from './Retry';
 import { kaptLine, type KaptSummary } from '@/lib/kaptLine';
 import { useEffect, useRef, useState } from 'react';
@@ -616,11 +617,11 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
             {picked.kapt && <p className="mt-0.5 break-words text-sm text-mute">{kaptLine(picked.kapt)}</p>}
             {picked.lastPrice != null && (
               <>
-                <p className="num mt-2 text-lg font-bold">
-                  {won(picked.lastPrice)} <span className="text-sm font-normal text-mute">전용 {picked.lastArea}㎡{picked.lastDate ? ` · ${picked.lastDate.slice(2).replace(/-/g, '.')}` : ''}</span>
+                <p className="num mt-2 whitespace-normal text-lg font-bold">
+                  <span className="whitespace-nowrap">{won(picked.lastPrice)}</span> <span className="whitespace-nowrap text-sm font-normal text-mute">전용 {picked.lastArea}㎡{picked.lastDate ? ` · ${picked.lastDate.slice(2).replace(/-/g, '.')}` : ''}</span>
                 </p>
                 {maxPrice > 0 && (
-                  <p className={`num text-sm font-bold ${picked.lastPrice <= maxPrice ? 'text-ok' : 'text-brick'}`}>
+                  <p className={`num whitespace-normal text-sm font-bold ${picked.lastPrice <= maxPrice ? 'text-ok' : 'text-brick'}`}>
                     {picked.lastPrice <= maxPrice ? `내 최대 매매가 안이에요 (${won(maxPrice - picked.lastPrice)} 여유)` : `내 최대 매매가보다 ${won(picked.lastPrice - maxPrice)} 비싸요`}
                   </p>
                 )}
@@ -653,40 +654,17 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
               </a>
             </div>
             {areas.length > 0 && (
-              <div className="mt-2 max-h-40 overflow-y-auto">
-                <table className="num w-full text-sm">
-                  <caption className="pb-1 text-left text-mute">면적별 최근 12개월 중앙값 (거래 수)</caption>
-                  <thead className="text-xs text-mute">
-                    <tr>
-                      <th scope="col" className="text-left font-normal">전용</th>
-                      <th scope="col" className="text-right font-normal">매매</th>
-                      <th scope="col" className="text-right font-normal">전세</th>
-                      <th scope="col" className="text-right font-normal">전세가율</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {areas.map((a) => (
-                      <tr key={a.areaM2}>
-                        <th scope="row" className="py-0.5 text-left font-normal text-mute">{a.areaM2}㎡</th>
-                        <td className={`text-right ${a.sale != null && maxPrice > 0 && a.sale <= maxPrice ? 'font-bold text-ok' : ''}`}>{a.sale != null ? `${won(a.sale)} (${a.saleCount})` : '–'}</td>
-                        <td className="text-right">{a.jeonse != null ? `${won(a.jeonse)} (${a.jeonseCount})` : '–'}</td>
-                        <td className="text-right">{a.sale && a.jeonse ? `${Math.round((a.jeonse / a.sale) * 100)}%` : '–'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="mt-2 max-h-40 overflow-y-auto" role="region" aria-label="면적별 중앙값" tabIndex={0}>
+                <AreaTable areas={areas} maxPrice={maxPrice} caption="면적별 최근 12개월 중앙값 (거래 수)" />
               </div>
             )}
             {dealsFailed && <Retry className="mt-2 text-warn" onRetry={() => setDealsTry((x) => x + 1)}>최근 거래를 불러오지 못했어요.</Retry>}
             {deals.length > 1 && (
               <details className="mt-1 text-sm">
                 <summary className="flex min-h-9 cursor-pointer items-center text-mute">최근 거래 {deals.length}건</summary>
-                <ul className="num max-h-36 overflow-y-auto" aria-label="최근 거래">
+                <ul className="num max-h-36 overflow-y-auto" aria-label="최근 거래" tabIndex={0}>
                   {deals.map((d, i) => (
-                    <li key={i} className="flex justify-between gap-3 py-0.5">
-                      <span className="text-mute">{d.date.slice(2)} · {d.areaM2}㎡ · {d.floor}층</span>
-                      <b className={maxPrice > 0 && d.price <= maxPrice ? 'text-ok' : ''}>{won(d.price)}</b>
-                    </li>
+                    <DealRow key={i} d={d} ok={maxPrice > 0 && d.price <= maxPrice} className="py-0.5" />
                   ))}
                 </ul>
               </details>
