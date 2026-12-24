@@ -611,7 +611,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
             id: String(o.id ?? i),
             name: String(o.name ?? `은행 ${i + 1}`).slice(0, 20),
             amount: typeof o.amount === 'number' && o.amount > 0 ? o.amount : null,
-            ratePct: typeof o.ratePct === 'number' && o.ratePct > 0 && o.ratePct < 30 ? o.ratePct : null,
+            ratePct: typeof o.ratePct === 'number' && o.ratePct > 0 && o.ratePct <= YEARLY_MAX ? o.ratePct : null,
             prepayFeePct: typeof o.prepayFeePct === 'number' && o.prepayFeePct >= 0 ? o.prepayFeePct : 1.2,
             upfront: typeof o.upfront === 'number' && o.upfront >= 0 ? o.upfront : 0,
           }));

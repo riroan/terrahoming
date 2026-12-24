@@ -1617,3 +1617,14 @@ test('갈아타기: 기존 집을 팔아도 대출을 다 못 갚으면 모자�
   await expect(page.getByRole('note').filter({ hasText: '더 필요해요' })).toContainText('2,220만');
   await expect(page.getByText('−2,220만원', { exact: true })).toBeVisible();
 });
+
+test('은행 견적 비교: 상한(30%)까지 적은 금리도 새로고침하면 남아 있다', async ({ page }) => {
+  await openWithExample(page);
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '대출' }).click();
+  await page.getByRole('tab', { name: '은행 견적 비교' }).click();
+  await expect(page.getByText('금리를 넣으면 비교해요.')).toBeVisible();
+  await page.locator('#offer-rate-0').fill('30');
+  await page.locator('#offer-rate-0').blur();
+  await page.reload();
+  await expect(page.locator('#offer-rate-0')).toHaveValue('30');
+});
