@@ -32,8 +32,8 @@ export { purchaseSchedule, DEFAULT_SCHEDULE, type ScheduleOptions, type Schedule
 export { amortize, type RepaymentMethod, type Amortization, type AmortizationYear } from './amortization';
 export { savingsPlan, requiredMonthlySaving, type SavingsPlanInput, type SavingsPlan, type SavingsPoint } from './savings';
 export { TAX_2026, TAX_2027_PROVISIONAL, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL, taxRulesOn, holdingRulesOn, type TaxRules, type Bracket } from './rules/tax';
-export { POLICY_PRODUCTS, POLICY_VERIFY, type PolicyProduct } from './rules/policy';
-export { checkPolicyLoans, type HouseholdInput, type PolicyCheck } from './policy';
+export { POLICY_DTI_PCT, POLICY_PRODUCTS, POLICY_VERIFY, type PolicyProduct } from './rules/policy';
+export { checkPolicyLoans, policyIncomeCap, type HouseholdInput, type PolicyCheck } from './policy';
 export { progressive, capitalGainsOnSale, saleGain, holdingTax, type SaleInput, type SaleResult, type HoldingTaxResult, type HoldingTaxOptions } from './tax';
 export { rentVsBuy, rentFromConversion, type RentVsBuyInput, type RentVsBuyResult } from './rentVsBuy';
 export { readiness, READINESS_STAGES, type Readiness, type ReadinessCheck, type ReadinessStage, type ReadinessOptions } from './readiness';

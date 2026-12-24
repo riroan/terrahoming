@@ -25,7 +25,7 @@ import {
   type RepaymentMethod,
   type RuleSet,
 } from '@terrahoming/engine';
-import { Help, LineChart, NumberInput, MoneyInput, Select, field, labelCls, YEARLY_MAX } from './ui';
+import { Help, LineChart, NumberInput, MoneyInput, Select, field, labelCls, YEARLY_MAX, span } from './ui';
 import { downloadIcs, type DayEvent } from './ics';
 import { RATE_TYPE_NAME, addDealDays, fmtDealDate, isWeekend, loadDealDates, saveDealDates, type CurrentHome } from './panels3';
 import { useJson } from './marketData';
@@ -630,7 +630,6 @@ export function SavingsPanel({ input: base, rules, reverse = false, children }: 
     [input, ret, growth, incomeGrowth, rules],
   );
   const today = new Date();
-  const span = (m: number) => [Math.floor(m / 12) > 0 ? `${Math.floor(m / 12)}년` : '', m % 12 > 0 ? `${m % 12}개월` : ''].filter(Boolean).join(' ');
   const when = (m: number) => {
     const d = new Date(today.getFullYear(), today.getMonth() + m, 1);
     return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;

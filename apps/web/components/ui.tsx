@@ -238,6 +238,9 @@ export function MoneyInput(props: {
 }
 
 /** 숫자 입력. value가 null이면 빈칸 */
+/** 개월 수를 '14년', '1년 3개월', '5개월'로 */
+export const span = (m: number) => [Math.floor(m / 12) > 0 ? `${Math.floor(m / 12)}년` : '', m % 12 > 0 ? `${m % 12}개월` : ''].filter(Boolean).join(' ') || '0개월';
+
 /** 연 금리·상승률·수익률의 한도(%). 4.5를 45로 잘못 넣고 30년을 복리로 굴리면 말이 안 되는 금액이 된다 */
 export const YEARLY_MAX = 30;
 const UNIT_MAX: Record<string, number> = { '%': 100, 년: 100, 년째: 100, 세: 150, 일: 3_650, '㎡': 1_000 };

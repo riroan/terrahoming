@@ -6,6 +6,8 @@ import {
   LEASE_RULES,
   annualPayment,
   checkPolicyLoans,
+  policyIncomeCap,
+  POLICY_DTI_PCT,
   formatManwon as won,
   holdingTax,
   rentVsBuy,
@@ -106,13 +108,15 @@ export function PolicyPanel({ input, result, household, onHousehold, onTryPrice 
     return out;
   }, [checks, input.owner, input.region, input.price, input.annualIncome, newlywed, newborn, dualIncome, netAssets, input.over85, singleAge]);
   const best = checks.filter((c) => c.eligible).sort((a, b) => b.amount - a.amount)[0];
+  // 상품 한도는 되지만 소득으로 보면(DTI) 그만큼 안 나올 수 있다
+  const byIncome = best ? policyIncomeCap(input.annualIncome, input.otherAnnualDebt + (input.creditBalance * input.creditRatePct) / 100, best.product.typicalRatePct, Math.min(input.termYears, 30)) : 0;
   // 미혼 1인 가구인데 나이가 비어 있으면 나이 조건으로 '해당 안 됨'을 띄우지 않고 먼저 채우게 한다
   const ageMissing = !newlywed && Boolean(household.single) && household.age === undefined;
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <div className="grid content-start gap-1">
-        <p className="flex items-center gap-0.5 mb-2 text-sm text-mute">가구 조건<Help term="정책대출 기준">정책대출은 DSR 대신 DTI(60%)와 상품별 세부 요건(전용면적, 순자산, 대출 시점)을 봐요. 기준은 2025년 6·27 대책 이후 수치이며 공식 원문 대조 전이라 신청 전에 꼭 확인하세요.</Help></p>
+        <p className="flex items-center gap-0.5 mb-2 text-sm text-mute">가구 조건<Help term="정책대출 기준">정책대출은 DSR 대신 DTI({POLICY_DTI_PCT}%)와 상품별 세부 요건(전용면적, 순자산, 대출 시점)을 봐요. 기준은 2025년 6·27 대책 이후 수치이며 공식 원문 대조 전이라 신청 전에 꼭 확인하세요.</Help></p>
         <Check id="nw" label="혼인 7년 이내 신혼부부" checked={newlywed} onChange={(v) => set({ newlywed: v })} />
         <Check id="nb" label="2년 안에 출산(입양)" checked={newborn} onChange={(v) => set({ newborn: v })} />
         {newborn && <p className="-mt-1 mb-1 pl-8 text-[13px] text-mute">출산 예정이면 아이가 태어난 뒤에 신청할 수 있어요. 잔금일을 출산 뒤로 잡을 수 있는지 확인하세요.</p>}
@@ -144,6 +148,11 @@ export function PolicyPanel({ input, result, household, onHousehold, onTryPrice 
             <>
               <b>{best.product.name}</b>{euroRo(best.product.name)} 최대 <b className="num text-brick">{won(best.amount)}</b>까지 빌릴 수 있어요.
               {best.amount > result.loan ? ` 일반 주담대 한도(${won(result.loan)})보다 ${won(best.amount - result.loan)} 많아요.` : ` 일반 주담대 한도는 ${won(result.loan)}이에요.`}
+              {byIncome < best.amount && (
+                <span className="mt-1 block font-bold text-brick">
+                  {byIncome > 0 ? `다만 소득으로 보면(DTI ${POLICY_DTI_PCT}%) 약 ${won(byIncome)}까지로 줄어들 수 있어요.` : `다만 갚을 소득이 있어야 해서(DTI ${POLICY_DTI_PCT}%) 지금 소득으로는 받기 어려워요.`}
+                </span>
+              )}
             </>
           ) : (
             <>

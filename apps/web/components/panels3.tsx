@@ -19,7 +19,7 @@ import {
   type ReadinessStage,
   type RuleSet,
 } from '@terrahoming/engine';
-import { Help, LineChart, MoneyInput, NumberInput, focusNext } from './ui';
+import { Help, LineChart, MoneyInput, NumberInput, focusNext, span } from './ui';
 
 export const RATE_TYPE_NAME = { variable: '변동형', mixed: '혼합형', periodic: '주기형', fixed: '고정형' } as const;
 
@@ -201,13 +201,13 @@ export function PrepayPanel({ input, result }: { input: PurchaseInput; result: P
         <div>
           <p className="flex items-center gap-0.5 text-sm text-mute">원래보다<Help term="갚을까 굴릴까">더 갚을 돈을 대출 금리({input.ratePct}%)보다 높은 수익률로 굴릴 자신이 없다면 갚는 쪽이 확실한 수익이에요. 다만 비상금은 먼저 남겨 두세요.</Help></p>
           <p className="text-[clamp(26px,3.6vw,40px)] font-extrabold leading-tight">
-            <span className="num">{Math.floor(saved / 12)}년 {saved % 12}개월</span> 빨리,{' '}
+            <span className="num">{span(saved)}</span> 빨리,{' '}
             <span className="num text-brick">{won(Math.max(0, x.netSaving))}원</span> 덜 내요
           </p>
           {x.fees > 0 && <p className="text-[13px] text-mute">아낀 이자에서 중도상환수수료를 뺀 금액이에요.</p>}
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(8.5em,1fr))] sm:gap-3">
             {[
-              ['다 갚는 시점', `${Math.floor(x.months / 12)}년 ${x.months % 12}개월`],
+              ['다 갚는 시점', span(x.months)],
               ['아낀 이자', won(x.baseTotalInterest - x.totalInterest)],
               ...(x.fees > 0 ? [['중도상환수수료', won(x.fees)]] : []),
             ].map(([k, v]) => (
@@ -550,7 +550,7 @@ export function ProgressLog({ cash, needed, stage }: { cash: number; needed: num
             {months}개월 동안 한 달 평균 <b className="num">{perMonth >= 0 ? '+' : '−'}{won(Math.abs(perMonth))}</b>
             {eta !== null ? (
               <>
-                {' '}· 이 속도면 <b className="num text-brick">{Math.floor(eta / 12) > 0 ? `${Math.floor(eta / 12)}년 ` : ''}{eta % 12}개월</b> 뒤 필요 현금에 닿아요
+                {' '}· 이 속도면 <b className="num text-brick">{span(eta)}</b> 뒤 필요 현금에 닿아요
                 {/* 위 저축 로드맵은 넣은 월 저축과 집값·소득 상승을 따지므로 날짜가 다를 수 있다 */}
                 <span className="block text-[13px] text-mute">기록한 실제 속도로, 지금 집값 기준이에요.</span>
               </>

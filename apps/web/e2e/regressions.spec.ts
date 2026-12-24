@@ -117,3 +117,20 @@ test('뒤로 가면 보던 자리로 돌아온다 (시세 지도는 자료가 �
   await page.waitForURL(/\/decide$/);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(5);
 });
+
+test('정책대출: 소득으로 보면 덜 나올 수 있을 때 알리고, 소득이 넉넉하면 알리지 않는다', async ({ page }) => {
+  const open = async (annualIncome: number) => {
+    await page.goto('/login');
+    await page.evaluate((income) => {
+      sessionStorage.setItem('homeready.tab', 'policy');
+      localStorage.setItem('homeready.calculator.v2', JSON.stringify({ province: 'seoul', district: '노원구', mode: 'forward', input: { price: 60000, cash: 40000, annualIncome: income, region: 'regulated', owner: 'firstTime', lender: 'bank', ratePct: 4, termYears: 30 } }));
+    }, annualIncome);
+    await page.goto('/');
+    await page.getByText('가구 조건').waitFor();
+  };
+  await open(2_400);
+  await expect(page.getByText(/다만 소득으로 보면\(DTI 60%\) 약 [\d억,만 ]+까지로 줄어들 수 있어요/)).toBeVisible();
+  await open(6_500);
+  await expect(page.getByText(/까지 빌릴 수 있어요/).first()).toBeVisible();
+  await expect(page.getByText(/다만 소득으로 보면/)).toHaveCount(0);
+});

@@ -302,7 +302,7 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
               </p>
             </details>
             <p className="mt-3 border-l-[3px] border-line px-3 py-1 text-[13px] text-mute">
-              참고용 계산이에요. 주식은 해마다 크게 출렁이고, 집은 살 곳이라는 쓰임새가 있지만 쉽게 팔 수 없어요. 대출 한도와 세금은 지금 규칙 기준이에요.
+              참고용 계산이에요. 주식은 해마다 크게 출렁이고, 집은 살 곳이라는 쓰임새가 있지만 쉽게 팔 수 없어요. 대출 한도는 지금 규칙, 세금은 앞으로 바뀌기로 정해진 것까지 넣은 기준이에요.
             </p>
           </>
         )}

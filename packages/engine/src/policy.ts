@@ -1,5 +1,6 @@
 import { comma } from './format';
-import { POLICY_LTV, POLICY_PRODUCTS, type PolicyProduct } from './rules/policy';
+import { principalFromAnnual } from './loan';
+import { POLICY_DTI_PCT, POLICY_LTV, POLICY_PRODUCTS, type PolicyProduct } from './rules/policy';
 import type { OwnerStatus, Region } from './types';
 
 export interface HouseholdInput {
@@ -35,6 +36,15 @@ export interface PolicyCheck {
   /** 대출 가능액 = min(상품 한도, 매매가 × LTV), 자격이 없으면 0 */
   amount: number;
   ltvPct: number;
+}
+
+/**
+ * 소득으로 본(DTI) 정책대출 가능액. 상품 한도(amount)와 따로 두고, 이보다 많으면 '줄어들 수 있다'고 알리는 데 쓴다.
+ * otherAnnual: 다른 대출에 1년 동안 내는 돈
+ */
+export function policyIncomeCap(annualIncome: number, otherAnnual: number, ratePct: number, years: number): number {
+  const room = (Math.max(0, annualIncome) * POLICY_DTI_PCT) / 100 - Math.max(0, otherAnnual);
+  return Math.floor(principalFromAnnual(room, ratePct, years) / 100) * 100;
 }
 
 /** 화면 표기와 같은 '5억 1,100만' 꼴 */

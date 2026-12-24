@@ -167,7 +167,9 @@ export function BudgetPanel({ input, result, rules, dualIncome = false }: { inpu
           {won(Math.abs(living === null ? beforeLiving : b.left))}원
         </p>
         <p className={`mt-1 text-sm ${tight ? 'font-bold text-brick' : 'text-mute'}`}>
-          실수령액의 {Math.round(b.housingSharePct)}%가 집(대출 원리금·보유세·관리비)에 나가요.
+          {takeHome > 0
+            ? `실수령액의 ${Math.round(b.housingSharePct)}%가 집(대출 원리금·보유세·관리비)에 나가요.`
+            : `소득 없이 집(대출 원리금·보유세·관리비)에 매달 ${won(result.monthlyPayment + taxYear / 12 + mgmt)}이 나가요.`}
           {tight ? ' 40%를 넘으면 금리가 오르거나 수입이 줄 때 버티기 어려워요.' : ''}
         </p>
         {shown.length > 0 && (

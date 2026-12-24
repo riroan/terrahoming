@@ -32,9 +32,9 @@ test('횟수 제한: 창 안에서만 세고, IPv6는 한 집(/64)을 하나로 
   expect(allow('t1', 'b', 2, 1000, t)).toBe(true);
   expect(allow('t1', 'a', 2, 1000, t + 1000)).toBe(true);
   // 주소를 많이 바꿔도 상한까지만 기억하고 느려지지 않는다
-  const began = Date.now();
+  const began = process.cpuUsage(); // 벽시계로 재면 다른 검사가 바쁠 때 틀린다
   for (let i = 0; i < 50_000; i++) allow('t2', `k${i}`, 1, 1000, t);
-  expect(Date.now() - began).toBeLessThan(2_000);
+  expect(process.cpuUsage(began).user / 1000).toBeLessThan(2_000);
   expect(allow('t2', 'k49999', 1, 1000, t)).toBe(false);
   expect(oneHost('2001:db8:1:2:3:4:5:6')).toBe(oneHost('2001:0db8:1:2::9'));
   expect(oneHost('2001:db8:1:2::1')).not.toBe(oneHost('2001:db8:1:3::1'));

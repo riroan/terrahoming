@@ -86,5 +86,8 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
 
 export const POLICY_VERIFY = ['income', 'priceLimit', 'cap', 'netAssetLimit', 'single', 'rateNote', 'typicalRatePct'];
 
+/** 정책대출 심사에서 보는 총부채상환비율(DTI) %: 이 대출 원리금과 다른 대출 이자가 연소득에서 차지하는 비율 */
+export const POLICY_DTI_PCT = 60;
+
 /** 정책대출의 LTV: 생애최초는 지방 80%, 그 밖은 70% */
 export const POLICY_LTV = { firstTimeLocal: 80, default: 70 };
