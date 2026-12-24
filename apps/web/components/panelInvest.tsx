@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { buyVsInvest, buyVsInvestBreakEven, comma, formatManwon as won, INVEST_TAX, taxRulesOn, type BuyVsInvestInput, type InvestAccount, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
+import { buyVsInvest, buyVsInvestBreakEven, comma, formatManwon as won, INVEST_TAX, holdingRulesOn, taxRulesOn, type TaxRulesAt, type BuyVsInvestInput, type InvestAccount, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
 import { Help, LineChart, MoneyInput, NumberInput, Select, YEARLY_MAX } from './ui';
 import { useDecideShared } from '@/lib/decideShared';
 import { yearEndProfile } from '@/lib/yearEndProfile';
@@ -17,10 +17,13 @@ const ACCOUNTS: ReadonlyArray<readonly [InvestAccount, string]> = [
   ['isa', 'ISA'],
   ['domestic', '국내주식'],
 ];
-/** 지금 사서 m개월 뒤에 적용되는 세금 규칙 (양도세·종부세가 2027~2029년에 차례로 바뀐다) */
-const lawAt = (m: number) => {
-  const d = new Date();
-  return taxRulesOn(new Date(d.getFullYear(), d.getMonth() + m, 1));
+/** 지금 샀을 때 적용되는 세금 규칙: m개월 뒤에 팔 때와 k번째 보유세 (양도세·종부세가 2027~2029년에 차례로 바뀐다) */
+const lawAt: TaxRulesAt = {
+  sale: (m) => {
+    const d = new Date();
+    return taxRulesOn(new Date(d.getFullYear(), d.getMonth() + m, 1));
+  },
+  holding: (k) => holdingRulesOn(undefined, k),
 };
 
 interface Saved { years: number; growth: number; stock: number; account: InvestAccount; wolse: boolean; deposit: number | null; rent: number; jeonseRate: number; rentGrowth: number; /** 매달 쓸 수 있는 돈 (null이면 두 쪽 첫 달 주거비 중 큰 쪽) */ budget: number | null; budgetGrowth: number }
@@ -217,7 +220,7 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
             </div>
             <p className="mt-2 text-[15px]" role="status">
               <b>{buyWins ? '집을 사는 쪽' : '주식 쪽'}이 {won(Math.round(Math.abs(x.buyAdvantage) / 100) * 100)} 많아요.</b>{' '}
-              {x.crossYear === null ? '기간 안에는 매수가 앞서지 못해요.' : x.crossYear <= 1 ? '' : `${x.crossYear}년째부터 매수가 앞서요.`}
+              {x.crossYear === null ? (x.points.slice(1).some((p) => p.buy > p.invest) ? '중간에는 매수가 앞서는 때도 있어요.' : '기간 안에는 매수가 앞서지 못해요.') : x.crossYear <= 1 ? '' : `${x.crossYear}년째부터 매수가 앞서요.`}
             </p>
             <ul className="mt-1 grid gap-0.5 text-sm text-mute">
               {/* 매수 쪽도 주식을 가지므로 방향은 엔진이 알려 준다 */}

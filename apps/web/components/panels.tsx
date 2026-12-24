@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useKept } from '@/lib/kept';
 import {
   DEAL_RULES,
@@ -145,6 +145,10 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
 }
 
 /* ───────── 대금 일정 ───────── */
+/** 이 단계에 낼 돈을 무엇으로 내나. 대출이 잔금보다 크면 남는 대출금이 나에게 온다 */
+const paidWith = (st: { fromCash: number; fromLoan: number }) =>
+  st.fromCash < -0.5 ? `대출 ${won(st.fromLoan)}으로 내고 ${won(-st.fromCash)} 남음` : `내 현금 ${won(st.fromCash)}${st.fromLoan > 0 ? ` + 대출 ${won(st.fromLoan)}` : ''}`;
+
 export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rulesEnd, rulesLabel }: {
   input: PurchaseInput;
   result: PurchaseResult;
@@ -174,8 +178,6 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
     setBalanceDaysRaw(d.balanceDays);
     setLeaseEndRaw(d.leaseEnd);
     setHomeRaw(d.home);
-    // 기본 계약일(2주 뒤)을 저장해 두어야 날이 바뀌어도 두 탭 날짜가 같다
-    saveDealDates({ contract: d.contract });
   }, []);
   const setBalanceDays = (v: number) => {
     setBalanceDaysRaw(v);
@@ -213,7 +215,7 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <div className="grid content-start gap-3">
         {input.presale && <p className="rounded-lg bg-stone px-3 py-2 text-sm">분양은 보통 중도금을 집단대출로 내고 잔금은 입주(2~3년 뒤) 때 내서 이 일정(일반 매매)과 달라요. 결과의 &lsquo;분양 대금 나눠 내기&rsquo;를 보세요.</p>}
-        <NumberInput id="dep" label="계약금 비율" unit="%" value={depositPct} step={1} onChange={(v) => setDeposit(Math.min(100, v))} />
+        <NumberInput id="dep" label="계약금 비율" unit="%" value={depositPct} step={1} onChange={(v) => { const d = Math.min(100, v); setDeposit(d); if (middlePct > 100 - d) setMiddle(100 - d); }} />
         {saleCash > 0 && (
           <fieldset className="grid gap-0.5">
             <legend className="mb-1 text-sm text-mute">기존 집 판 돈 {won(saleCash)}은 언제 들어오나요</legend>
@@ -231,7 +233,7 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
             ))}
           </fieldset>
         )}
-        <NumberInput id="mid" label="중도금 비율" unit="%" value={middlePct} step={5} onChange={(v) => setMiddle(Math.min(90, v))} />
+        <NumberInput id="mid" label="중도금 비율" unit="%" value={middlePct} step={5} onChange={(v) => setMiddle(Math.min(90, 100 - depositPct, v))} />
         <NumberInput
           id="bal"
           label="계약 후 잔금까지"
@@ -322,8 +324,7 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
                   <p className="text-[13px] text-warn">6월 1일까지 잔금을 치르면 올해 재산세·종부세를 내가 내요. 6월 2일 이후로 잡으면 매도인 몫이에요.</p>
                 )}
                 <p className="mt-0.5 text-sm tabular-nums">
-                  내 현금 {won(st.fromCash)}
-                  {st.fromLoan > 0 && ` + 대출 ${won(st.fromLoan)}`} · 누적 현금 {won(st.cashUsedToDate)}
+                  {paidWith(st)} · 누적 현금 {won(st.cashUsedToDate)}
                 </p>
                 {st.id === 'balance' && contract && rulesEnd && isoDate(addDealDays(contract, st.day)) > rulesEnd && (
                   <p className="text-[13px] text-warn">
@@ -363,7 +364,7 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
               const ev: DayEvent[] = s.steps.map((st) => ({
                 date: isoDate(addDealDays(contract, st.day)),
                 title: `${st.label} ${won(st.amount)}`,
-                description: `내 현금 ${won(st.fromCash)}${st.fromLoan > 0 ? ` + 대출 ${won(st.fromLoan)}` : ''}. ${st.note}`,
+                description: `${paidWith(st)}. ${st.note}`,
               }));
               // 거래 신고는 보통 중개사가 하지만, 자금조달계획서는 내가 써서 줘야 한다
               ev.push({ date: isoDate(addDealDays(contract, DEAL_RULES.reportDays)), title: '거래 신고·자금조달계획서 기한', description: `계약일부터 ${DEAL_RULES.reportDays}일 안에 신고해야 해요. 규제지역이거나 ${won(DEAL_RULES.fundingPlanMinPriceNonRegulated)} 이상이면 자금조달계획서도 내요.` });
@@ -516,7 +517,7 @@ const SAVINGS_PCTS = [20, 30, 40, 50];
 /** 목표 시점(년)별로 매달 얼마가 필요한가 */
 const SAVINGS_YEARS = [3, 5, 7, 10];
 /** reverse: '얼마짜리까지 되나' 결과라 집값이 곧 지금 살 수 있는 값이다 → 목표 집값을 따로 받는다 */
-export function SavingsPanel({ input: base, rules, reverse = false }: { input: PurchaseInput; rules: RuleSet; reverse?: boolean }) {
+export function SavingsPanel({ input: base, rules, reverse = false, children }: { input: PurchaseInput; rules: RuleSet; reverse?: boolean; /** 목표 집값에 지금 필요한 현금을 받아 아래에 그릴 것 (진행 기록) */ children?: (cashNeeded: number) => ReactNode }) {
   // 기본 목표: 지금 최대 매매가보다 30% 비싼 집 (1,000만 단위 올림)
   const defaultTarget = Math.max(1000, Math.ceil((base.price * 1.3) / 1000) * 1000);
   // 직접 바꾸기 전까지는 최대 매매가를 따라간다 (현금·소득을 바꿔도 목표가 뒤처지지 않게)
@@ -636,6 +637,7 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
   };
   const pts = plan.points;
   return (
+    <>
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <div className="grid content-start gap-3">
         {reverse && (
@@ -827,6 +829,8 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
         )}
       </div>
     </div>
+      {children?.(pts[0]?.cashNeeded ?? 0)}
+    </>
   );
 }
 

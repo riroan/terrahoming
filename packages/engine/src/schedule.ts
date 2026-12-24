@@ -22,7 +22,7 @@ export interface ScheduleStep {
   amount: number;
   /** 그중 대출로 내는 금액 */
   fromLoan: number;
-  /** 그중 내 현금으로 내는 금액 */
+  /** 그중 내 현금으로 내는 금액. 대출이 잔금보다 크면 음수 (남는 대출금이 나에게 온다) */
   fromCash: number;
   /** 이 단계까지 쓴 내 현금 누계 */
   cashUsedToDate: number;
@@ -44,9 +44,8 @@ export interface PurchaseSchedule {
  */
 export function purchaseSchedule(r: PurchaseResult, cash: number, opts: ScheduleOptions = DEFAULT_SCHEDULE, lateCash = 0): PurchaseSchedule {
   const deposit = (r.price * opts.depositPct) / 100;
-  const middle = (r.price * opts.middlePct) / 100;
+  const middle = (r.price * Math.min(opts.middlePct, 100 - opts.depositPct)) / 100;
   const balance = Math.max(0, r.price - deposit - middle);
-  const loanAtBalance = Math.min(r.loan, balance);
   const steps: ScheduleStep[] = [];
   let used = 0;
   const push = (s: Omit<ScheduleStep, 'cashUsedToDate'>) => {
@@ -63,8 +62,8 @@ export function purchaseSchedule(r: PurchaseResult, cash: number, opts: Schedule
     label: '잔금',
     day: opts.balanceDays,
     amount: balance,
-    fromLoan: loanAtBalance,
-    fromCash: balance - loanAtBalance,
+    fromLoan: r.loan,
+    fromCash: balance - r.loan,
     note: '주담대가 이날 실행돼요. 소유권 이전 등기를 같은 날 진행해요.',
   });
   push({

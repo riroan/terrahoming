@@ -169,10 +169,10 @@ class Portfolio {
   }
 }
 
-/** years년 동안 매달 시뮬레이션하고, 해마다 말에 두 쪽의 세후 순자산(그때 판다고 볼 때)을 남긴다 */
-/** 세금 규칙: 하나로 고정하거나, 산 지 m개월 뒤의 규칙을 돌려주는 함수 (해마다 바뀌는 법을 따라간다) */
-export type TaxRulesAt = TaxRules | ((monthsAfter: number) => TaxRules);
+/** 세금 규칙: 하나로 고정하거나, 산 지 m개월 뒤에 팔 때와 k번째(0부터) 보유세의 규칙을 따로 준다 (해마다 바뀌는 법을 따라간다) */
+export type TaxRulesAt = TaxRules | { sale: (monthsAfter: number) => TaxRules; holding: (year: number) => TaxRules };
 
+/** years년 동안 매달 시뮬레이션하고, 해마다 말에 두 쪽의 세후 순자산(그때 판다고 볼 때)을 남긴다 */
 function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRules: TaxRulesAt): Snap[] & { firstMonth: { buy: number; invest: number } } {
   const months = Math.max(0, Math.round(years * 12));
   // −100% 아래는 계산이 안 되니 막는다
@@ -212,15 +212,16 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
   const debtRate = Math.max(i.ratePct, i.jeonseLoanRatePct) / 100 / 12;
   // 보유세는 해마다 그 해 집값으로 한 번 계산한다 (들어가 사는 집이라 실거주 공제, 5년째부터 장기보유 공제. 나이는 모르니 고령자 공제는 뺀다)
   let ht = 0;
-  const rulesAt = typeof taxRules === 'function' ? taxRules : () => taxRules;
+  const { sale: saleRules, holding: holdingRules } = 'sale' in taxRules ? taxRules : { sale: () => taxRules, holding: () => taxRules };
 
   const snap = (m: number): Snap => {
     const n = m / 12;
     const loanLeft = Math.max(0, r.loan - principalPaid);
     const salePrice = priceAt(m);
+    // 인테리어비는 샷시·확장 같은 공사만 취득가에 들어가는데 나눌 수 없어 빼고 본다 (도배·장판은 안 된다)
     const sale = capitalGainsOnSale(
-      { salePrice, acquisitionCost: r.price + oneTime, holdYears: n, resideYears: n, adjustedAtPurchase: i.adjustedAtPurchase, loanBalance: loanLeft },
-      rulesAt(m),
+      { salePrice, acquisitionCost: r.price + oneTime - r.costs.interior, holdYears: n, resideYears: n, adjustedAtPurchase: i.adjustedAtPurchase, loanBalance: loanLeft },
+      saleRules(m),
     );
     const buyTax = buyP.tax();
     const invTax = invP.tax();
@@ -233,7 +234,7 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
 
   for (let m = 0; m < months; m++) {
     const yi = Math.floor(m / 12);
-    if (m % 12 === 0) ht = holdingTax(priceAt(m), i.assessedRatioPct, rulesAt(m), { resident: true, holdYears: yi }).total / 12;
+    if (m % 12 === 0) ht = holdingTax(priceAt(m), i.assessedRatioPct, holdingRules(yi), { resident: true, holdYears: yi }).total / 12;
     // 2년마다 재계약: 보증금·월세를 올리고, 늘어난 보증금은 주식에서 꺼내 낸다 (모자라면 전세대출)
     if (m > 0 && m % 24 === 0) {
       const g = Math.pow(1 + Math.max(-99, i.rentGrowthPct) / 100, 2);

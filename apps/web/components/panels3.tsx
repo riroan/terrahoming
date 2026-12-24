@@ -136,6 +136,12 @@ export function RateShockPanel({ input, result }: { input: PurchaseInput; result
       <p className="mt-3 text-sm">
         {s.resetYear === null ? (
           '고정금리는 금리 상승 위험이 없지만, 금리가 내려도 갈아타려면 중도상환수수료가 들 수 있어요.'
+        ) : s.maxRatePct === null ? (
+          '금리가 30%까지 올라도 월 상환액이 월소득의 40%를 넘지 않아요.'
+        ) : s.maxRatePct <= input.ratePct ? (
+          <>
+            지금 금리로도 월 상환액이 월소득의 40%를 넘어요. {s.maxRatePct > 0 && <>금리가 <b className="num">{s.maxRatePct.toFixed(1)}%</b> 밑이어야 40% 안이에요.</>}
+          </>
         ) : (
           <>
             금리가 <b className="num">{s.maxRatePct.toFixed(1)}%</b>까지 오르면 월 상환액이 월소득의 40%가 돼요.
@@ -281,6 +287,8 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   const [balanceDays, setBalanceDays] = useState(DEFAULT_SCHEDULE.balanceDays);
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [loaded, setLoaded] = useState(false);
+  /** 계약일을 직접 넣었는지. 넣지 않은 기본값(2주 뒤)은 저장하지 않는다: 저장하면 날이 지나 '지남'으로 나온다 */
+  const [own, setOwn] = useState(false);
 
   const asRead = useRef('');
   const read = () => {
@@ -288,10 +296,11 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
       const raw = localStorage.getItem(CHECK_KEY);
       if (raw) {
         const s = JSON.parse(raw) as { contract?: string; balanceDays?: number; done?: Record<string, boolean> };
-        setContract(s.contract || loadDealDates().contract);
+        setContract(loadDealDates().contract);
+        setOwn(Boolean(s.contract));
         if (s.balanceDays) setBalanceDays(s.balanceDays);
         if (s.done) setDone(s.done);
-        asRead.current = JSON.stringify([s.contract, s.balanceDays, s.done]);
+        asRead.current = JSON.stringify([s.contract || undefined, s.balanceDays, s.done]);
       }
     } catch {
       /* 무시 */
@@ -304,17 +313,18 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   useEffect(() => {
     if (!loaded) return;
     // 읽은 그대로면 다시 쓰지 않는다: 그 사이 다른 탭이 저장한 것을 옛 값으로 덮지 않게
-    const now = JSON.stringify([contract, balanceDays, done]);
+    const mine = own && contract ? contract : undefined;
+    const now = JSON.stringify([mine, balanceDays, done]);
     if (now === asRead.current) return;
     asRead.current = now;
     try {
       // '돈 내는 일정'이 같은 곳에 둔 전월세 만기(leaseEnd)를 지우지 않게 합쳐서 저장한다
       const cur = JSON.parse(localStorage.getItem(CHECK_KEY) ?? '{}') as Record<string, unknown>;
-      localStorage.setItem(CHECK_KEY, JSON.stringify({ ...cur, contract, balanceDays, done }));
+      localStorage.setItem(CHECK_KEY, JSON.stringify({ ...cur, contract: mine, balanceDays, done }));
     } catch {
       /* 무시 */
     }
-  }, [contract, balanceDays, done, loaded]);
+  }, [contract, own, balanceDays, done, loaded]);
 
   const B = balanceDays;
   const items: Item[] = [
@@ -354,7 +364,10 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
             id="ck-contract"
             type="date"
             value={contract}
-            onChange={(e) => setContract(e.target.value)}
+            onChange={(e) => {
+              setContract(e.target.value);
+              setOwn(true);
+            }}
             className="min-h-11 w-full rounded-lg border border-line bg-stone px-3 text-[16px]"
           />
         </div>

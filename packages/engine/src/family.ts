@@ -104,7 +104,7 @@ export function subscriptionScore(i: SubscriptionInput): SubscriptionScore {
   const sinceMarriage = i.married ? Math.max(0, i.marriedYears ?? 0) : 0;
   const eligibleYears = Math.max(sinceThirty, sinceMarriage);
   const counted = Math.min(eligibleYears, i.homelessYears ?? eligibleYears);
-  const started = i.age >= S.homeless.startAge || (i.married && (i.marriedYears ?? 0) > 0);
+  const started = i.age >= S.homeless.startAge || i.married; // 혼인 1년 미만도 혼인신고일부터 센다
   const homeless = !started ? 0 : Math.min(S.homeless.max, 2 * (Math.floor(counted) + 1));
   const dependents = Math.min(S.dependents.max, S.dependents.base + S.dependents.per * Math.max(0, Math.floor(i.dependents)));
   const account = accountPoints(Math.max(0, i.accountYears));

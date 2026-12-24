@@ -16,8 +16,8 @@ export interface RentVsBuyInput {
   jeonseLoanRatePct: number;
   /** 보유 현금 (전세 보증금 중 내 돈으로 낼 수 있는 한도) */
   cash: number;
-  /** 매수 시 연 보유세 */
-  annualHoldingTax: number;
+  /** 매수 시 연 보유세. 함수면 k번째 해(0부터)의 그때 집값으로 구한다 (해마다 규칙과 집값이 달라서) */
+  annualHoldingTax: number | ((year: number, price: number) => number);
   /** 매수 시 월 관리비 (전세도 관리비는 내므로 차이만 넣는다. 기본 0) */
   extraMonthlyCost: number;
   /** 매수 대출 금리 (%) */
@@ -74,7 +74,8 @@ function buyNet(r: PurchaseResult, i: RentVsBuyInput, growthPct: number) {
   const interest = a.years.slice(0, n).reduce((s, y) => s + y.interest, 0);
   const { yearEnd } = i;
   const refund = yearEnd ? a.years.slice(0, n).reduce((s, y) => s + mortgageRefund(yearEnd, y.interest), 0) : 0;
-  const holdingTax = i.annualHoldingTax * n;
+  const perYear = i.annualHoldingTax;
+  const holdingTax = typeof perYear === 'number' ? perYear * n : Array.from({ length: n }, (_, k) => perYear(k, r.price * Math.pow(1 + growthPct / 100, k))).reduce((s, t) => s + t, 0);
   const extra = i.extraMonthlyCost * 12 * n;
   // 이사 비용은 전세로 옮겨도 드니 양쪽에서 뺀다
   const oneTime = r.costs.total - r.costs.moving;

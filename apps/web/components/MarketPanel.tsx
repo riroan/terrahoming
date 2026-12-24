@@ -37,7 +37,7 @@ import {
   type Trade,
 } from '@terrahoming/engine';
 import { SEOUL_DISTRICTS, SEOUL_MAP } from '@/lib/seoulMap';
-import { KakaoMarketMap, MapWatchRow, shortName, useStored, isWatched, type Item, type Watched } from './KakaoMarketMap';
+import { KakaoMarketMap, MapWatchRow, WATCH_MAX, shortName, useStored, isWatched, type Item, type Watched } from './KakaoMarketMap';
 import { CAPITAL_CONTEXT, CAPITAL_MAP, CAPITAL_SEOUL, GYEONGGI_DISTRICTS } from '@/lib/capitalMap';
 import { Help, LineChart, Select, field, labelCls, useWidth, focusNext } from './ui';
 import { track } from './Usage';
@@ -1085,14 +1085,17 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
           onFocus={(key) => openComplex(key)}
           onPick={(key) => setFocus(key)}
           watch={watchHere}
+          watchFull={watch.length >= WATCH_MAX}
           onToggleWatch={(c) => {
             if (!lawd) return;
             const key = complexId(c);
             const same = (x: Watch) => watchType(x) === houseType && sameComplex(x.key, c);
+            const mine = watch.find(same);
+            if (mine ? !okToUnwatch(mine) : watch.length >= WATCH_MAX) return;
             setWatch(
-              watch.some(same)
+              mine
                 ? watch.filter((x) => !same(x))
-                : [...watch, { key, lawd, province, district, aptName: c.aptName, dong: c.dong, ...(houseType === 'villa' ? { type: houseType } : {}), base: baseOf(c) }].slice(-8),
+                : [...watch, { key, lawd, province, district, aptName: c.aptName, dong: c.dong, ...(houseType === 'villa' ? { type: houseType } : {}), base: baseOf(c) }],
             );
           }}
         />
@@ -1102,7 +1105,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
   );
 }
 
-function DistrictDetail({ name, province, lawd, load, change, houseLabel, months, onMonths, annualIncome, evaluate, maxPrice, onUsePrice, onUseRent, focus, openSeq, onFocus, onPick, watch, onToggleWatch }: {
+function DistrictDetail({ name, province, lawd, load, change, houseLabel, months, onMonths, annualIncome, evaluate, maxPrice, onUsePrice, onUseRent, focus, openSeq, onFocus, onPick, watch, watchFull, onToggleWatch }: {
   name: string;
   province: Province;
   lawd: string | undefined;
@@ -1124,6 +1127,8 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
   /** 단지 찾기 안에서 고르거나 닫은 것 (스크롤 없이 기억만) */
   onPick: (key: string | null) => void;
   watch: Watch[];
+  /** 관심 단지가 꽉 차 더 담을 수 없는지 */
+  watchFull: boolean;
   onToggleWatch: (c: Complex) => void;
 }) {
   const [band, setBand] = useState<AreaBand | 'all'>('all');
@@ -1301,6 +1306,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
               initial={focus}
               onPick={onPick}
               watched={(c) => watch.some((w) => sameComplex(w.key, c))}
+              watchFull={watchFull}
               onToggleWatch={onToggleWatch}
             />
           )}
@@ -1391,7 +1397,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
   );
 }
 
-function ComplexFinder({ unit = '단지', complexes, jeonse, maxPrice, onUsePrice, initial, onPick, watched, onToggleWatch }: {
+function ComplexFinder({ unit = '단지', complexes, jeonse, maxPrice, onUsePrice, initial, onPick, watched, watchFull, onToggleWatch }: {
   /** 아파트는 '단지', 빌라는 '건물' */
   unit?: string;
   complexes: Complex[];
@@ -1401,6 +1407,7 @@ function ComplexFinder({ unit = '단지', complexes, jeonse, maxPrice, onUsePric
   initial: string | null;
   onPick: (key: string | null) => void;
   watched: (c: Complex) => boolean;
+  watchFull: boolean;
   onToggleWatch: (c: Complex) => void;
 }) {
   const [q, setQ] = useState('');
@@ -1463,9 +1470,10 @@ function ComplexFinder({ unit = '단지', complexes, jeonse, maxPrice, onUsePric
                 type="button"
                 aria-pressed={watched(picked)}
                 onClick={() => onToggleWatch(picked)}
-                className={`min-h-11 rounded-lg px-2 text-sm ${watched(picked) ? 'font-bold text-brick' : 'text-mute hover:text-ink'}`}
+                disabled={watchFull && !watched(picked)}
+                className={`min-h-11 rounded-lg px-2 text-sm disabled:opacity-60 ${watched(picked) ? 'font-bold text-brick' : 'text-mute hover:text-ink'}`}
               >
-                {watched(picked) ? '★ 관심 단지' : '☆ 관심 단지'}
+                {watched(picked) ? '★ 관심 단지' : watchFull ? `관심 단지가 꽉 찼어요 (${WATCH_MAX}곳)` : '☆ 관심 단지'}
               </button>
               <button type="button" onClick={() => setPicked(null)} className="min-h-11 px-2 text-sm text-mute underline underline-offset-4">
                 다른 {unit}

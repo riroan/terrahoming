@@ -1,0 +1,96 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/** 실제로 났던 버그를 다시 내지 않게 (저장된 조건을 넣고 그 도구를 바로 연다) */
+const saved = (input: object = {}, more: object = {}) =>
+  JSON.stringify({ province: 'seoul', district: '노원구', mode: 'forward', ...more, input: { price: 90000, cash: 35000, annualIncome: 9000, region: 'regulated', owner: 'firstTime', lender: 'bank', ratePct: 4, termYears: 30, rateType: 'mixed', ...input } });
+
+async function open(page: Page, local: Record<string, string>, tab?: string, path = '/') {
+  await page.addInitScript(
+    ([l, t]) => {
+      for (const [k, v] of Object.entries(l as Record<string, string>)) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
+      if (t && !sessionStorage.getItem('homeready.tab')) sessionStorage.setItem('homeready.tab', t as string);
+    },
+    [local, tab ?? ''] as const,
+  );
+  await page.goto(path);
+  await page.locator('[data-ready]').first().waitFor({ state: 'attached' });
+}
+const retype = async (page: Page, id: string, v: string) => {
+  await page.locator(id).fill('');
+  await page.locator(id).pressSequentially(v);
+};
+
+test('기존 집 팔기: 보유 기간을 고쳐 쳐도 거주 기간이 줄지 않는다', async ({ page }) => {
+  await open(page, { 'homeready.calculator.v2': saved({ owner: 'oneHomeDispose' }) }, 'sale');
+  await retype(page, '#salePrice', '200000');
+  await retype(page, '#acq', '80000');
+  await retype(page, '#hold', '10');
+  await retype(page, '#reside', '8');
+  await retype(page, '#hold', '12');
+  await page.locator('#acq').focus();
+  await expect(page.locator('#reside')).toHaveValue('8');
+  // 보유보다 긴 거주는 칸을 나갈 때 맞춘다
+  await retype(page, '#reside', '15');
+  await page.locator('#acq').focus();
+  await expect(page.locator('#reside')).toHaveValue('12');
+});
+
+test("임장 노트 '이 값으로': 숨은 기본값과 같은 9억도 채우고, 분양 설정은 끈다", async ({ page }) => {
+  await open(page, { 'homeready.calculator.v2': saved({ cash: 45000, annualIncome: 12000, presale: true }, { mode: 'reverse' }), 'homeready.blank.v1': '["price"]' }, 'visits');
+  await page.locator('#visit-name').fill('상계주공');
+  await page.getByRole('button', { name: '노트 추가' }).click();
+  const price = page.locator('[id^=visit-price-]');
+  if (!(await price.isVisible())) await page.getByRole('button', { name: /상계주공/ }).first().click();
+  await price.fill('90000');
+  await page.getByRole('button', { name: '이 값으로 살 수 있나 보기' }).click();
+  await expect(page.locator('#price')).toHaveValue(/^90,?000$/);
+  await expect(page.getByText('필수 항목을 채우면 계산해요')).toHaveCount(0);
+  await expect(page.getByText(/세금·중개·법무/).first()).toBeVisible();
+});
+
+test("진행 기록: '얼마짜리까지 되나'에서는 저축 목표에 필요한 현금과 견준다", async ({ page }) => {
+  await open(page, { 'homeready.calculator.v2': saved({}, { mode: 'reverse' }), 'homeready.progress.v1': JSON.stringify([{ month: '2026-01', cash: 30000, needed: 50000, stage: 3 }]) }, 'savings');
+  await page.locator('#progress-add').click();
+  await expect(page.getByText(/동안 한 달 평균/)).toBeVisible();
+  await expect(page.getByText('필요 현금을 모았어요')).toHaveCount(0);
+});
+
+test('금리가 바뀌면: 이미 월소득의 40%를 넘으면 오르면 넘는다고 하지 않는다', async ({ page }) => {
+  await open(page, { 'homeready.calculator.v2': saved({ price: 120000, cash: 90000, annualIncome: 9000, lender: 'nonBank', rateType: 'periodic', termYears: 20 }, { province: 'other', district: '' }) }, 'repay');
+  await expect(page.getByText(/지금 금리로도 월 상환액이 월소득의 40%를 넘어요/)).toBeVisible();
+  await expect(page.getByText(/까지 오르면 월 상환액이/)).toHaveCount(0);
+});
+
+test('매수 절차: 넣지 않은 계약일은 저장하지 않아 날이 지나도 지난 일이 되지 않는다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-24T03:00:00Z'));
+  await open(page, { 'homeready.calculator.v2': saved() }, 'checklist');
+  await expect(page.locator('#ck-contract')).toHaveValue('2027-01-07');
+  await page.getByRole('checkbox', { name: /예산과 대출 한도 확정/ }).check();
+  await page.clock.setFixedTime(new Date('2027-02-20T03:00:00Z'));
+  await page.reload();
+  await expect(page.getByRole('checkbox', { name: /예산과 대출 한도 확정/ })).toBeChecked();
+  await expect(page.locator('#ck-contract')).toHaveValue('2027-03-06');
+  await expect(page.getByText(/지남/)).toHaveCount(0);
+  // 직접 넣은 날짜는 남는다
+  await page.locator('#ck-contract').fill('2027-03-20');
+  await page.clock.setFixedTime(new Date('2027-02-25T03:00:00Z'));
+  await page.reload();
+  await expect(page.locator('#ck-contract')).toHaveValue('2027-03-20');
+});
+
+test('비교 목록이 다시 찬 뒤 되돌리면 왜 안 되는지 알린다', async ({ page }) => {
+  const one = (i: number) => ({ ...JSON.parse(saved()), id: `s${i}`, name: `조건${i}`, scenario2027: false });
+  await open(page, { 'homeready.calculator.v2': saved(), 'homeready.scenarios.v1': JSON.stringify([1, 2, 3, 4, 5, 6].map(one)) }, 'compare');
+  await page.locator('[data-remove="s1"]').click();
+  const undo = page.getByRole('status').getByRole('button', { name: '되돌리기' });
+  await expect(undo).toBeVisible();
+  // 다른 탭에서 새로 담아 다시 여섯 개가 된 때
+  await page.evaluate((s) => {
+    const v = JSON.stringify([...JSON.parse(localStorage.getItem('homeready.scenarios.v1')!), s]);
+    localStorage.setItem('homeready.scenarios.v1', v);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'homeready.scenarios.v1', newValue: v }));
+  }, one(7));
+  await expect(page.locator('[data-remove]')).toHaveCount(6);
+  await undo.click();
+  await expect(page.getByText(/꽉 차서\(6개\) 되돌릴 수 없어요/)).toBeVisible();
+});

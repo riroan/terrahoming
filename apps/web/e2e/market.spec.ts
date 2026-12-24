@@ -225,6 +225,37 @@ test('단지 중앙값보다 크게 낮은 거래에 표시', async ({ page }) =
   await expect(page.getByText(/단지 중앙값보다 1\d% 낮음/)).toHaveCount(1);
 });
 
+test('관심 단지: 스무 곳이 차면 오래된 단지를 지우지 않고 더 담지 못한다고 알리고, ★로 뺄 때도 묻는다', async ({ page }) => {
+  await mockMarket(page);
+  await page.addInitScript(() => {
+    if (localStorage.getItem('homeready.watch.v1')) return;
+    const w = (i: number) => ({ key: `옛동|옛단지${i}`, lawd: '11350', province: 'seoul', district: '노원구', aptName: `옛단지${i}`, dong: '옛동' });
+    localStorage.setItem('homeready.watch.v1', JSON.stringify(Array.from({ length: 19 }, (_, i) => w(i))));
+  });
+  await openMarket(page);
+  const pick = async (q: string) => {
+    await page.getByRole('searchbox', { name: '단지 찾기', exact: true }).fill(q);
+    await page.getByRole('list', { name: '찾은 단지' }).getByRole('button').first().click();
+  };
+  const names = () => page.evaluate(() => (JSON.parse(localStorage.getItem('homeready.watch.v1')!) as Array<{ aptName: string }>).map((w) => w.aptName));
+  await pick('푸른숲');
+  await page.getByRole('button', { name: '☆ 관심 단지' }).click();
+  expect(await names()).toHaveLength(20);
+  await page.getByRole('button', { name: /^다른 / }).click();
+  await pick('테스트단지1');
+  await expect(page.getByRole('button', { name: '관심 단지가 꽉 찼어요 (20곳)' })).toBeDisabled();
+  expect((await names())[0]).toBe('옛단지0');
+  // ★를 다시 눌러 뺄 때: 담은 날 값이 있으면 묻고, 취소하면 남는다
+  await page.getByRole('button', { name: /^다른 / }).click();
+  await pick('푸른숲');
+  page.once('dialog', (d) => void d.dismiss());
+  await page.getByRole('button', { name: '★ 관심 단지' }).click();
+  expect(await names()).toHaveLength(20);
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: '★ 관심 단지' }).click();
+  await expect.poll(async () => (await names()).length).toBe(19);
+});
+
 test('관심 단지: 담은 뒤 가격 변화', async ({ page }) => {
   await mockMarket(page);
   await page.addInitScript(() =>
@@ -319,7 +350,7 @@ test('실거래가: 전월세 거래로 매수와 비교', async ({ page }) => {
   await expect(page).toHaveURL(/\/decide$/);
   await expect(page.locator('#rvb-deposit')).toHaveValue('10,000');
   await expect(page.locator('#rvb-rent')).toHaveValue('120');
-  await expect(page.getByText(/실거래로 채웠어요: 전세단지2 월세 1억\/120만 \(같은 단지 매매가 없어 지금 매매가 9억 기준\)/)).toBeVisible();
+  await expect(page.getByText(/실거래로 채웠어요: 전세단지2 월세 1억\/120만 \(같은 단지 매매가 없어 위 매매가 기준\)/)).toBeVisible();
   await expect(page.locator('#price')).toHaveValue('90,000');
   // 알림의 '시세 지도로'로 보던 구 시세에 돌아간다
   await page.getByRole('status').getByRole('button', { name: '시세 지도로' }).click();

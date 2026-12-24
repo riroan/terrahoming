@@ -227,3 +227,12 @@ export const taxRulesOn = (date: Date = new Date()): TaxRules => {
   const y = date.getFullYear();
   return y >= 2029 ? TAX_2029_PROVISIONAL : y === 2028 ? TAX_2028_PROVISIONAL : y === 2027 ? TAX_2027_PROVISIONAL : TAX_2026;
 };
+
+/**
+ * date에 산 집의 k번째(0부터) 보유세에 쓰는 규칙. 보유세는 6월 1일 소유자에게 매기므로
+ * 6월 2일 뒤에 사면 첫 고지서는 다음 해 것이다
+ */
+export const holdingRulesOn = (date: Date = new Date(), k = 0): TaxRules => {
+  const past = date.getMonth() > 5 || (date.getMonth() === 5 && date.getDate() > 1);
+  return taxRulesOn(new Date(date.getFullYear() + (past ? 1 : 0) + k, 5, 1));
+};

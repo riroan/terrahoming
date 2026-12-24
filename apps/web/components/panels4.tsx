@@ -321,7 +321,7 @@ export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {
           {...num('dependents', true)}
           help={<Help term="부양가족">배우자, 자녀, 3년 이상 같은 주민등록에 올라 있는 부모님 등이 해당해요.</Help>}
         />
-        <NumberInput id="sub-acc" label="청약통장 가입 기간" unit="년" step={1} required placeholder="없으면 0" {...num('account', false)} />
+        <NumberInput id="sub-acc" label="청약통장 가입 기간" unit="년" step={1} required placeholder="1년 미만은 0" {...num('account', false)} />
         {married && <NumberInput id="sub-sacc" label="배우자 청약통장 기간 (선택)" unit="년" step={1} placeholder="없으면 비워 두세요" {...num('spouseAccount', false)} />}
       </div>
       <div>

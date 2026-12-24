@@ -427,7 +427,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             ? r.estimatedFromRatio
               ? `${rent}, 같은 단지 매매가가 없어 구 전세가율 ${Math.round(r.estimatedFromRatio * 100)}%로 어림한 매매가 ${won(sale)}`
               : `${rent}, 같은 단지 매매 중앙값 ${won(sale)}`
-            : `${rent} (같은 단지 매매가 없어 지금 매매가 ${won(next.input.price)} 기준)`;
+            : `${rent} (같은 단지 매매가 없어 위 매매가 기준)`;
           setRentPrefill({ deposit: r.deposit, monthlyRent: monthly, label, type: r.type === 'villa' ? 'villa' : 'apt', n: 1 });
           // 매매가·모드·지역이 바뀌었으면 알리고 되돌릴 수 있게 한다
           const changed = JSON.stringify(before.input) !== JSON.stringify(next.input) || before.mode !== next.mode || before.district !== next.district;
@@ -563,11 +563,11 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const saleResult = useMemo(() => capitalGainsOnSale(sale.missing?.length ? { ...sale, acquisitionCost: sale.salePrice } : sale, taxRulesOn()), [sale]);
   const saleNet = switching && sale.include && sale.salePrice > 0 ? saleResult.netProceeds : 0;
   const saleCash = Math.max(0, saleNet);
-  // 팔아도 대출을 다 못 갚으면 모자란 만큼은 보유 현금에서 나간다
+  // 팔아도 대출을 다 못 갚으면 모자란 만큼은 보유 현금에서 나간다 (현금보다 크면 음수로 두어 부족한 돈에 다 잡히게)
   const saleShort = Math.max(0, -saleNet);
   // 갈아타기면 기존 집을 팔고 남는 돈을 보유 현금에 더해 계산한다
   const leaseDeposit = Math.max(0, state.leaseDeposit ?? 0);
-  const input = useMemo<PurchaseInput>(() => (saleCash + saleShort + leaseDeposit > 0 ? { ...rawInput, cash: Math.max(0, rawInput.cash + saleCash - saleShort + leaseDeposit) } : rawInput), [rawInput, saleCash, saleShort, leaseDeposit]);
+  const input = useMemo<PurchaseInput>(() => (saleCash + saleShort + leaseDeposit > 0 ? { ...rawInput, cash: rawInput.cash + saleCash - saleShort + leaseDeposit } : rawInput), [rawInput, saleCash, saleShort, leaseDeposit]);
   const result = useMemo(() => {
     if (mode === 'reverse') {
       const { price: _ignored, ...rest } = input;
@@ -679,12 +679,18 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const policyChecks = checkPolicyLoans(policyInput);
   const policyAny = policyChecks.some((c) => c.eligible);
 
+  /** 같은 값을 다시 넣어도 빈칸 표시를 푼다 (값이 바뀌면 위에서 푼다) */
+  const fill = (keys: string[]) => {
+    if (keys.some((k) => k in blank)) setBlank((b) => Object.fromEntries(Object.entries(b).filter(([k]) => !keys.includes(k))));
+  };
   const set = <K extends keyof PurchaseInput>(key: K, value: PurchaseInput[K]) => {
-    // 같은 값을 다시 넣어도 빈칸 표시를 푼다 (값이 바뀌면 위에서 푼다)
-    if (key in blank) setBlank(({ [key as ReqField]: _drop, ...rest }) => rest);
+    fill([key]);
     setState((s) => ({ ...s, input: { ...s.input, [key]: value } }));
   };
-  const patch = (p: Partial<PurchaseInput>) => setState((s) => ({ ...s, input: { ...s.input, ...p } }));
+  const patch = (p: Partial<PurchaseInput>) => {
+    fill(Object.keys(p));
+    setState((s) => ({ ...s, input: { ...s.input, ...p } }));
+  };
   /** moneger(같은 Google 로그인)의 자산·수입·대출로 채운다. 되돌리기 가능 */
   const [moneger, setMoneger] = useState(false);
   const me = useMe();
@@ -848,7 +854,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const decideHeader = (
     <section className={`${panel} grid gap-3`} aria-label="비교할 집과 내 돈">
       {sample.length > 0 && (
-        <p className="rounded-lg bg-stone px-3 py-2 text-sm" role="note">
+        <p data-sample className="rounded-lg bg-stone px-3 py-2 text-sm" role="note">
           <b>{sample.join(', ')}</b>{eulReul(sample.at(-1)!) === '을' ? '은' : '는'} 예시값이에요. 내 값으로 바꿔 보세요.
         </p>
       )}
@@ -1039,7 +1045,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             )}
             {saleShort >= 1 && (
               <button type="button" onClick={() => { setTab('sale'); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="mt-1 text-left text-[13px] font-bold text-brick underline">
-                − 기존 집을 팔아도 모자란 돈 {won(saleShort)}원{leaseDeposit > 0 ? '' : `, ${won(input.cash)}원으로 계산 중`}
+                − 기존 집을 팔아도 모자란 돈 {won(saleShort)}원{leaseDeposit > 0 ? '' : input.cash < 0 ? `, 현금이 ${won(-input.cash)}원 모자란 채로 계산 중` : `, ${won(input.cash)}원으로 계산 중`}
               </button>
             )}
             {switching && sale.salePrice === 0 && (
@@ -1077,7 +1083,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             onChange={(v) => set('annualIncome', v)}
             {...req('annualIncome')}
             steps={[100, 1_000]}
-            help={<Help term="DSR">모든 대출의 1년 원리금 ÷ 연소득. 은행은 40%까지 허용해요. 부부가 공동 차주면 합산 소득을 쓸 수 있어요.{INCOME_AVERAGING && ` 2027년부터는 1년 새 소득이 ${INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 오르면 최근 ${x.years}년 평균`).join(', ')} 소득으로 심사하기로 했어요. 크게 올랐다면 평균 소득도 넣어 보세요.`}</Help>}
+            help={<Help term="DSR">모든 대출의 1년 원리금 ÷ 연소득. 은행은 40%까지 허용해요. 부부가 공동 차주면 합산 소득을 쓸 수 있어요. 모든 대출을 합쳐 1억 이하면 DSR 규제는 받지 않지만 은행이 소득을 따로 심사해요.{INCOME_AVERAGING && ` 2027년부터는 1년 새 소득이 ${INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 오르면 최근 ${x.years}년 평균`).join(', ')} 소득으로 심사하기로 했어요. 크게 올랐다면 평균 소득도 넣어 보세요.`}</Help>}
           />
           {/* 휴대폰에서는 금리와 만기를 한 줄에 */}
           <div className="grid grid-cols-2 items-start gap-x-3.5 sm:contents">
@@ -1537,7 +1543,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           <PanelBoundary key={activeTab}>
           {activeTab === 'levers' && <LeversPanel input={effectiveInput} ownCash={Math.max(0, rawInput.cash - saleShort)} rules={rules} result={result} onApply={(p) => { patch(p.cash !== undefined ? { ...p, cash: Math.max(0, rawInput.cash + (p.cash - effectiveInput.cash)) } : p); setToast('적용했어요. 위 결과가 바뀌었어요.', state); // 누른 줄이 사라지므로 포커스를 도구 영역에 둔다
             requestAnimationFrame(() => { if (document.activeElement === document.body) toolsRef.current?.focus({ preventScroll: true }); }); }} />}
-          {activeTab === 'policy' && <PolicyPanel input={effectiveInput} result={result} household={state.household} onHousehold={(h) => setState((st) => ({ ...st, household: h }))} onTryPrice={(price) => { setState((st) => ({ ...st, mode: 'forward', input: { ...st.input, price } })); setToast(`${won(price)}짜리 집을 살 수 있는지 계산했어요.`, state); }} />}
+          {activeTab === 'policy' && <PolicyPanel input={effectiveInput} result={result} household={state.household} onHousehold={(h) => setState((st) => ({ ...st, household: h }))} onTryPrice={(price) => { fill(['price']); setState((st) => ({ ...st, mode: 'forward', input: { ...st.input, price } })); setToast(`${won(price)}짜리 집을 살 수 있는지 계산했어요.`, state); }} />}
           {activeTab === 'sale' && <SalePanel sale={sale} result={saleResult} onChange={(next) => setState((st) => ({ ...st, sale: next }))} />}
           {activeTab === 'holding' && <HoldingPanel input={effectiveInput} result={result} />}
           {activeTab === 'offers' && <OffersPanel input={effectiveInput} result={result} />}
@@ -1572,15 +1578,19 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               maxPrice={maxPrice}
               cliffsFor={(p) => priceCliffs({ ...input, presale: undefined, price: p }, rules)}
               onUsePrice={(price, name) => {
-                setState((st) => ({ ...st, mode: 'forward', input: { ...st.input, price } }));
+                fill(['price']);
+                // 임장 노트의 집은 일반 매매라 분양으로 두지 않는다 (중개보수가 빠진다)
+                setState((st) => ({ ...st, mode: 'forward', input: { ...st.input, price, presale: undefined } }));
                 setToast(`${name} ${won(price)}짜리 집을 살 수 있는지 계산했어요.`, state, showResult);
               }}
             />
           )}
           {activeTab === 'savings' && (
             <>
-              <SavingsPanel key={mode} input={effectiveInput} rules={rules} reverse={mode === 'reverse'} />
-              <ProgressLog cash={input.cash} needed={result.cashNeeded} stage={ready.stage} />
+              {/* 진행 기록의 필요 현금은 위 저축 목표와 같은 집값 기준 ('얼마짜리까지 되나'의 최대 매매가는 늘 지금 현금에 맞는 값이라 견줄 게 없다) */}
+              <SavingsPanel key={mode} input={effectiveInput} rules={rules} reverse={mode === 'reverse'}>
+                {(needed) => <ProgressLog cash={input.cash} needed={needed} stage={ready.stage} />}
+              </SavingsPanel>
             </>
           )}
           {activeTab === 'compare' && <RegionComparePanel input={input} rules={rules} />}
@@ -1674,8 +1684,9 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             <button
               type="button"
               onClick={() => {
-                toastAction.run();
+                // 실행한 일이 새 알림을 띄울 수 있으니 먼저 지운다
                 setToastRaw('');
+                toastAction.run();
               }}
               className="min-h-11 shrink-0 rounded-lg px-1 font-bold text-stone underline underline-offset-2"
             >

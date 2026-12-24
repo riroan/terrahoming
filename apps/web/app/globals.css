@@ -77,7 +77,7 @@ input { text-overflow: ellipsis; }
   /* 종이에서는 못 누르는 조작(실거래 '이 값으로'·'매수와 비교', 검색칸)은 뺀다 */
   button[aria-label^='이 값으로'], button[aria-label^='매수와 비교'], input[type='search'] { display: none !important; }
 }
-.hr-returning [data-quickstart] { display: none; }
+.hr-returning [data-quickstart], .hr-returning [data-sample] { display: none; }
 
 /* 검은 바탕(선택된 버튼·탭)에서도 키보드 포커스가 보이게 */
 button:focus-visible,

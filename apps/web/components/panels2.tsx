@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
 import {
   LEASE_RULES,
@@ -15,6 +15,7 @@ import {
   TAX_2028_PROVISIONAL,
   TAX_2029_PROVISIONAL,
   capitalGainsOnSale,
+  holdingRulesOn,
   taxRulesOn,
   YEAR_END_RULES,
   type PurchaseInput,
@@ -288,9 +289,10 @@ export function SalePanel({ sale, result, onChange }: { sale: SaleState; result:
           help={<Help term="필요경비">살 때 낸 취득세, 중개보수, 법무비와 새시·확장 같은 공사비예요. 도배·장판 같은 수리비는 빠져요.</Help>}
         />
         <MoneyInput id="loanBal" label="기존 집 대출 잔액" value={sale.loanBalance} onChange={(v) => set('loanBalance', v)} />
-        <div className="grid grid-cols-2 gap-3">
-          <NumberInput id="hold" label="보유 기간" unit="년" value={isMissing('holdYears') ? null : sale.holdYears} step={0.5} onChange={(v) => onChange({ ...sale, holdYears: v, resideYears: Math.min(sale.resideYears, v), missing: sale.missing?.filter((m) => m !== 'holdYears') })} onClear={clear('holdYears')} required showMissing={missing.length > 0} />
-          <NumberInput id="reside" label="거주 기간" unit="년" value={isMissing('resideYears') ? null : sale.resideYears} step={0.5} onChange={(v) => set('resideYears', isMissing('holdYears') ? v : Math.min(v, sale.holdYears))} onClear={clear('resideYears')} required showMissing={missing.length > 0} />
+        {/* 거주 기간은 보유 기간을 넘을 수 없다. 치는 중간 값('12'의 '1')에 맞춰 줄이면 되돌아오지 않으므로 칸을 나갈 때 맞춘다 (계산은 엔진이 늘 맞춰 한다) */}
+        <div className="grid grid-cols-2 gap-3" onBlur={() => !isMissing('holdYears') && !isMissing('resideYears') && sale.resideYears > sale.holdYears && set('resideYears', sale.holdYears)}>
+          <NumberInput id="hold" label="보유 기간" unit="년" value={isMissing('holdYears') ? null : sale.holdYears} step={0.5} onChange={(v) => set('holdYears', v)} onClear={clear('holdYears')} required showMissing={missing.length > 0} />
+          <NumberInput id="reside" label="거주 기간" unit="년" value={isMissing('resideYears') ? null : sale.resideYears} step={0.5} onChange={(v) => set('resideYears', v)} onClear={clear('resideYears')} required showMissing={missing.length > 0} />
         </div>
         <Check id="adj" label="살 때 조정대상지역이었음" checked={sale.adjustedAtPurchase} onChange={(v) => set('adjustedAtPurchase', v)} />
       </div>
@@ -310,7 +312,9 @@ export function SalePanel({ sale, result, onChange }: { sale: SaleState; result:
               ? `${result.exemptFailReason}. 양도세 ${won(result.totalTax)}을 내요.`
               : result.totalTax > 0
                 ? `${won(cg.exemptPriceLimit)}을 넘는 부분만 과세돼요. 장기보유특별공제 ${result.ltdPct}%를 반영해 양도세 ${won(result.totalTax)}이에요.`
-                : '양도차익이 없어 양도세가 없어요.'}
+                : result.taxableGain > 0
+                  ? '장기보유특별공제와 기본공제를 빼면 남는 차익이 없어 양도세가 없어요.'
+                  : '양도차익이 없어 양도세가 없어요.'}
         </p>
         )}
         {sale.salePrice > 0 && result.netProceeds <= -1 && (
@@ -377,10 +381,10 @@ export function HoldingPanel({ input, result }: { input: PurchaseInput; result: 
   const setMgmt = (v: number) => { setMgmtRaw(v); save({ mgmt: v }); };
   // 2027년이 되면 2027년 기준을 기본으로 (보유세는 6월 1일 소유자에게 매기므로 지금 사면 첫 보유세는 2027년분)
   // 고른 것은 그해에만 기억한다: 2026년에 끈 체크가 2027년까지 남으면 지난 기준으로 보이게 된다
-  const [y2027, setY2027] = useKept(`holding.tax2027.${new Date().getFullYear()}`, taxRulesOn() !== TAX_2026);
+  const [y2027, setY2027] = useKept(`holding.tax2027.${new Date().getFullYear()}`, holdingRulesOn() !== TAX_2026);
   const [resident, setResident] = useKept('holding.resident', true);
   // 2028년이 되면 '바뀌는 종부세'도 그해 기준으로
-  const newRules = taxRulesOn() === TAX_2026 ? TAX_2027_PROVISIONAL : taxRulesOn();
+  const newRules = holdingRulesOn() === TAX_2026 ? TAX_2027_PROVISIONAL : holdingRulesOn();
   const newYear = newRules.label.slice(0, 5);
   const taxRules = y2027 ? newRules : TAX_2026;
   const t = useMemo(() => holdingTax(result.price, ratio, taxRules, { age: age ?? 0, holdYears: hold, resident }), [result.price, ratio, taxRules, age, hold, resident]);
@@ -532,7 +536,8 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
   const [ratio] = useAssessedRatio();
   // 전세보증보험 (HUG 아파트 연 0.1~0.15% 안팎, 기본으로 가입한다고 본다)
   const [insured, setInsured] = useKept('rent.insured', true);
-  const tax = useMemo(() => holdingTax(result.price, ratio, taxRulesOn(), { resident: true }).total, [result.price, ratio]);
+  // 해마다 그해 규칙과 집값으로, 오래 살수록 커지는 공제까지 ('매수 vs 주식'과 같게)
+  const tax = useCallback((k: number, price: number) => holdingTax(price, ratio, holdingRulesOn(undefined, k), { resident: true, holdYears: k }).total, [ratio]);
   const x = useMemo(
     () =>
       rentVsBuy(result, {

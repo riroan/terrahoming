@@ -28,9 +28,12 @@ export interface RateShock {
   balanceAtReset: number;
   baseMonthly: number;
   rows: RateShockRow[];
-  /** 월 상환이 월소득의 limitPct%가 되는 금리 */
-  maxRatePct: number;
+  /** 월 상환이 월소득의 limitPct%가 되는 금리. MAX_RATE까지 올라도 넘지 않으면 null */
+  maxRatePct: number | null;
 }
+
+/** 이보다 높은 금리는 따지지 않는다 (%) */
+export const MAX_RATE = 30;
 
 function monthlyPay(balance: number, ratePct: number, months: number) {
   if (balance <= 0 || months <= 0) return 0;
@@ -71,13 +74,13 @@ export function rateShock(
   // 견딜 수 있는 최대 금리: 월 상환 = 월소득 × limitPct%
   const target = (monthlyIncome * limitPct) / 100;
   let lo = 0;
-  let hi = 30;
-  if (monthlyPay(balanceAtReset, hi, remaining) <= target) lo = hi;
-  else
+  let hi = MAX_RATE;
+  const safe = monthlyPay(balanceAtReset, hi, remaining) <= target;
+  if (!safe)
     for (let k = 0; k < 60; k++) {
       const mid = (lo + hi) / 2;
       if (monthlyPay(balanceAtReset, mid, remaining) <= target) lo = mid;
       else hi = mid;
     }
-  return { resetYear, balanceAtReset, baseMonthly, rows, maxRatePct: monthlyPay(balanceAtReset, 0, remaining) > target ? 0 : lo };
+  return { resetYear, balanceAtReset, baseMonthly, rows, maxRatePct: safe ? null : monthlyPay(balanceAtReset, 0, remaining) > target ? 0 : lo };
 }

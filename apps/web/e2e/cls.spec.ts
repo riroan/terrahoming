@@ -28,3 +28,9 @@ test('다시 방문: 빠른 시작이 보이지 않고 화면이 밀리지 않�
   expect(await shift(page)).toBeLessThan(0.1);
   await expect(page.getByRole('heading', { name: '처음이면 몇 가지만 알려 주세요' })).toHaveCount(0);
 });
+
+test('살까 말까, 다시 방문: 예시값 안내가 잠깐 나왔다 사라지며 화면이 밀리지 않는다', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', '{}'));
+  await page.goto('/decide');
+  expect(await shift(page)).toBeLessThan(0.03);
+});

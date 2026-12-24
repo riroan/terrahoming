@@ -14,7 +14,7 @@ import {
   formatManwon as won,
   holdingTax,
   payrollRulesOn,
-  taxRulesOn,
+  holdingRulesOn,
   postPurchaseBudget,
   takeHomePay,
   amortize,
@@ -78,7 +78,7 @@ export function BudgetPanel({ input, result, rules, dualIncome = false }: { inpu
   };
   const takeHome = saved.takeHome ?? Math.round(est.net);
   const living = saved.living ?? null;
-  const taxYear = useMemo(() => holdingTax(result.price, ratio, taxRulesOn(), { ...holdOpts, resident }).total, [result.price, ratio, resident, holdOpts]);
+  const taxYear = useMemo(() => holdingTax(result.price, ratio, holdingRulesOn(), { ...holdOpts, resident }).total, [result.price, ratio, resident, holdOpts]);
   // 첫해 주담대 이자로 연말정산에서 돌려받는 세금 (월 실수령액에는 안 들어 있어 따로 알린다)
   const refund = useMemo(
     () => mortgageRefund(yearEndProfile(input, result, ratio, dualIncome), amortize(result.loan, input.ratePct, result.termYears, 'equalPayment').years[0]?.interest ?? 0),

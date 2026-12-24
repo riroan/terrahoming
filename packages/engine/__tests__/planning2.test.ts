@@ -68,7 +68,7 @@ describe('금리 상승 시나리오', () => {
   });
   test('견딜 수 있는 최대 금리에서 월소득 40%', () => {
     const s = rateShock(30_000, 4, 30, 'variable', 9_000, [0], 40);
-    const at = rateShock(30_000, s.maxRatePct, 30, 'variable', 9_000, [0]);
+    const at = rateShock(30_000, s.maxRatePct!, 30, 'variable', 9_000, [0]);
     expect(at.rows[0]!.burdenPct).toBeCloseTo(40, 2);
   });
 });

@@ -51,7 +51,9 @@ export function saleGain(s: Pick<SaleInput, 'salePrice' | 'acquisitionCost'>): n
   return Math.max(0, s.salePrice - s.acquisitionCost - brokerageFee(s.salePrice));
 }
 
-export function capitalGainsOnSale(s: SaleInput, rules: TaxRules = TAX_2026): SaleResult {
+export function capitalGainsOnSale(input: SaleInput, rules: TaxRules = TAX_2026): SaleResult {
+  // 거주 기간은 보유 기간을 넘을 수 없다
+  const s = { ...input, resideYears: Math.min(input.resideYears, input.holdYears) };
   const cg = rules.capitalGains;
   const sellBrokerage = brokerageFee(s.salePrice);
   const gain = saleGain(s);
