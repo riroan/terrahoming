@@ -8,12 +8,12 @@ import { ingestKapt, type KaptIngestResult } from './kapt';
 import { ingestPresales, type PresaleIngestResult } from './presaleIngest';
 
 /**
- * 새벽 배치: 지도에 쓰는 구(서울 25 + 경기 규제지역 14)의 실거래를 DB에 쌓고,
+ * 새벽 배치: 지도에 쓰는 구(서울 25 + 경기 규제지역 15)의 실거래를 DB에 쌓고,
  * 동별 집계를 만들고, 아파트 단지 좌표를 카카오 주소 검색으로 조금씩 채운다.
  *
  * 부하 관리
  * - 국토부 API는 한 번에 동시 2개, 호출 사이 쉬고, 한 번 돌 때 최대 maxCalls번까지만 부른다.
- * - 이번 달·지난달·그 전달(신고가 아직 들어오는 달)만 매일 새로 받고, 그 전 달은 DB에 없을 때만 받는다.
+ * - 이번 달·지난달·그 전달(신고가 아직 들어오는 달)만 매일 새로 받고, 그 전 달은 DB에 없거나 신고가 덜 들어온 채 저장됐을 때만 받는다.
  * - 전월세 등 활용 신청이 안 된 API는 한 번 거절되면 그 배치에서 다시 부르지 않는다.
  * - 카카오 좌표는 단지마다 한 번만 찾고(결과는 DB에), 한 번 돌 때 maxGeocode개까지만.
  * - MySQL 이름 잠금으로 배치는 한 곳에서만 돈다.
@@ -40,6 +40,9 @@ async function savedMonth(kind: Kind, lawd: string, ymd: string): Promise<{ at: 
   const r = await query<RowDataPacket>('SELECT fetched_at, row_count FROM molit_months WHERE kind = ? AND lawd = ? AND ymd = ?', [kind, lawd, ymd]);
   return r[0] ? { at: new Date(r[0].fetched_at as Date).getTime(), count: Number(r[0].row_count) } : null;
 }
+
+/** 신고가 다 들어온 뒤에 받은 달인가: 계약 뒤 30일까지 신고하므로 다다음 달 1일(한국 시간)부터. 배치가 몇 달 멈췄다 다시 돌 때 덜 들어온 달을 다시 받으려고 본다 */
+const settled = (ymd: string, at: number) => at >= Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(4)) + 1, 1) - 9 * 3600_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const median = (xs: number[]) => {
@@ -78,14 +81,15 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
     const todo: Array<[Kind, string, string]> = [];
     // 최근 달부터 (예산이 모자라면 오래된 달을 다음 날로 미룬다)
     // 지도 지역 + 사용자가 검색해 DB에 한 번 들어온 지역 (그 지역도 최근 달은 배치가 새로 받는다)
-    const searched = await query<RowDataPacket>('SELECT DISTINCT lawd FROM molit_months');
-    const codes = [...new Set([...MAP_AREAS.map((a) => a.code), ...searched.map((r) => r.lawd as string)])];
+    const saved = await query<RowDataPacket>('SELECT kind, lawd, ymd, fetched_at FROM molit_months');
+    const codes = [...new Set([...MAP_AREAS.map((a) => a.code), ...saved.map((r) => r.lawd as string)])];
+    const unsettled = new Set(saved.filter((r) => !settled(r.ymd as string, new Date(r.fetched_at as Date).getTime())).map((r) => `${r.kind}:${r.lawd}:${r.ymd}`));
     const mapCodes = new Set(MAP_AREAS.map((a) => a.code));
     for (const ymd of [...months].reverse())
       for (const kind of KINDS)
         for (const code of codes) {
           // 검색으로 들어온 지역은 이미 받은 달만 새로 고친다 (안 본 달까지 채우지 않는다)
-          if (!mapCodes.has(code) && !fresh.has(ymd)) continue;
+          if (!mapCodes.has(code) && !fresh.has(ymd) && !unsettled.has(`${kind}:${code}:${ymd}`)) continue;
           todo.push([kind, code, ymd]);
         }
 
@@ -106,9 +110,9 @@ export async function runIngest(opts: Partial<typeof INGEST_DEFAULTS> & { now?: 
           inFlight++;
           try {
             const have = await savedMonth(kind, lawd, ymd);
-            // 지난 달 자료는 이미 있으면 다시 받지 않는다. 최근 달은 6시간 안에 받았을 때만 건너뛴다
+            // 지난 달 자료는 신고가 다 들어온 뒤에 받았으면 다시 받지 않는다. 최근 달은 6시간 안에 받았을 때만 건너뛴다
             // (실패 뒤 바로 다시 돌릴 때용. 20시간으로 두었더니 낮에 수동으로 한 번 돌리면 다음 날 새벽 갱신이 빠졌다)
-            if (have !== null && (!fresh.has(ymd) || Date.now() - have.at < 6 * 3600_000)) {
+            if (have !== null && ((!fresh.has(ymd) && settled(ymd, have.at)) || Date.now() - have.at < 6 * 3600_000)) {
               res.skipped++;
               continue;
             }
@@ -198,6 +202,8 @@ export async function buildAreaStats(now?: Date) {
           [type, a.code, dong, ts.length, median(ts.map((t) => t.price)), median(ts.filter((t) => t.areaM2 > 0).map((t) => t.price / (t.areaM2 / PYEONG)))],
         );
       }
+      // 3개월 안에 거래가 없어진 동은 예전 값이 지도에 남지 않게 0건으로
+      await exec('UPDATE area_stats SET deals = 0, median_price = NULL, median_per_pyeong = NULL, updated_at = UTC_TIMESTAMP() WHERE kind = ? AND lawd = ? AND months = 3 AND deals > 0 AND dong NOT IN (?)', [type, a.code, [...byDong.keys()]]);
     }
   }
 }
@@ -240,6 +246,9 @@ export async function geocodeComplexes(max: number, now?: Date): Promise<number>
       );
     }
   }
+  // 마지막 거래가 12개월보다 오래된 단지는 예전 건수로 지도·검색에 남지 않게 0건으로 (좌표는 남겨 다시 거래되면 바로 나온다)
+  const first = months[0]!;
+  await exec('UPDATE complexes SET deals_12m = 0 WHERE deals_12m > 0 AND last_date < ?', [`${first.slice(0, 4)}-${first.slice(4)}-01`]);
   const key = kakaoRestKey();
   if (!key || max <= 0) return 0;
   const names = new Map(MAP_AREAS.map((a) => [a.code, a.name]));

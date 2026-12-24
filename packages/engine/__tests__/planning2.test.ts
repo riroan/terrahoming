@@ -17,6 +17,14 @@ describe('자산 준비 단계', () => {
     expect(x.stage).toBe(2);
     expect(x.cashProgressPct).toBeLessThan(50);
   });
+  test('소득이 없어도 대출 없이 현금으로 사면 부담은 0이라 5단계', () => {
+    const i = { ...seoul, annualIncome: 0, creditBalance: 0, cash: 100_000 };
+    const r = calcPurchase(i, rules);
+    expect(r.loan).toBe(0);
+    const x = readiness(i, r);
+    expect(x.stage).toBe(5);
+    expect(x.checks.find((c) => c.id === 'burden')).toMatchObject({ ok: true, detail: '대출이 없어 갚을 돈이 없어요.' });
+  });
   test('현금이 모자라면 3단계', () => {
     const r = calcPurchase(seoul, rules);
     expect(r.cashGap).toBeLessThan(0);

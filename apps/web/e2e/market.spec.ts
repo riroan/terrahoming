@@ -563,6 +563,18 @@ test('시세 지도: 계산기 조건이 없으면 예산 안의 단지·매매�
   await expect(page.getByText(/예산 안에 드는 단지가 없어요/)).toHaveCount(0);
 });
 
+test('시세 지도: 소득 0(대출 없이 현금)으로 계산해도 예산 안의 단지를 보여 준다', async ({ page }) => {
+  await mockMarket(page);
+  await page.addInitScript(() => localStorage.setItem('homeready.calculator.v2', JSON.stringify({ mode: 'reverse', province: 'seoul', district: '노원구', input: { price: 90000, cash: 200000, annualIncome: 0, ratePct: 4, owner: 'noHome', creditBalance: 0 } })));
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  const shown = (await page.getByRole('status').filter({ hasText: '최대 매매가' }).first().innerText()).match(/최대 매매가 ([\d억,만 ]+)원/)![1]!.trim();
+  await page.goto('/map');
+  await expect(page.getByText(new RegExp(`내 최대 매매가\\(${shown}\\) 이하인 비율`))).toBeVisible();
+  await expect(page.getByText(/계산기에 보유 현금과 소득을 넣으면/)).toHaveCount(0);
+  await expect(page.getByRole('list', { name: '예산 안의 단지' })).toBeVisible();
+});
+
 test('구 시세: 넓은 화면에서는 매매와 전월세 거래가 나란히, 좁은 화면에서는 위아래로', async ({ page }, info) => {
   await mockMarket(page);
   await openMarket(page);

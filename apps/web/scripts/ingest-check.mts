@@ -1,5 +1,5 @@
 // 가짜 국토부·카카오 응답으로 새벽 배치의 호출 수와 DB 읽기 경로를 확인한다 (실제 API는 부르지 않는다)
-// 사용법: DATABASE_URL=mysql://user:pass@localhost:3306/빈DB npx tsx scripts/ingest-check.mts
+// 사용법: DATABASE_URL=mysql://user:pass@localhost:3306/빈DB pnpm --filter web check:ingest (DB를 비우고 다시 돌린다. CI는 MySQL 8로 돌린다)
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL (빈 테스트 DB)이 필요해요');
 process.env.MOLIT_SERVICE_KEY = 'dummy';
 process.env.KAKAO_REST_KEY = 'dummy';
@@ -38,9 +38,33 @@ console.log(await query('SELECT kind, lawd, dong, deals, median_price, median_pe
 console.log(await query('SELECT COUNT(*) n, SUM(lat IS NOT NULL) geo FROM complexes'));
 console.log(await query('SELECT id, api_calls, geocode_calls, failed, note FROM ingest_runs ORDER BY id'));
 
-// 장애: 배치가 버티고, 있던 자료를 지키는지
 const { exec, withLock } = await import('../lib/db');
 const must = (ok: boolean, what: string) => { console.log(ok ? 'ok  ' : '실패', what); if (!ok) process.exitCode = 1; };
+
+// 오래 멈췄다 다시 돌 때: 신고가 덜 들어온 채 저장된 지난 달은 다시 받고, 다 들어온 뒤 받은 달은 그대로 둔다
+const { recentDealMonths } = await import('@terrahoming/engine');
+const months12 = recentDealMonths(12);
+const old = months12[5]!; // 매일 새로 받는 최근 3개월보다 앞선 달
+const day = (ymd: string, plus: number, d: number) => new Date(Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(4)) - 1 + plus, d)).toISOString().slice(0, 10);
+await exec('UPDATE molit_months SET fetched_at = ? WHERE lawd = ? AND ymd = ? AND kind = ?', [day(old, 0, 20), '11680', old, 'trade']);
+await exec('UPDATE molit_months SET fetched_at = ? WHERE lawd = ? AND ymd = ? AND kind = ?', [day(old, 2, 5), '11650', old, 'trade']);
+// 지도 지역이 아니라 사용자가 검색해 들어온 곳도 같다
+await exec('INSERT INTO molit_months (kind, lawd, ymd, rows_json, row_count, fetched_at) VALUES (?, ?, ?, ?, 0, ?), (?, ?, ?, ?, 0, ?)', ['trade', '26350', old, '[]', day(old, 0, 20), 'trade', '26380', old, '[]', day(old, 2, 5)]);
+// 거래가 끊긴 동·단지: 지난 배치가 남긴 집계
+await exec("INSERT INTO area_stats (kind, lawd, dong, months, deals, median_price, median_per_pyeong, updated_at) VALUES ('apt', '11680', '없어진동', 3, 7, 50000, 3000, '2025-01-01')");
+await exec("INSERT INTO complexes (lawd, dong, jibun, name, kind, lat, lng, geocoded_at, last_price, last_area, last_date, deals_12m) VALUES ('11680', '역삼동', '9', '옛단지', 'apt', 37.5, 127, '2025-01-01', 50000, 59, '2020-01-05', 4)");
+const at = async (lawd: string) => String((await query('SELECT fetched_at FROM molit_months WHERE lawd = ? AND ymd = ? AND kind = ?', [lawd, old, 'trade']))[0]!.fetched_at);
+const [settledMap, settledSearched] = [await at('11650'), await at('26380')];
+const [staleMap, staleSearched] = [await at('11680'), await at('26350')];
+await runIngest({ maxCalls: 5000, pauseMs: 0, months: 12 });
+must((await at('11680')) !== staleMap && (await at('26350')) !== staleSearched, '신고가 덜 들어온 채 저장된 지난 달은 다시 받는다');
+must((await at('11650')) === settledMap && (await at('26380')) === settledSearched, '신고 기한이 지난 뒤 받은 달은 다시 받지 않는다');
+const [gone] = await query("SELECT deals, median_price FROM area_stats WHERE lawd = '11680' AND dong = '없어진동'");
+must(Number(gone!.deals) === 0 && gone!.median_price === null, '최근 3개월 거래가 없어진 동은 0건으로');
+const cs = await query("SELECT name, deals_12m FROM complexes WHERE lawd = '11680' ORDER BY name");
+must(cs.length === 3 && cs.every((c) => (c.name === '옛단지' ? Number(c.deals_12m) === 0 : Number(c.deals_12m) > 0)), '12개월 안에 거래가 없는 단지는 0건으로, 나머지는 그대로');
+
+// 장애: 배치가 버티고, 있던 자료를 지키는지
 await exec("UPDATE molit_months SET row_count = 300, fetched_at = '2020-01-01'");
 empty = true;
 const r4 = await runIngest({ maxCalls: 5000, pauseMs: 0, months: 3 });

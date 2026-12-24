@@ -50,3 +50,37 @@ jobs:
 
       - name: E2E (PC·휴대폰 화면)
         run: pnpm --filter web e2e
+
+  # 새벽 배치를 가짜 국토부·카카오 응답으로 돌려 본다 (운영과 같은 MySQL 8, 실제 API는 부르지 않는다)
+  ingest:
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: ingest_check
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Ingest check
+        run: pnpm --filter web check:ingest
+        env:
+          DATABASE_URL: mysql://root@127.0.0.1:3306/ingest_check

@@ -46,8 +46,10 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
   const maxBurden = opts.maxBurdenPct ?? 35;
   const highRate = opts.highRatePct ?? 6;
   const monthlyIncome = input.annualIncome / 12;
-  const burden = monthlyIncome > 0 ? (r.monthlyPayment / monthlyIncome) * 100 : Infinity;
-  const burdenShock = monthlyIncome > 0 ? (r.monthlyPaymentPlus2 / monthlyIncome) * 100 : Infinity;
+  // 갚을 돈이 없으면(대출 없이 현금으로 사면) 소득이 없어도 부담은 0이다
+  const share = (pay: number) => (pay <= 0 ? 0 : monthlyIncome > 0 ? (pay / monthlyIncome) * 100 : Infinity);
+  const burden = share(r.monthlyPayment);
+  const burdenShock = share(r.monthlyPaymentPlus2);
   const buffer = r.monthlyPayment * bufferMonths;
   const cashProgressPct = r.cashNeeded > 0 ? Math.min(100, (Math.max(0, input.cash) / r.cashNeeded) * 100) : 100;
   const highDebt = input.creditBalance > 0 && input.creditRatePct >= highRate;
@@ -81,13 +83,13 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
       id: 'burden',
       label: `월 상환 ≤ 월소득 ${maxBurden}%`,
       ok: burden <= maxBurden,
-      detail: Number.isFinite(burden) ? `지금 월소득의 ${burden.toFixed(0)}%예요.` : '소득이 없어요.',
+      detail: r.loan <= 0 ? '대출이 없어 갚을 돈이 없어요.' : Number.isFinite(burden) ? `지금 월소득의 ${burden.toFixed(0)}%예요.` : '소득이 없어요.',
     },
     {
       id: 'shock',
       label: '금리 2%p 올라도 월소득 40% 이내',
       ok: burdenShock <= 40,
-      detail: Number.isFinite(burdenShock) ? `그때 월소득의 ${burdenShock.toFixed(0)}%예요.` : '소득이 없어요.',
+      detail: r.loan <= 0 ? '대출이 없어 갚을 돈이 없어요.' : Number.isFinite(burdenShock) ? `그때 월소득의 ${burdenShock.toFixed(0)}%예요.` : '소득이 없어요.',
     },
   ];
   const ok = (id: ReadinessCheck['id']) => checks.find((c) => c.id === id)!.ok;

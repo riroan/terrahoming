@@ -814,9 +814,9 @@ export function SavingsPanel({ input: base, rules, reverse = false }: { input: P
                       className="flex min-h-10 w-full flex-wrap items-center justify-between gap-x-3 rounded-md px-2 py-1 text-left hover:bg-stone"
                     >
                       <span>{r.y}년 안에 <span className="text-mute">({when(r.y * 12)}까지)</span></span>
-                      <span>
+                      <span className="whitespace-normal">
                         월 <b>{won(r.need)}</b>
-                        {p !== null && <span className={p > 100 ? 'text-brick' : 'text-mute'}> · {incomeName}의 {p > 999 ? "10배 넘음" : `${p}%`}</span>}
+                        {p !== null && <span className={p > 100 ? 'text-brick' : 'text-mute'}> · {incomeName}의 {p > 999 ? '10배 넘음' : `${p}%`}</span>}
                       </span>
                     </button>
                   </li>
@@ -972,7 +972,7 @@ function ReverseJeonse({ deposit, home }: { deposit: number; home: CurrentHome }
     return () => clearTimeout(t);
   }, [home.name]);
   const lawd = LAWD_CODES[home.district];
-  const load = useJson<{ bench: { median: number; samples: number; windowMonths: number; scope: keyof typeof SCOPE_NAME } | null }>(
+  const load = useJson<{ bench: { median: number; samples: number; windowMonths: number; scope: keyof typeof SCOPE_NAME; ambiguous?: { count: number; names: string[] } } | null }>(
     lawd && home.areaM2 > 0 ? `/api/market/jeonse-check?lawd=${lawd}&area=${Math.round(home.areaM2)}${name.trim() ? `&name=${encodeURIComponent(name.trim())}` : ''}` : null,
   );
   if (!load || load.state === 'loading') return <p className="mb-4 text-sm text-mute">주변 전세 시세를 불러오는 중…</p>;
@@ -990,6 +990,11 @@ function ReverseJeonse({ deposit, home }: { deposit: number; home: CurrentHome }
       <p className="text-[13px] text-mute">
         {SCOPE_NAME[b.scope]} · 최근 {b.windowMonths}개월 {b.samples}건{b.samples < 5 ? ' (표본이 적어요)' : ''}
       </p>
+      {b.ambiguous && (
+        <p className="text-[13px] text-mute">
+          이름이 맞는 단지가 {b.ambiguous.count}곳({b.ambiguous.names.join(', ')}{b.ambiguous.count > b.ambiguous.names.length ? ' 등' : ''})이라 한 단지로 좁히지 못했어요. 단지 이름을 끝까지 적어 보세요.
+        </p>
+      )}
       {risk && <p>잔금에 이 보증금을 쓰려면 집주인과 반환 날짜를 미리 맞추고, 전세보증보험 가입 여부와 등기부등본(근저당)을 확인하세요. 늦게 받을 경우를 대비해 다른 자금도 알아 두세요.</p>}
     </div>
   );

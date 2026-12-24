@@ -452,7 +452,7 @@ export function HoldingPanel({ input, result }: { input: PurchaseInput; result: 
         <p className="flex items-center gap-0.5 text-sm text-mute">집을 갖고 사는 데 매달 드는 돈<Help term="보유세 계산 기준">1세대 1주택 기준({t.property.special ? '재산세 특례세율 적용' : '공시가격 9억 초과라 특례세율 없음'}, 종부세 공제 {won(t.comprehensive.deduction)}, {taxRules.label}). 종부세에서 재산세와 겹치는 몫은 빼고 계산했어요. 세부담 상한은 반영하지 않아 공시가격이 크게 오른 해에는 실제보다 높게 나올 수 있어요.
           2027년부터 1주택은 공시가격 14억 이하면 거주 여부와 관계없이 종부세가 없고, 넘으면 실거주 14억·비거주 12억을 빼고 매겨요. 공정시장가액비율 하한이 70%로, 과표 6억 초과 구간 세율도 올라요(2026년 12월 국회 통과).</Help></p>
         <p className="flex flex-wrap items-baseline gap-x-2 text-[clamp(30px,4vw,44px)] font-extrabold leading-tight">
-          <span className="num">{won(monthlyTotal)}원</span> <span className="num text-[0.5em] font-bold text-mute">월소득의 {monthlyIncome > 0 ? ((monthlyTotal / monthlyIncome) * 100).toFixed(0) : 0}%</span>
+          <span className="num">{won(monthlyTotal)}원</span> {monthlyIncome > 0 && <span className="num text-[0.5em] font-bold text-mute">월소득의 {((monthlyTotal / monthlyIncome) * 100).toFixed(0)}%</span>}
         </p>
         <div className="my-3 flex h-6 overflow-hidden rounded-md" aria-hidden>
           {parts.map(([k, v, c]) => (

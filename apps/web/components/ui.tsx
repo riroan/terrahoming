@@ -647,7 +647,7 @@ export function LineChart({ series, xLabels, format, height = 260, marker, fit =
 export function districtOptions(p: Province): ReadonlyArray<readonly [string, string]> {
   const list = districtsOf(p).map((d) => [d, d] as const);
   if (p === 'seoul') return [['', '아직 몰라요 (서울 어디든)'] as const, ...list];
-  if (p === 'gyeonggi') return [['', '아직 몰라요 (더 엄격한 규제지역으로 계산)'] as const, ...list];
+  if (p === 'gyeonggi') return [['', '아직 몰라요 (규제지역 기준)'] as const, ...list];
   if (p === 'other') return [['', '아직 몰라요'] as const, ...list];
   return list;
 }

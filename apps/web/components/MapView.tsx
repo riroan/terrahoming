@@ -45,13 +45,13 @@ function savedMaxPrice(presale: boolean): number {
 
 type SavedHousehold = { newlywed?: boolean; newborn?: boolean; dualIncome?: boolean; netAssets?: number | null; single?: boolean; age?: number };
 /** 구 시세 '예산 안의 단지'의 필요 현금·월 상환·정책대출 (계산기에 저장된 조건으로) */
-function savedEvaluate(): { evaluate: Evaluate; annualIncome: number } {
+function savedEvaluate(): { evaluate: Evaluate; annualIncome: number | null } {
   const none: Evaluate = () => ({ cashGap: 0, monthly: 0, policy: [] });
   try {
     const b = readMapBasis();
     const s = b ? null : (JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? 'null') as { input?: PurchaseInput; household?: SavedHousehold } | null);
     const raw = b ? { ...b.basis.input, price: 0 } : s?.input;
-    if (!raw || !(raw.cash > 0) || !(raw.annualIncome > 0)) return { evaluate: none, annualIncome: 0 };
+    if (!raw || !(raw.cash > 0) || !(b || raw.annualIncome > 0)) return { evaluate: none, annualIncome: null };
     const input = completeInput(raw);
     const h: SavedHousehold = (b ? b.basis.household : s?.household) ?? {};
     const rules = b ? b.rules : getRuleSet(new Date());
@@ -69,7 +69,7 @@ function savedEvaluate(): { evaluate: Evaluate; annualIncome: number } {
       },
     };
   } catch {
-    return { evaluate: none, annualIncome: 0 };
+    return { evaluate: none, annualIncome: null };
   }
 }
 
@@ -80,7 +80,7 @@ export function MapView() {
   const [stored, setType] = useStored<string>('homeready.map.type.v1', 'apt');
   const type = stored === 'villa' || stored === 'presale' ? stored : 'apt';
   const [maxPrice, setMaxPrice] = useState({ resale: 0, presale: 0, cash: 0 });
-  const [saved, setSaved] = useState<{ evaluate: Evaluate; annualIncome: number }>({ evaluate: () => ({ cashGap: 0, monthly: 0, policy: [] }), annualIncome: 0 });
+  const [saved, setSaved] = useState<{ evaluate: Evaluate; annualIncome: number | null }>({ evaluate: () => ({ cashGap: 0, monthly: 0, policy: [] }), annualIncome: null });
   useEffect(() => {
     setMaxPrice({ resale: savedMaxPrice(false), presale: savedMaxPrice(true), cash: savedCash() });
     setSaved(savedEvaluate());

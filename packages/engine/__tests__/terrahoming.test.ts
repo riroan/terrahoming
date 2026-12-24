@@ -49,6 +49,21 @@ describe('역전세 점검 기준가', () => {
     expect(jeonseBenchmark(rs.slice(1), { areaM2: 84, aptName: '래미안', dong: '상계동' }, today)).toMatchObject({ scope: 'complex', samples: 4 });
     expect(jeonseBenchmark([], { areaM2: 84 }, today)).toBeNull();
   });
+  test('이름이 여러 단지에 걸리면 섞지 않고 넓은 범위로 보고, 똑같은 이름이 있으면 그 단지로 본다', () => {
+    const rs: Rent[] = [];
+    for (let i = 0; i < 5; i++) {
+      rs.push(rent('압구정동', '2026-11-01', 90_000, { aptName: '현대 8차' }));
+      rs.push(rent('개포동', '2026-11-01', 40_000, { aptName: '현대' }));
+      rs.push(rent('개포동', '2026-11-01', 50_000, { aptName: '현대1차' }));
+    }
+    // 똑같은 이름이 하나면 그 단지
+    expect(jeonseBenchmark(rs, { areaM2: 84, aptName: '현대' }, today)).toEqual({ median: 40_000, samples: 5, windowMonths: 3, scope: 'complex' });
+    // 일부만 맞는 단지가 둘이면 단지로 보지 않는다
+    expect(jeonseBenchmark(rs, { areaM2: 84, aptName: '차' }, today)).toMatchObject({ scope: 'district', samples: 15, ambiguous: ['개포동 현대1차', '압구정동 현대 8차'] });
+    // 걸린 단지가 모두 한 동이면 동까지 좁힌다
+    expect(jeonseBenchmark(rs.filter((r) => r.aptName !== '현대 8차'), { areaM2: 84, aptName: '현' }, today)).toMatchObject({ scope: 'dong', samples: 10 });
+    expect(jeonseBenchmark(rs, { areaM2: 84, aptName: '8차' }, today)).toMatchObject({ scope: 'complex', median: 90_000 });
+  });
   test('역전세 계수와 갱신요구권 구간은 규칙에 둔다', () => {
     expect(LEASE_RULES.reverseJeonseFactorPct).toBe(90);
     const t = leaseTiming('2027-06-30', undefined, '2026-12-15');

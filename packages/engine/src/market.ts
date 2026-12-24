@@ -333,7 +333,9 @@ export const BASE_PRICE_WINDOW = { startMonths: 3, maxMonths: 12, minSamples: 5 
 
 /** today로부터 n개월 전 같은 날 (YYYY-MM-DD) */
 const monthsAgo = (today: Date, n: number) => {
-  const d = new Date(today.getFullYear(), today.getMonth() - n, today.getDate());
+  // 그 달에 없는 날이면(5월 31일의 3개월 전 = 2월 31일) 다음 달로 넘어가지 않게 말일로
+  const last = new Date(today.getFullYear(), today.getMonth() - n + 1, 0).getDate();
+  const d = new Date(today.getFullYear(), today.getMonth() - n, Math.min(today.getDate(), last));
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
@@ -757,33 +759,44 @@ export function marketSignals(trades: Trade[], today = new Date(), r = SIGNAL_RU
 /**
  * 지금 사는 집 근처 신규 전세 기준가 (역전세 점검용).
  * 갱신·월세는 빼고, 같은 단지·면적(±3㎡) → 같은 동·면적대 → 구 전체 면적대 순으로 표본이 minSamples건 되는 첫 범위를 쓴다.
- * 범위마다 기간은 3개월부터 12개월까지 넓힌다. 아무 범위도 표본이 없으면 null
+ * 범위마다 기간은 3개월부터 12개월까지 넓힌다. 아무 범위도 표본이 없으면 null.
+ * 이름이 여러 단지에 걸리면('현대') 섞은 값을 단지 시세로 보지 않고 넓은 범위를 쓰며, 걸린 단지를 ambiguous로 알려 준다
  */
 export function jeonseBenchmark(
   rents: Rent[],
   target: { areaM2: number; aptName?: string; dong?: string },
   today = new Date(),
   w = BASE_PRICE_WINDOW,
-): { median: number; samples: number; windowMonths: number; scope: 'complex' | 'dong' | 'district' } | null {
+): { median: number; samples: number; windowMonths: number; scope: 'complex' | 'dong' | 'district'; ambiguous?: string[] } | null {
   const jeonse = rents.filter((r) => r.monthlyRent === 0 && !r.renewal);
   const band = bandOf(target.areaM2);
-  const q = target.aptName?.replace(/\s/g, '');
+  const q = target.aptName?.replace(/\s/g, '').toLowerCase();
   const scopes: Array<['complex' | 'dong' | 'district', (r: Rent) => boolean]> = [];
-  if (q) scopes.push(['complex', (r) => r.aptName.replace(/\s/g, '').includes(q) && Math.abs(r.areaM2 - target.areaM2) <= 3]);
-  if (target.dong) scopes.push(['dong', (r) => r.dong === target.dong && bandOf(r.areaM2) === band]);
+  const nameOf = (r: Rent) => r.aptName.replace(/\s/g, '').toLowerCase();
+  // 이름에 걸리는 단지 (동·이름별). 이름이 똑같은 단지가 있으면 그것만
+  const hits = new Map<string, Rent>();
+  if (q) for (const r of rents) if (nameOf(r).includes(q) && (!target.dong || r.dong === target.dong)) hits.set(`${r.dong}|${nameOf(r)}`, r);
+  const exact = [...hits.values()].filter((r) => nameOf(r) === q);
+  const found = exact.length ? exact : [...hits.values()];
+  const one = found.length === 1 ? found[0]! : undefined;
+  const ambiguous = found.length > 1 ? found.map((r) => `${r.dong} ${r.aptName}`).sort((a, b) => a.localeCompare(b, 'ko')) : undefined;
+  // 걸린 단지가 모두 한 동에 있으면 동까지는 좁힐 수 있다
+  const dong = target.dong ?? (found.length && found.every((r) => r.dong === found[0]!.dong) ? found[0]!.dong : undefined);
+  if (one) scopes.push(['complex', (r) => r.dong === one.dong && nameOf(r) === nameOf(one) && Math.abs(r.areaM2 - target.areaM2) <= 3]);
+  if (dong) scopes.push(['dong', (r) => r.dong === dong && bandOf(r.areaM2) === band]);
   scopes.push(['district', (r) => bandOf(r.areaM2) === band]);
   for (const [scope, keep] of scopes) {
     const xs: ComplexTrade[] = jeonse.filter(keep).map((r) => [r.date, r.areaM2, r.floor, r.deposit]);
     if (!xs.length) continue;
     const b = basePrice(xs, today, w);
-    if (!b.thin) return { median: Math.round(b.median), samples: b.samples, windowMonths: b.windowMonths, scope };
+    if (!b.thin) return { median: Math.round(b.median), samples: b.samples, windowMonths: b.windowMonths, scope, ...(ambiguous && { ambiguous }) };
   }
   // 어느 범위도 표본을 못 채우면 가장 좁은 범위의 얇은 값이라도 (표본 수를 같이 보여 준다)
   for (const [scope, keep] of scopes) {
     const xs: ComplexTrade[] = jeonse.filter(keep).map((r) => [r.date, r.areaM2, r.floor, r.deposit]);
     if (xs.length) {
       const b = basePrice(xs, today, w);
-      return { median: Math.round(b.median), samples: b.samples, windowMonths: b.windowMonths, scope };
+      return { median: Math.round(b.median), samples: b.samples, windowMonths: b.windowMonths, scope, ...(ambiguous && { ambiguous }) };
     }
   }
   return null;

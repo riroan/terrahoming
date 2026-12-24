@@ -1203,7 +1203,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
                 </p>
               )}
               <h2 className="text-sm font-normal text-mute">{mode === 'reverse' ? '살 수 있는 최대 매매가' : '받을 수 있는 최대 주담대'}</h2>
-              <p className="num text-[clamp(40px,6vw,64px)] font-extrabold leading-none tracking-tight">
+              <p className="num text-[clamp(34px,11vw,40px)] sm:text-[clamp(40px,6vw,64px)] font-extrabold leading-none tracking-tight">
                 {won(mode === 'reverse' ? result.price : result.loan)}
                 <span className="ml-1 text-[0.42em] font-bold">원</span>
               </p>
@@ -1285,7 +1285,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               ['스트레스 가산', `+${result.stressAddPct.toFixed(2)}%p`, ''],
             ].map(([k, v, tone]) => (
               <div key={k} className="rounded-xl bg-stone/70 px-2.5 py-2.5 sm:px-3">
-                <b className={`num block text-base min-[360px]:text-lg sm:text-xl ${tone}`}>{v}</b>
+                <b className={`num block whitespace-normal text-base leading-snug min-[360px]:text-lg sm:text-xl ${tone}`}>{v}</b>
                 <span className="text-[13px] text-mute">{k}</span>
               </div>
             ))}

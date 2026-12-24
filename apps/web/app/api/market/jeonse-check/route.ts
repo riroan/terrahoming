@@ -15,10 +15,10 @@ export async function GET(req: Request) {
   try {
     const rents = await fetchRentsOrNull(lawd, 12);
     if (!rents) return Response.json({ error: 'unavailable' }, { status: 503, headers: { 'cache-control': 'no-store' } });
-    // 단지 이름이 맞으면 그 단지의 동으로 좁힌다
-    const q = aptName?.replace(/\s/g, '');
-    const dong = q ? rents.find((r) => r.aptName.replace(/\s/g, '').includes(q))?.dong : undefined;
-    return Response.json({ bench: jeonseBenchmark(rents, { areaM2, aptName, dong }) }, { headers: { 'cache-control': 'public, max-age=1800' } });
+    const b = jeonseBenchmark(rents, { areaM2, aptName });
+    // 걸린 단지는 화면에 몇 곳만 보여 주므로 수와 앞의 셋만 보낸다
+    const bench = b && { ...b, ambiguous: b.ambiguous && { count: b.ambiguous.length, names: b.ambiguous.slice(0, 3) } };
+    return Response.json({ bench }, { headers: { 'cache-control': 'public, max-age=1800' } });
   } catch (e) {
     return errorResponse(e);
   }

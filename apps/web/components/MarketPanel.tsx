@@ -554,7 +554,8 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
   /** 실거래가 자료(DB·API 키)가 있는지 */
   available: boolean;
   kakaoJsKey: string | null;
-  annualIncome: number;
+  /** 계산기 조건의 연소득 (조건이 없으면 null) */
+  annualIncome: number | null;
   evaluate: Evaluate;
   /** 계산기에 저장된 조건으로 살 수 있는 최대 매매가 (없으면 0) */
   maxPrice: number;
@@ -1111,7 +1112,8 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
   houseLabel: string;
   months: 6 | 12;
   onMonths: (m: 6 | 12) => void;
-  annualIncome: number;
+  /** 계산기 조건의 연소득 (조건이 없으면 null) */
+  annualIncome: number | null;
   evaluate: Evaluate;
   maxPrice: number;
   onUsePrice: (t: Trade) => void;
@@ -1202,7 +1204,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
                   {j?.wolse && j.wolse.bands[b].count > 0 && (
                     <span className="num sm:block sm:whitespace-normal">월세 {won(j.wolse.bands[b].deposit)}/{won(j.wolse.bands[b].monthly)}</span>
                   )}
-                  {annualIncome > 0 && s.bands[b].count > 0 && (
+                  {annualIncome !== null && annualIncome > 0 && s.bands[b].count > 0 && (
                     <span className="num sm:block">매매가 = 연소득 {(s.bands[b].median / annualIncome).toFixed(1)}년치</span>
                   )}
                 </p>
@@ -1278,14 +1280,14 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
               </div>
               <div className="min-w-0 lg:-mt-3">
               <VolumeBars monthly={s.monthly} months={load.data.months} />
-              {s.hist && <PriceHist hist={s.hist} maxPrice={maxPrice} noBasis={annualIncome <= 0} />}
+              {s.hist && <PriceHist hist={s.hist} maxPrice={maxPrice} noBasis={annualIncome === null} />}
               </div>
             </div>
           )}
 
           <div className="lg:grid lg:grid-cols-2 lg:gap-x-8">
           {load.data.complexes && load.data.complexes.length > 0 && (
-            <AffordableList complexes={load.data.complexes} maxPrice={maxPrice} noBasis={annualIncome <= 0} evaluate={evaluate} onOpen={onFocus} unit={unit} />
+            <AffordableList complexes={load.data.complexes} maxPrice={maxPrice} noBasis={annualIncome === null} evaluate={evaluate} onOpen={onFocus} unit={unit} />
           )}
 
           {load.data.complexes && load.data.complexes.length > 0 && (

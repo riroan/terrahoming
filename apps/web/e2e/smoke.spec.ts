@@ -1025,6 +1025,13 @@ test('돈 내는 일정: 지금 사는 집 주변 신규 전세가 보증금의 
   await expect(note.getByText(/구 전체 같은 면적대 · 최근 3개월 7건/)).toBeVisible();
   await page.locator('#home-name').fill('래미안');
   await expect(note.getByText(/같은 단지·비슷한 면적/)).toBeVisible();
+  // 이름이 여러 단지에 걸리면 한 단지 시세로 보이지 않게 알린다
+  await page.route('**/api/market/jeonse-check?**', (r) =>
+    r.fulfill({ json: { bench: { median: 25_000, samples: 7, windowMonths: 3, scope: 'district', ambiguous: { count: 5, names: ['상계동 현대1차', '상계동 현대2차', '하계동 현대'] } } } }),
+  );
+  await page.locator('#home-name').fill('현대');
+  await expect(note.getByText(/단지가 5곳\(상계동 현대1차, 상계동 현대2차, 하계동 현대 등\)이라/)).toBeVisible();
+  await page.locator('#home-name').fill('래미안');
   // 다시 열어도 지금 사는 집이 남는다
   await page.reload();
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
