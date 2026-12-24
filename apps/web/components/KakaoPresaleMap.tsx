@@ -252,11 +252,11 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
   const st = picked && presaleStage(picked, today);
   const modelFits = modelFilter(filter, maxPrice);
   const ownPerPyeong = picked ? picked.models.flatMap((m) => (m.price != null && m.areaM2 > 0 ? [m.price / (m.areaM2 / PYEONG_M2)] : [])) : [];
-  // 지도 아래 목록: 접수 중 → 접수 임박 → 발표 대기 → 계약 중 → 마감, 같은 단계는 접수일 순
+  // 지도 아래 목록: 접수 중 → 접수 임박 → 발표 대기 → 계약(D-n·계약 중) → 마감, 같은 단계는 접수일 순
   const [more, setMore] = useState(LIST_STEP);
   const listed = useMemo(() => {
     const rank = (l: string) => {
-      const i = ['접수 중', '접수 D', '발표 대기', '계약 중'].findIndex((k) => l.startsWith(k));
+      const i = ['접수 중', '접수 D', '발표 대기', '계약'].findIndex((k) => l.startsWith(k));
       return i < 0 ? 4 : i; // 마감은 맨 뒤
     };
     return items
@@ -281,8 +281,8 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
     <li key={p.id} className="lg:border-b lg:border-line">
       <button type="button" onClick={() => show(p)} className="flex min-h-14 w-full items-center justify-between gap-3 py-2 text-left hover:bg-stone/60">
         <span className="min-w-0">
-          <b className="block truncate">{p.name}</b>
-          <span className="block truncate text-[13px] text-mute">{p.region} {p.address.split(' ')[1] ?? ''} · {comma(p.units)}세대{p.kind === 'remndr' ? ' · 무순위' : ''}{p.rules?.length ? ` · ${p.rules.join('·')}` : ''}</span>
+          <b className="line-clamp-2 break-words">{p.name}</b>
+          <span className="block text-[13px] text-mute">{p.region} {p.address.split(' ')[1] ?? ''} · {comma(p.units)}세대{p.kind === 'remndr' ? ' · 무순위' : ''}{p.rules?.length ? ` · ${p.rules.join('·')}` : ''}</span>
         </span>
         <span className="num flex-none text-right text-sm">
           <b className={`block ${maxPrice > 0 && p.minPrice != null ? (p.minPrice <= maxPrice ? 'text-ok' : '') : ''}`}>{p.minPrice != null ? `${short(p.minPrice)}~` : '—'}</b>
@@ -293,7 +293,7 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
               const lows = (p.results ?? []).map((r) => r.minScore).filter((x): x is number => x != null);
               if (!lows.length) return null;
               const low = Math.min(...lows);
-              return <span className={myScore != null ? (myScore >= low ? 'text-ok' : 'text-brick') : ''}> · 가점 {low}점~</span>;
+              return <><span className="max-sm:hidden"> · </span><span className={`max-sm:block ${myScore != null ? (myScore >= low ? 'text-ok' : 'text-brick') : ''}`}>가점 {low}점~</span></>;
             })()}
           </span>
         </span>

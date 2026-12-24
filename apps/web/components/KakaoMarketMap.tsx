@@ -682,7 +682,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
               <li key={it.id} className="lg:border-b lg:border-line">
                 <button type="button" onClick={() => setPicked(it)} className="flex min-h-14 w-full items-center justify-between gap-3 py-2 text-left hover:bg-stone/60">
                   <span className="min-w-0">
-                    <b className="block truncate">{it.name}</b>
+                    <b className="line-clamp-2 break-words">{it.name}</b>
                     <span className="block truncate text-[13px] text-mute">{it.dong}{it.buildYear ? ` · ${it.buildYear}년` : ''} · 12개월 {it.deals}건</span>
                   </span>
                   {it.lastPrice != null && (
@@ -721,7 +721,7 @@ export function MapWatchRow({ w, maxPrice, onOpen, onRemove }: { w: Watched; max
     <li className="flex items-center gap-3">
       <button type="button" onClick={onOpen} className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-3 py-2 text-left hover:bg-stone/60">
         <span className="min-w-0">
-          <b className="block truncate">{w.name}</b>
+          <b className="line-clamp-2 break-words">{w.name}</b>
           <span className="block truncate text-[13px] text-mute">
             {w.dong}
             {l ? ` · ${l.date.slice(2).replace(/-/g, '.')}` : ''}
