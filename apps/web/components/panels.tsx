@@ -28,6 +28,8 @@ import {
 import { Help, LineChart, NumberInput, MoneyInput, Select, field, labelCls, YEARLY_MAX, span } from './ui';
 import { downloadIcs, type DayEvent } from './ics';
 import { RATE_TYPE_NAME, addDealDays, fmtDealDate, isWeekend, loadDealDates, saveDealDates, type CurrentHome } from './panels3';
+import { PresaleSchedulePanel } from './presaleSchedulePanel';
+import { SaleTiming, type SaleTimingValue } from './SaleTiming';
 import { useJson } from './marketData';
 
 // 보유세는 6월 1일 소유자에게 매긴다: 5월 중순~6월 1일 잔금이면 알려 준다
@@ -149,7 +151,12 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
 const paidWith = (st: { fromCash: number; fromLoan: number }) =>
   st.fromCash < -0.5 ? `대출 ${won(st.fromLoan)}으로 내고 ${won(-st.fromCash)} 남음` : `내 현금 ${won(st.fromCash)}${st.fromLoan > 0 ? ` + 대출 ${won(st.fromLoan)}` : ''}`;
 
-export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rulesEnd, rulesLabel }: {
+/** 분양은 중도금·입주 일정이 따로 있어 다른 화면을 쓴다 */
+export function SchedulePanel(props: Parameters<typeof DealSchedule>[0]) {
+  return props.input.presale ? <PresaleSchedulePanel {...props} /> : <DealSchedule {...props} />;
+}
+
+function DealSchedule({ input, result, lateCash = 0, saleCash = 0, rulesEnd, rulesLabel }: {
   input: PurchaseInput;
   result: PurchaseResult;
   /** 잔금일에 돌려받는 전세 보증금 */
@@ -161,7 +168,7 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
   rulesLabel?: string;
 }) {
   // 기존 집을 언제 파나: 먼저 팔기(판 돈은 그 집 잔금 때) / 이미 팔아 돈을 받음 / 먼저 사기
-  const [saleTiming, setSaleTiming] = useKept<'sellFirst' | 'sold' | 'buyFirst'>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
+  const [saleTiming, setSaleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
   const buyFirst = saleTiming === 'buyFirst';
   const cash = input.cash - (buyFirst ? saleCash : 0);
   const [depositPct, setDeposit] = useKept('schedule.deposit', 10);
@@ -214,24 +221,9 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <div className="grid content-start gap-3">
-        {input.presale && <p className="rounded-lg bg-stone px-3 py-2 text-sm">분양은 보통 중도금을 집단대출로 내고 잔금은 입주(2~3년 뒤) 때 내서 이 일정(일반 매매)과 달라요. 결과의 &lsquo;분양 대금 나눠 내기&rsquo;를 보세요.</p>}
         <NumberInput id="dep" label="계약금 비율" unit="%" value={depositPct} step={1} onChange={(v) => { const d = Math.min(100, v); setDeposit(d); if (middlePct > 100 - d) setMiddle(100 - d); }} />
         {saleCash > 0 && (
-          <fieldset className="grid gap-0.5">
-            <legend className="mb-1 text-sm text-mute">기존 집 판 돈 {won(saleCash)}은 언제 들어오나요</legend>
-            {(
-              [
-                ['sellFirst', '먼저 팔고 사기 (그 집 잔금 때 받음)'],
-                ['sold', '이미 팔아서 돈을 받았어요'],
-                ['buyFirst', '먼저 사고 나중에 팔기 (판 돈 빼고 보기)'],
-              ] as const
-            ).map(([v, t]) => (
-              <label key={v} className="flex min-h-11 cursor-pointer items-center gap-2 text-[15px]">
-                <input type="radio" name="sale-timing" checked={saleTiming === v} onChange={() => setSaleTiming(v)} className="h-5 w-5 shrink-0 accent-ink" />
-                <span className="min-w-0">{t}</span>
-              </label>
-            ))}
-          </fieldset>
+          <SaleTiming saleCash={saleCash} value={saleTiming} onChange={setSaleTiming} />
         )}
         <NumberInput id="mid" label="중도금 비율" unit="%" value={middlePct} step={5} onChange={(v) => setMiddle(Math.min(90, 100 - depositPct, v))} />
         <NumberInput

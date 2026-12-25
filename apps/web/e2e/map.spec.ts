@@ -251,16 +251,17 @@ test('분양 지도: 진행 중인 공고만 핀으로, 누르면 일정과 주�
   await expect(plan).toContainText('계약금 7,200만');
   await expect(plan).toContainText('중도금 4억 3,200만');
   await expect(plan).toContainText('잔금 2억 1,600만');
-  // 중도금 4억 3,200만 × 예시 금리 × 평균 1.2년 (이자후불제)
+  // 중도금 4억 3,200만 × 예시 금리 × 평균 14개월 (이자후불제)
   await expect(plan).toContainText(/이자후불제면 입주 때 이자 약 .+만도 내요/);
   await expect(plan).toContainText(/입주\(보통 2~3년 뒤\) 전까지 .+을 더 마련해야 해요/);
-  // 일반 매매 일정 탭은 분양과 다르다고 알린다
+  // 도구도 분양 일정·절차로 바뀐다
   await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
   await page.getByRole('tab', { name: '돈 내는 일정' }).click();
-  await expect(page.getByText(/분양은 보통 중도금을 집단대출로/)).toBeVisible();
+  await expect(page.getByText('중도금 6회', { exact: true })).toBeVisible();
+  await expect(page.getByText('잔금과 중도금 대출 갚기')).toBeVisible();
   await page.getByLabel('도구 묶음').getByRole('button', { name: '살 준비' }).click();
   await page.getByRole('tab', { name: '매수 절차' }).click();
-  await expect(page.getByText(/분양은 절차가 달라요/)).toBeVisible();
+  await expect(page.getByText('분양 계약, 계약금 입금')).toBeVisible();
 });
 
 test('시세 지도: 건축연도 필터는 단지 단계에서 서버에 넘기고, 다시 열어도 기억한다', async ({ page }) => {

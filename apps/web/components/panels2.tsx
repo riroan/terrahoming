@@ -546,7 +546,7 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
   const jeonseRate = shared.jeonseRate;
   const setJeonseRate = (n: number) => setDecideShared({ jeonseRate: n });
   const [ratio] = useAssessedRatio();
-  // 전세보증보험 (HUG 아파트 연 0.1~0.15% 안팎, 기본으로 가입한다고 본다)
+  // 전세보증보험 (HUG 연 0.097~0.211%, 2025.3.31부터. 기본으로 가입한다고 본다)
   const [insured, setInsured] = useKept('rent.insured', true);
   // 해마다 그해 규칙과 집값으로, 오래 살수록 커지는 공제까지 ('매수 vs 주식'과 같게)
   const tax = useCallback((k: number, price: number) => holdingTax(price, ratio, holdingRulesOn(undefined, k), { resident: true, holdYears: k }).total, [ratio]);
@@ -662,7 +662,7 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
         </div>
         <div className="flex items-center gap-0.5 sm:col-span-2">
           <Check id="rvb-ins" label={`${wolse ? '보증금 반환보증' : '전세보증보험'} 가입 (보증금의 연 ${DEPOSIT_INSURANCE_PCT}%)`} checked={insured} onChange={setInsured} />
-          <Help term="전세보증보험">보증금을 돌려받지 못할 때 보증기관(HUG·HF·SGI)이 대신 돌려주는 보험이에요. 아파트는 보증금의 연 0.1~0.15% 안팎이고, 보증금이 집값의 90%(공시가격 기준 126%)를 넘으면 가입이 안 될 수 있어요.</Help>
+          <Help term="전세보증보험">보증금을 돌려받지 못할 때 보증기관(HUG·HF·SGI)이 대신 돌려주는 보험이에요. HUG는 보증금의 연 0.1~0.21% 정도로, 보증금이 집값에 가까울수록 비싸요. 보증금이 집값의 90%(공시가격 기준 126%)를 넘으면 가입이 안 될 수 있어요.</Help>
         </div>
         <div className="flex items-center gap-0.5 sm:col-span-2">
           <Check id="rvb-yearend" label="연말정산 공제 반영 (근로소득자)" checked={shared.yearEnd} onChange={(b) => setDecideShared({ yearEnd: b })} />

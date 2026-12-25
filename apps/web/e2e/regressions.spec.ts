@@ -231,3 +231,66 @@ test('할 일·알림: 수도권·규제지역 주담대 6개월 전입은 생�
   await expect(page.getByText('주담대 전입 의무')).toHaveCount(0);
   await expect(page.getByText(/6개월 안에 전입해야/)).toHaveCount(0);
 });
+
+test('할 일: 분양이면 분양 절차를 보여 주고, 입주 예정일부터 날짜를 센다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-10T12:00:00+09:00'));
+  await open(page, { 'homeready.calculator.v2': saved({ presale: true }), 'homeready.checklist.v1': JSON.stringify({ balanceDays: 90, done: { deposit: true } }) }, 'checklist');
+  await expect(page.getByText('흔한 비율(10%)이면 9,000만이에요.')).toBeVisible();
+  await expect(page.locator('#ck-permit, #ck-deposit, #ck-days')).toHaveCount(0);
+  // 입주일을 넣기 전에는 입주 쪽 날짜를 지어내지 않는다
+  const visit = page.locator('label[for="ck-p-visit"]');
+  await expect(visit).toContainText('입주 45일 전까지');
+  await expect(visit).not.toContainText('·');
+  await page.locator('#ck-movein').fill('2029-06-15');
+  await expect(visit).toContainText('2029년 5/1(화)');
+  await expect(page.locator('label[for="ck-tax"]')).toContainText('2029년 8/14(화)');
+  await page.locator('#ck-p-notice').check();
+  await page.reload();
+  await expect(page.locator('#ck-movein')).toHaveValue('2029-06-15');
+  await expect(page.locator('#ck-p-notice')).toBeChecked();
+  // 일반 매매로 바꾸면 원래 목록과 체크가 그대로다
+  await page.evaluate((v) => localStorage.setItem('homeready.calculator.v2', v), saved());
+  await page.reload();
+  await expect(page.locator('#ck-deposit')).toBeChecked();
+  await expect(page.locator('#ck-days')).toHaveValue('90');
+  await expect(page.locator('#ck-p-notice')).toHaveCount(0);
+});
+
+test('돈 내는 일정: 분양이면 중도금 회차와 입주 때 낼 돈, 매달 모을 돈을 보여 주고 날짜를 할 일과 같이 쓴다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-10T12:00:00+09:00'));
+  await open(page, { 'homeready.calculator.v2': saved({ presale: true }) }, 'schedule');
+  await expect(page.locator('#dep, #bal')).toHaveCount(0);
+  await page.locator('#ps-contract').fill('2027-02-01');
+  await page.locator('#ps-movein').fill('2029-08-01');
+  const row = (t: string) => page.getByRole('listitem').filter({ hasText: t });
+  await expect(row('중도금 6회')).toContainText('2027. 8. ~ 2029. 4. 무렵');
+  await expect(row('중도금 6회')).toContainText('대출 5억 4,000만 (한 번에 9,000만)');
+  // 9억 × 60% × 4% × 평균 14개월
+  await expect(page.getByText('미뤄 둔 중도금 대출 이자 약 2,520만 포함')).toBeVisible();
+  const note = page.getByRole('note').filter({ hasText: '계약 뒤 매달' });
+  await expect(note).toContainText('입주까지 30개월 동안');
+  const before = await note.innerText();
+  await page.locator('#ps-way').click();
+  await page.getByRole('option', { name: '무이자 대출' }).click();
+  await expect(page.getByText(/미뤄 둔 중도금 대출 이자/)).toHaveCount(0);
+  await expect(note).not.toHaveText(before);
+  // 내 돈으로 내면 회차마다 모자란지 보여 준다
+  await page.locator('#ps-way').click();
+  await page.getByRole('option', { name: '내 돈으로' }).click();
+  await expect(row('중도금 1회')).toContainText('내 돈 9,000만 · 누적 내 돈 1억 8,000만');
+  await expect(row('중도금 4회')).toContainText('여기까지 현금이 1억 모자라요.');
+  // 입주일이 계약일보다 빠르면 알리고 흔한 기간으로 본다
+  await page.locator('#ps-movein').fill('2026-08-01');
+  await expect(page.getByText(/입주 예정일이 계약일보다 빨라요/)).toBeVisible();
+  await page.locator('#ps-movein').fill('2029-08-01');
+  await page.evaluate(() => sessionStorage.setItem('homeready.tab', 'checklist'));
+  await page.reload();
+  await expect(page.locator('#ck-movein')).toHaveValue('2029-08-01');
+  await expect(page.locator('#ck-contract')).toHaveValue('2027-02-01');
+});
+
+test('돈 내는 일정: 분양 계약금이 모자라면 매달 모으라고 하지 않고 계약 전에 마련하라고 한다', async ({ page }) => {
+  await open(page, { 'homeready.calculator.v2': saved({ presale: true, cash: 5000 }) }, 'schedule');
+  await expect(page.getByText('계약금부터 4,000만 모자라요.')).toBeVisible();
+  await expect(page.getByText(/계약 뒤 매달/)).toHaveCount(0);
+});

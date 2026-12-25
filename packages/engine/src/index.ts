@@ -21,6 +21,7 @@ export {
   interiorCost,
 } from './costs';
 export { calcPurchase, maxAffordablePrice, presalePlan } from './purchase';
+export { presaleSchedule, type MiddleWay, type PresaleSchedule, type PresaleStep } from './presaleSchedule';
 export { priceCliffs, type PriceCliff } from './cliffs';
 export { comma, comma2, formatManwon, parseManwon, pctBeside } from './format';
 export { REGULATED_AREAS, PROVINCES, GYEONGGI_OTHER, LOCAL_AREAS, regionOf, districtsOf, placeOf, type Province } from './areas';

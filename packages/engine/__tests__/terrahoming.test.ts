@@ -141,9 +141,9 @@ describe('분양 대금 나눠 내기 (계약금 10%·중도금 60%·잔금 30%)
     const p = presalePlan({ price: 90_000, cashNeeded: 40_000 });
     expect(p).toEqual({ deposit: 9_000, middle: 54_000, balance: 27_000, cashAtMoveIn: 31_000, middleInterest: 0 });
   });
-  test('이자후불제 중도금 이자: 5억 4,000만 × 4% × 평균 1.2년 = 2,592만', () => {
-    expect(DEAL.presaleMiddleYears).toBe(1.2);
-    expect(presalePlan({ price: 90_000, cashNeeded: 40_000 }, 4).middleInterest).toBe(2_592);
+  test('이자후불제 중도금 이자: 5억 4,000만 × 4% × 평균 14개월 = 2,520만', () => {
+    expect(DEAL.presaleMiddleYears).toBeCloseTo((24 + 20 + 16 + 12 + 8 + 4) / 6 / 12, 12);
+    expect(presalePlan({ price: 90_000, cashNeeded: 40_000 }, 4).middleInterest).toBe(2_520);
   });
   test('대출이 커서 필요 현금이 계약금보다 적으면 입주 때 더 낼 돈은 0', () => {
     expect(presalePlan({ price: 90_000, cashNeeded: 5_000 }).cashAtMoveIn).toBe(0);

@@ -1,0 +1,145 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { DEAL_RULES, formatManwon as won, presaleSchedule, type MiddleWay, type PresaleStep, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
+import { useKept } from '@/lib/kept';
+import { downloadIcs, type DayEvent } from './ics';
+import { addDealDays, isWeekend, loadDealDates, saveDealDates } from './panels3';
+import { SaleTiming, type SaleTimingValue } from './SaleTiming';
+import { Help, NumberInput, Select } from './ui';
+
+const WAYS: ReadonlyArray<readonly [MiddleWay, string]> = [
+  ['deferred', '이자후불제 대출'],
+  ['free', '무이자 대출'],
+  ['monthly', '이자를 매달 내는 대출'],
+  ['cash', '내 돈으로'],
+];
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dayKo = (d: Date) => `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}(${'일월화수목금토'[d.getDay()]})`;
+const monthKo = (d: Date) => `${d.getFullYear()}. ${d.getMonth() + 1}.`;
+const paidWith = (s: PresaleStep) => [s.fromLoan > 0 && `대출 ${won(s.fromLoan)}`, (s.fromCash > 0.5 || s.fromLoan <= 0) && `내 돈 ${won(s.fromCash)}`].filter(Boolean).join(' + ');
+
+/** 분양(청약)으로 살 때 돈 내는 일정: 계약금 → 중도금 여러 회 → 입주 때 잔금 */
+export function PresaleSchedulePanel({ input, result, lateCash = 0, saleCash = 0 }: { input: PurchaseInput; result: PurchaseResult; lateCash?: number; saleCash?: number }) {
+  const [saleTiming, setSaleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
+  const [depositPct, setDeposit] = useKept('presale.deposit', DEAL_RULES.presaleDepositPct);
+  const [middlePct, setMiddle] = useKept('presale.middle', DEAL_RULES.presaleMiddlePct);
+  const [way, setWay] = useKept<MiddleWay>('presale.way', 'deferred', WAYS.map(([v]) => v));
+  const [contract, setContract] = useState('');
+  const [moveIn, setMoveIn] = useState('');
+  useEffect(() => {
+    const d = loadDealDates();
+    setContract(d.contract);
+    setMoveIn(d.moveIn);
+  }, []);
+
+  const usual = contract ? new Date(`${contract}T00:00:00`) : null;
+  usual?.setMonth(usual.getMonth() + DEAL_RULES.presaleTimeline.untilMoveIn);
+  const gap = contract && moveIn ? Math.round((Date.parse(moveIn) - Date.parse(contract)) / 86_400_000) : null;
+  // 입주일을 모르거나 계약일보다 앞서면 흔한 기간으로 본다
+  const days = gap !== null && gap > 0 ? gap : contract && usual ? Math.round((Date.parse(iso(usual)) - Date.parse(contract)) / 86_400_000) : 913;
+  const cash = input.cash - (saleTiming === 'buyFirst' ? saleCash : 0);
+  const late = lateCash + (saleTiming === 'sellFirst' ? saleCash : 0);
+  const s = useMemo(() => presaleSchedule(result, cash, { days, depositPct, middlePct, way, ratePct: input.ratePct }, late), [result, cash, days, depositPct, middlePct, way, input.ratePct, late]);
+  const dateOf = (d: number) => addDealDays(contract, d);
+  // 중도금이 모두 대출이면 똑같은 줄이 이어지므로 한 줄로 묶는다. 내 돈으로 낼 때만 회차별로 모자란지 보여 준다
+  const middles = s.steps.filter((x) => x.id === 'middle');
+  const rows: Array<PresaleStep & { lastDay?: number }> =
+    way === 'cash' || !middles.length
+      ? s.steps
+      : s.steps.flatMap((x) =>
+          x.id !== 'middle' ? [x] : x === middles[0] ? [{ ...x, label: `중도금 ${middles.length}회`, amount: x.amount * middles.length, fromLoan: x.fromLoan * middles.length, lastDay: middles.at(-1)!.day! }] : [],
+        );
+  const left = Math.round(cash - s.steps.at(-1)!.cashUsedToDate);
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className="grid content-start gap-3">
+        {(
+          [
+            ['ps-contract', '계약일 (예정)', contract, (v: string) => { setContract(v); saveDealDates({ contract: v }); }],
+            ['ps-movein', '입주 예정일 (공고문의 입주 예정 달)', moveIn, (v: string) => { setMoveIn(v); saveDealDates({ moveIn: v }); }],
+          ] as const
+        ).map(([id, label, value, set]) => (
+          <div key={id}>
+            <label htmlFor={id} className="mb-1 block text-sm text-mute">{label}</label>
+            <input id={id} type="date" value={value} onChange={(e) => set(e.target.value)} className="min-h-11 w-full rounded-lg border border-line bg-stone px-3 text-[16px]" />
+          </div>
+        ))}
+        {!moveIn && <p className="text-[13px] text-mute">입주일을 넣기 전에는 계약 후 {DEAL_RULES.presaleTimeline.untilMoveIn}개월로 봐요.</p>}
+        {gap !== null && gap <= 0 && <p role="alert" className="text-[13px] font-bold text-brick">입주 예정일이 계약일보다 빨라요. 고치기 전에는 계약 후 {DEAL_RULES.presaleTimeline.untilMoveIn}개월로 봐요.</p>}
+        {saleCash > 0 && <SaleTiming saleCash={saleCash} value={saleTiming} onChange={setSaleTiming} />}
+        <NumberInput id="ps-dep" label="계약금 비율" unit="%" value={depositPct} step={5} onChange={(v) => { const d = Math.max(0, Math.min(100, v)); setDeposit(d); if (middlePct > 100 - d) setMiddle(100 - d); }} />
+        <NumberInput id="ps-mid" label="중도금 비율" unit="%" value={middlePct} step={10} onChange={(v) => setMiddle(Math.max(0, Math.min(100 - depositPct, v)))} />
+        <Select
+          id="ps-way"
+          label="중도금은 어떻게 내나요"
+          value={way}
+          options={WAYS}
+          onChange={setWay}
+          help={<Help term="중도금 대출 이자">공고문에 적혀 있어요. 이자후불제는 이자를 미뤘다가 입주 때 한꺼번에 내요. 이자는 위에 넣은 금리 {input.ratePct}%로 어림했어요. 실제 중도금 대출 금리는 계약할 때 정해져요.</Help>}
+        />
+      </div>
+      <div>
+        <ol className="relative grid gap-0 border-l-2 border-ink pl-5">
+          {rows.map((st) => {
+            const date = contract && st.day !== null ? dateOf(st.day) : null;
+            return (
+              <li key={st.id + st.label} className="relative pb-5 last:pb-0">
+                <span className={`absolute -left-[27px] top-1 h-3 w-3 rounded-full ${st.short > 0 ? 'bg-brick' : 'bg-ink'}`} />
+                {/* 중도금은 공고마다 날이 달라 달까지만 적는다 */}
+                <p className="text-sm text-mute tabular-nums">{st.day === null ? '입주까지 매달' : date ? (st.id === 'middle' ? `${monthKo(date)}${st.lastDay ? ` ~ ${monthKo(dateOf(st.lastDay))}` : ''} 무렵` : dayKo(date)) : ''}</p>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <b className="min-w-0 text-lg">{st.label}</b>
+                  <span className="num ml-auto text-lg font-bold">{won(st.amount)}</span>
+                </div>
+                {st.id === 'deposit' && date && isWeekend(date) && <p className="text-[13px] font-bold text-brick">주말이에요. 공고문의 계약 날짜를 확인하세요.</p>}
+                <p className="mt-0.5 text-sm tabular-nums">
+                  {paidWith(st)}{st.lastDay ? ` (한 번에 ${won(middles[0]!.amount)})` : ''} · 누적 내 돈 {won(st.cashUsedToDate)}
+                </p>
+                {st.id === 'balance' && way === 'deferred' && s.middleInterest > 0 && <p className="text-[13px] text-mute">미뤄 둔 중도금 대출 이자 약 {won(s.middleInterest)} 포함</p>}
+                {st.id === 'balance' && <p className="text-[13px] text-mute">대출 한도는 입주 무렵 소득과 규제로 다시 심사해요.</p>}
+                {st.id === 'balance' && lateCash > 0 && <p className="text-sm text-ok">이날 돌려받는 보증금 {won(lateCash)}을 보태요.</p>}
+                {st.short > 0 && (
+                  <p className="mt-1 border-l-[3px] border-brick bg-brick-soft px-3 py-1 text-sm">
+                    여기까지 현금이 {won(st.short)} 모자라요.
+                    {st.id === 'deposit' && late > 0 && ' 보증금이나 집 판 돈은 나중에 들어오니 다른 현금으로 내야 해요.'}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        {s.shortAtContract > 0 ? (
+          <p className="mt-4 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">
+            <b>계약금부터 {won(s.shortAtContract)} 모자라요.</b> 계약일 전에 마련해야 계약할 수 있어요.
+          </p>
+        ) : s.monthlyToSave > 0 ? (
+          <p className="mt-4 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">
+            <b>계약 뒤 매달 {won(s.monthlyToSave)}씩 모아야 해요.</b> 입주까지 {s.months}개월 동안 모두 {won(s.maxShort)}이 더 필요해요.
+          </p>
+        ) : (
+          <p className="mt-4 border-l-[3px] border-ok bg-ok/10 px-3 py-1.5 text-sm">모든 단계를 지금 현금으로 낼 수 있어요. 입주 후 {won(left)}이 남아요.</p>
+        )}
+        {contract && (
+          <button
+            type="button"
+            onClick={() => {
+              const ev: DayEvent[] = s.steps.flatMap((st) =>
+                st.day === null ? [] : [{ date: iso(dateOf(st.day)), title: `${st.label} ${won(st.amount)}`, description: `${paidWith(st)}.${st.id === 'middle' ? ' 날짜는 어림이에요. 분양 계약서의 납부일을 확인하세요.' : ''}` }],
+              );
+              ev.push({ date: iso(dateOf(DEAL_RULES.reportDays)), title: '거래 신고·자금조달계획서 기한', description: `계약일부터 ${DEAL_RULES.reportDays}일 안에 신고해야 해요. 누가 신고하는지 분양사무소에 확인하세요.` });
+              ev.push({ date: iso(dateOf(days - DEAL_RULES.presaleVisit.daysBefore)), title: '사전방문(하자 확인)이 끝나는 무렵', description: `입주 ${DEAL_RULES.presaleVisit.daysBefore}일 전까지 열어요. 시행사 안내를 확인하세요.` });
+              ev.push({ date: iso(dateOf(days + DEAL_RULES.acquisitionTaxDays)), title: '취득세 신고·납부 기한', description: `잔금일부터 ${DEAL_RULES.acquisitionTaxDays}일 안에 신고·납부해야 해요.` });
+              const today = iso(new Date());
+              downloadIcs('terrahoming-presale.ics', ev.filter((e) => e.date >= today));
+            }}
+            className="mt-4 min-h-11 rounded-lg border border-line px-4 text-sm hover:border-ink print:hidden"
+          >
+            캘린더에 일정 넣기 (.ics)
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

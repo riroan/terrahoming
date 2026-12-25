@@ -25,7 +25,7 @@ export interface RentVsBuyInput {
   ratePct: number;
   /** 월세 (만원/월). 0이나 없으면 전세 */
   monthlyRent?: number;
-  /** 전세보증보험 연 보증료율 (% / 보증금). 0이나 없으면 가입 안 함. HUG 아파트는 대략 0.1~0.15% */
+  /** 전세보증보험 연 보증료율 (% / 보증금). 0이나 없으면 가입 안 함. HUG는 연 0.097~0.211% (2025.3.31 개편) */
   depositInsurancePct?: number;
   /** 연말정산 공제를 반영할 때의 가구·집 조건 (없으면 반영 안 함) */
   yearEnd?: YearEndProfile;

@@ -1347,7 +1347,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
                   </li>
                   <li>
                     ② 중도금 <b className="num">{won(pp.middle)}</b>: 보통 중도금 집단대출로 내요
-                    {pp.middleInterest > 0 && <span className="block text-mute">이자후불제면 입주 때 이자 약 {won(pp.middleInterest)}도 내요 (금리 {input.ratePct}%·평균 {DEAL_RULES.presaleMiddleYears}년 어림, 무이자면 없음)</span>}
+                    {pp.middleInterest > 0 && <span className="block text-mute">이자후불제면 입주 때 이자 약 {won(pp.middleInterest)}도 내요 (금리 {input.ratePct}%·입주까지 {DEAL_RULES.presaleTimeline.untilMoveIn}개월 어림, 무이자면 없음)</span>}
                   </li>
                   <li>
                     ③ 입주 때 잔금 <b className="num">{won(pp.balance)}</b>: 주담대 <b className="num">{won(result.loan)}</b>과 내 돈 <b className="num">{won(pp.cashAtMoveIn)}</b>(취득세 등 포함)으로 잔금을 내고 중도금 대출을 갚아요

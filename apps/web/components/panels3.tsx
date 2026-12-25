@@ -236,7 +236,7 @@ export function PrepayPanel({ input, result }: { input: PurchaseInput; result: P
 }
 
 /* ───────── 매수 절차 체크리스트 ───────── */
-type Item = { id: string; when: string; day: number | null; title: string; detail: string };
+type Item = { id: string; when: string; day: number | null; title: string; detail: string; /** 날짜를 세는 기준 (없으면 계약일) */ from?: 'moveIn' };
 const CHECK_KEY = 'homeready.checklist.v1';
 
 function addDays(iso: string, d: number) {
@@ -247,13 +247,13 @@ function addDays(iso: string, d: number) {
 const fmt = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}(${'일월화수목금토'[d.getDay()]})`;
 const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
 /** 은행이 열어야 하는 날 (계약금 송금, 잔금·대출 실행) */
-const BANK_DAY_ITEMS = new Set(['deposit', 'balance']);
+const BANK_DAY_ITEMS = new Set(['deposit', 'balance', 'p-contract']);
 
 /** 계약일·잔금까지 일수: 매수 절차와 돈 내는 일정이 같은 값을 쓴다 */
 /** 지금 사는 집 (역전세 점검용): 구, 전용면적, 단지 이름 */
 export type CurrentHome = { district: string; areaM2: number; name: string };
-export function loadDealDates(): { contract: string; balanceDays: number; leaseEnd: string; home: CurrentHome } {
-  let saved: { contract?: string; balanceDays?: number; leaseEnd?: string; home?: Partial<CurrentHome> } = {};
+export function loadDealDates(): { contract: string; balanceDays: number; leaseEnd: string; moveIn: string; home: CurrentHome } {
+  let saved: { contract?: string; balanceDays?: number; leaseEnd?: string; moveIn?: string; home?: Partial<CurrentHome> } = {};
   try {
     const v: unknown = JSON.parse(localStorage.getItem(CHECK_KEY) ?? '{}');
     // null 같은 깨진 값이면 화면 전체가 열리지 않으므로 객체일 때만 쓴다
@@ -267,9 +267,9 @@ export function loadDealDates(): { contract: string; balanceDays: number; leaseE
   const h = saved.home ?? {};
   const home = { district: typeof h.district === 'string' ? h.district : '', areaM2: typeof h.areaM2 === 'number' && h.areaM2 > 0 ? h.areaM2 : 84, name: typeof h.name === 'string' ? h.name : '' };
   const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : '');
-  return { contract: day(saved.contract) || local, balanceDays: Number(saved.balanceDays) > 0 ? Number(saved.balanceDays) : DEFAULT_SCHEDULE.balanceDays, leaseEnd: day(saved.leaseEnd), home };
+  return { contract: day(saved.contract) || local, balanceDays: Number(saved.balanceDays) > 0 ? Number(saved.balanceDays) : DEFAULT_SCHEDULE.balanceDays, leaseEnd: day(saved.leaseEnd), moveIn: day(saved.moveIn), home };
 }
-export function saveDealDates(patch: { contract?: string; balanceDays?: number; leaseEnd?: string; home?: CurrentHome }) {
+export function saveDealDates(patch: { contract?: string; balanceDays?: number; leaseEnd?: string; moveIn?: string; home?: CurrentHome }) {
   try {
     const cur = JSON.parse(localStorage.getItem(CHECK_KEY) ?? '{}') as Record<string, unknown>;
     localStorage.setItem(CHECK_KEY, JSON.stringify({ ...cur, ...patch }));
@@ -286,6 +286,8 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   const todayIso = useToday();
   const [contract, setContract] = useState('');
   const [balanceDays, setBalanceDays] = useState(DEFAULT_SCHEDULE.balanceDays);
+  /** 분양: 입주 예정일 (입주지정기간 첫날) */
+  const [moveIn, setMoveIn] = useState('');
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [loaded, setLoaded] = useState(false);
   /** 계약일을 직접 넣었는지. 넣지 않은 기본값(2주 뒤)은 저장하지 않는다: 저장하면 날이 지나 '지남'으로 나온다 */
@@ -296,12 +298,14 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
     try {
       const raw = localStorage.getItem(CHECK_KEY);
       if (raw) {
-        const s = JSON.parse(raw) as { contract?: string; balanceDays?: number; done?: Record<string, boolean> };
+        const s = JSON.parse(raw) as { contract?: string; balanceDays?: number; moveIn?: string; done?: Record<string, boolean> };
         setContract(loadDealDates().contract);
+        const m = loadDealDates().moveIn;
+        setMoveIn(m);
         setOwn(Boolean(s.contract));
         if (s.balanceDays) setBalanceDays(s.balanceDays);
         if (s.done) setDone(s.done);
-        asRead.current = JSON.stringify([s.contract || undefined, s.balanceDays, s.done]);
+        asRead.current = JSON.stringify([s.contract || undefined, s.balanceDays, m || undefined, s.done]);
       }
     } catch {
       /* 무시 */
@@ -315,17 +319,17 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
     if (!loaded) return;
     // 읽은 그대로면 다시 쓰지 않는다: 그 사이 다른 탭이 저장한 것을 옛 값으로 덮지 않게
     const mine = own && contract ? contract : undefined;
-    const now = JSON.stringify([mine, balanceDays, done]);
+    const now = JSON.stringify([mine, balanceDays, moveIn || undefined, done]);
     if (now === asRead.current) return;
     asRead.current = now;
     try {
       // '돈 내는 일정'이 같은 곳에 둔 전월세 만기(leaseEnd)를 지우지 않게 합쳐서 저장한다
       const cur = JSON.parse(localStorage.getItem(CHECK_KEY) ?? '{}') as Record<string, unknown>;
-      localStorage.setItem(CHECK_KEY, JSON.stringify({ ...cur, contract: mine, balanceDays, done }));
+      localStorage.setItem(CHECK_KEY, JSON.stringify({ ...cur, contract: mine, balanceDays, moveIn: moveIn || undefined, done }));
     } catch {
       /* 무시 */
     }
-  }, [contract, own, balanceDays, done, loaded]);
+  }, [contract, own, balanceDays, moveIn, done, loaded]);
 
   const B = balanceDays;
   const defer = DEAL_RULES.permitDeferral;
@@ -333,7 +337,34 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   const canDefer = input.owner !== 'oneHomeDispose' && todayIso <= defer.applyUntil;
   // 계약은 허가 뒤에 하므로 계약일부터 넉 달이면 이미 늦다
   const lateForPermit = input.region === 'regulated' && B >= DEAL_RULES.permit.closeWithinMonths * 30;
-  const items: Item[] = [
+  const presaleDeposit = Math.round((input.price * DEAL_RULES.presaleDepositPct) / 100);
+  const visit = DEAL_RULES.presaleVisit;
+  const presaleItems: Item[] = [
+    { id: 'p-notice', when: '접수 전', day: null, title: '공고문에서 조건 확인', detail: '당첨 발표일과 계약일, 계약금 비율, 중도금 대출 이자를 누가 내는지, 전매 제한과 실거주 의무, 재당첨 제한을 봐요.' },
+    { id: 'p-cash', when: '접수 전', day: null, title: '계약금 마련', detail: `흔한 비율(${DEAL_RULES.presaleDepositPct}%)이면 ${won(presaleDeposit)}이에요. 당첨되고 계약을 포기해도 쓴 청약통장은 다시 못 쓰고, 재당첨 제한을 받을 수 있어요.` },
+    { id: 'p-docs', when: '당첨 후', day: null, title: '자격 서류 제출', detail: '무주택 기간, 부양가족, 소득을 서류로 확인해요. 신청 때 적은 것과 다르면 당첨이 취소될 수 있어요.' },
+    { id: 'p-contract', when: '계약일', day: 0, title: '분양 계약, 계약금 입금', detail: '공고문에 적힌 분양대금 계좌로만 보내요. 발코니 확장과 옵션 값은 분양가와 따로 내요.' },
+    { id: 'p-report', when: `계약 후 ${DEAL_RULES.reportDays}일 안`, day: DEAL_RULES.reportDays, title: '거래 신고, 자금조달계획서', detail: `분양 계약도 신고해요. 누가 신고하는지는 분양사무소에 물어보세요. 규제지역은 금액과 관계없이, 그 밖은 ${won(DEAL_RULES.fundingPlanMinPriceNonRegulated)} 이상이면 자금조달계획서를 내요.` },
+    { id: 'p-middle', when: '첫 중도금 전', day: null, title: '중도금 대출 신청', detail: '보통 분양사무소가 정한 은행에서 한꺼번에 신청해요. 안 되면 중도금을 내 돈으로 내야 하니 계약 전에 되는지 물어보세요.' },
+    { id: 'p-loan', from: 'moveIn', when: '입주 두 달 전', day: -60, title: '잔금 대출 상담', detail: '중도금 대출을 갚고 잔금을 낼 주담대예요. 한도는 그때 소득과 규제로 다시 심사하고, 집값은 감정가로 보는 은행이 많아요.' },
+    ...(renting
+      ? [{ id: 'p-jeonse', from: 'moveIn' as const, when: '입주 두 달 전', day: -60, title: '지금 사는 집 보증금·이사 날짜 맞추기', detail: `만기 ${LEASE_RULES.noticeByMonths}개월 전까지 집주인에게 나간다고 알리고, 입주 기간 안에 보증금을 돌려받게 맞춰요.` }]
+      : []),
+    { id: 'p-visit', from: 'moveIn', when: `입주 ${visit.daysBefore}일 전까지`, day: -visit.daysBefore, title: '사전방문에서 하자 확인', detail: `시행사가 ${visit.minDays}일 이상 열어요. 벽지, 창호, 물 새는 곳을 사진으로 남겨 접수하면 집 안 하자는 입주 전까지 고쳐 줘야 해요.` },
+    { id: 'p-balance', from: 'moveIn', when: '입주지정기간 안', day: 0, title: '잔금 내고 중도금 대출 갚기', detail: '잔금을 내야 열쇠를 받아요. 입주지정기간을 넘기면 연체 이자가 붙어요. 등기는 건물 등기가 먼저 끝나야 해서 입주보다 늦을 수 있어요.' },
+  ];
+  /** 집을 넘겨받은 뒤 할 일: 매매는 잔금일, 분양은 입주일부터 센다 */
+  const after = (base: number, from?: 'moveIn'): Item[] => [
+    { id: 'move', from, when: '잔금 후 14일 안', day: base + 14, title: '전입신고', detail: '이사 후 14일 안에 주민센터나 정부24에서 해요.' },
+    { id: 'tax', from, when: `잔금 후 ${DEAL_RULES.acquisitionTaxDays}일 안`, day: base + DEAL_RULES.acquisitionTaxDays, title: '취득세 신고·납부', detail: '등기 때 냈다면 끝이에요. 생애최초 감면을 받았다면 3년 안에 팔거나 임대하면 감면분을 추징당할 수 있어요. 전입 기한 등 세부 요건은 신고할 때 구청에서 확인하세요.' },
+    ...(input.region !== 'local'
+      ? [{ id: 'firstMove', from, when: '잔금 후 6개월 안', day: base + 182, title: '주담대 전입 의무', detail: '수도권·규제지역에서 주담대로 집을 샀다면 대출받은 날부터 6개월 안에 전입해야 해요.' + (from ? ' 분양은 공고한 날에 따라 다를 수 있어 은행에 확인하세요.' : '') }]
+      : []),
+    ...(input.owner === 'oneHomeDispose'
+      ? [{ id: 'sell', from, when: '잔금 후 6개월 안', day: base + 182, title: '기존 집 처분', detail: `${from ? '기존 집을 팔기로 하고 당첨됐거나 ' : ''}처분조건부로 대출을 받았다면 약정한 기한 안에 팔아야 해요. 못 팔면 대출을 회수당할 수 있어요.` }]
+      : []),
+  ];
+  const items: Item[] = input.presale ? [...presaleItems, ...after(0, 'moveIn')] : [
     { id: 'budget', when: '계약 전', day: null, title: '예산과 대출 한도 확정', detail: '이 계산기로 한도·필요 현금을 정하고, 잔금 후 비상금이 남는지 확인해요.' },
     { id: 'bank', when: '계약 전', day: null, title: '은행 2~3곳 대출 사전 상담', detail: '금리, 실제 한도, 금리 유형, 중도상환수수료를 비교해요. 소득 인정 방식에 따라 한도가 달라져요.' },
     ...(input.region === 'regulated'
@@ -348,14 +379,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
       ? [{ id: 'jeonse', when: '잔금 한 달 전', day: B - 30, title: '지금 사는 집 보증금·이사 날짜 맞추기', detail: `만기 ${LEASE_RULES.noticeByMonths}개월 전까지 집주인에게 나간다고 알리고, 잔금일에 보증금을 돌려받도록 날짜를 맞춰요. '돈 내는 일정'에 만기일을 넣으면 기한을 알려 줘요.` }]
       : []),
     { id: 'balance', when: '잔금일', day: B, title: '잔금, 대출 실행, 소유권 이전 등기', detail: '법무사가 등기와 취득세 납부를 같이 처리하는 경우가 많아요. 관리비·공과금을 정산해요.' + (lateForPermit ? ` 토지거래허가구역이면 이 날짜는 늦어요. 허가받고 ${DEAL_RULES.permit.closeWithinMonths}개월 안에 잔금과 등기를 마쳐야 해요.` : '') },
-    { id: 'move', when: '잔금 후 14일 안', day: B + 14, title: '전입신고', detail: '이사 후 14일 안에 주민센터나 정부24에서 해요.' },
-    { id: 'tax', when: `잔금 후 ${DEAL_RULES.acquisitionTaxDays}일 안`, day: B + DEAL_RULES.acquisitionTaxDays, title: '취득세 신고·납부', detail: '등기 때 냈다면 끝이에요. 생애최초 감면을 받았다면 3년 안에 팔거나 임대하면 감면분을 추징당할 수 있어요. 전입 기한 등 세부 요건은 신고할 때 구청에서 확인하세요.' },
-    ...(input.region !== 'local'
-      ? [{ id: 'firstMove', when: '잔금 후 6개월 안', day: B + 182, title: '주담대 전입 의무', detail: '수도권·규제지역에서 주담대로 집을 샀다면 대출받은 날부터 6개월 안에 전입해야 해요.' }]
-      : []),
-    ...(input.owner === 'oneHomeDispose'
-      ? [{ id: 'sell', when: '잔금 후 6개월 안', day: B + 182, title: '기존 집 처분', detail: '처분조건부로 대출을 받았다면 약정한 기한 안에 팔아야 해요. 못 팔면 대출을 회수당할 수 있어요.' }]
-      : []),
+    ...after(B),
   ];
   const count = items.filter((i) => done[i.id]).length;
   const today = new Date();
@@ -363,7 +387,6 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <div className="grid content-start gap-3 lg:sticky lg:top-4 lg:self-start">
-        {input.presale && <p className="rounded-lg bg-stone px-3 py-2 text-sm">분양은 절차가 달라요: 청약 접수 → 당첨 발표 → 계약(계약금) → 중도금 집단대출 → 입주 때 잔금·등기. 공고별 날짜는 분양 지도 카드에서 캘린더로 받을 수 있어요. 아래는 일반 매매 기준이에요.</p>}
         <div>
           <label htmlFor="ck-contract" className="mb-1 flex items-center gap-1 text-sm text-mute">계약일 (예정)</label>
           <input
@@ -377,7 +400,20 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
             className="min-h-11 w-full rounded-lg border border-line bg-stone px-3 text-[16px]"
           />
         </div>
+        {input.presale ? (
+          <div>
+            <label htmlFor="ck-movein" className="mb-1 block text-sm text-mute">입주 예정일 (공고문의 입주 예정 달)</label>
+            <input
+              id="ck-movein"
+              type="date"
+              value={moveIn}
+              onChange={(e) => setMoveIn(e.target.value)}
+              className="min-h-11 w-full rounded-lg border border-line bg-stone px-3 text-[16px]"
+            />
+          </div>
+        ) : (
         <NumberInput id="ck-days" label="잔금까지" unit="일" value={balanceDays} step={5} onChange={(v) => setBalanceDays(Math.max(30, Math.min(180, Math.round(v))))} />
+        )}
         {/* 지우기는 체크한 게 있을 때만. 같은 줄에 둬서 나타나도 아래 목록이 밀리지 않는다 */}
         <div className="flex min-h-11 items-center justify-between gap-2">
           <p className="text-sm">
@@ -395,7 +431,8 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
       </div>
       <ol className="grid gap-0">
         {items.map((it) => {
-          const date = contract && it.day !== null ? addDays(contract, it.day) : null;
+          const base = it.from ? moveIn : contract;
+          const date = base && it.day !== null ? addDays(base, it.day) : null;
           const overdue = date && !done[it.id] && date < today;
           return (
             <li key={it.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 border-b border-line py-3">
@@ -411,7 +448,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
                   <b className={done[it.id] ? 'text-mute line-through' : ''}>{it.title}</b>
                   <span className={`text-[13px] ${overdue ? 'font-bold text-brick' : 'text-mute'}`}>
                     {it.when}
-                    {date && ` · ${fmt(date)}`}
+                    {date && ` · ${it.from && date.getFullYear() !== today.getFullYear() ? `${date.getFullYear()}년 ` : ''}${fmt(date)}`}
                     {overdue && ' 지남'}
                   </span>
                   {date && BANK_DAY_ITEMS.has(it.id) && isWeekend(date) && (

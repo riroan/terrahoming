@@ -20,10 +20,13 @@ export const DEAL_RULES = {
   presaleDepositPct: 10,
   presaleMiddlePct: 60,
   /**
-   * 중도금 대출을 평균 몇 년 쓰나 (이자후불제 이자 어림용). 중도금 6회를 계약 후 6개월부터 4개월마다 내고
-   * 30개월 뒤 입주한다고 보면 회차별로 입주까지 24·20·16·12·8·4개월, 평균 14개월
+   * 흔한 분양 일정 (계약 후 개월): 중도금 6회를 6개월부터 4개월마다 내고 30개월 뒤 입주. 실제 날짜는 공고마다 다르다.
+   * 이때 중도금 대출을 쓰는 기간은 회차별로 24·20·16·12·8·4개월, 평균 14개월
    */
-  presaleMiddleYears: 1.2,
+  presaleTimeline: { untilMoveIn: 30, firstMiddle: 6, lastMiddle: 26, middleCount: 6 },
+  presaleMiddleYears: 14 / 12,
+  /** 입주 전 사전방문: 입주지정기간 첫날의 며칠 전까지, 며칠 이상 열어야 하나 (주택법 시행규칙 제20조의2) */
+  presaleVisit: { daysBefore: 45, minDays: 2 },
   /** 토지거래허가: 처리 기간(업무일)과, 허가받은 날부터 잔금·등기를 마쳐야 하는 개월 (강남구 토지거래계약허가 안내, 2026년 12월 확인) */
   permit: { reviewBusinessDays: 15, closeWithinMonths: 4 },
   /**
