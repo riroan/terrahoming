@@ -30,6 +30,9 @@ describe('증여세', () => {
     expect(giftTax({ amount: 15_000, marriageBirth: true }).total).toBe(0);
   });
   test('10년 안에 받은 돈이 있으면 공제가 줄어듦', () => {
+    // 결혼 전에 2억을 받아 세금을 냈어도, 결혼하며 받는 1억은 혼인 공제로 세금이 없다
+    expect(giftTax({ amount: 10_000, prior10y: 20_000, marriageBirth: true })).toMatchObject({ total: 0, taxFreeLeft: 10_000 });
+    expect(giftTax({ amount: 10_000, prior10y: 20_000, marriageBirth: true, priorUsedMarriage: true }).taxFreeLeft).toBe(0);
     const g = giftTax({ amount: 5_000, prior10y: 3_000 });
     expect(g.base).toBe(3_000);
     expect(g.taxFreeLeft).toBe(2_000);

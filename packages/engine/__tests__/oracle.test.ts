@@ -137,7 +137,10 @@ test('증여세·청약 가점·실수령액', () => many(1500, () => {
   const prior10y = pick([0, int(0, 60000)]);
   const marriageBirth = rand() < 0.4;
   const free = marriageBirth ? 15000 : 5000;
-  near(giftTax({ amount, prior10y, marriageBirth }).total, (gift(prior10y + amount - free) - gift(prior10y - free)) * 0.97, { amount, prior10y, marriageBirth });
+  near(giftTax({ amount, prior10y, marriageBirth, priorUsedMarriage: true }).total, (gift(prior10y + amount - free) - gift(prior10y - free)) * 0.97, { amount, prior10y, marriageBirth });
+  // 예전 증여가 혼인 전이라 그때는 5천만만 공제받았으면, 혼인 공제 1억은 이번에 받은 돈에서만 뺀다
+  const now = marriageBirth ? Math.min(10000, amount) : 0;
+  near(giftTax({ amount, prior10y, marriageBirth }).total, (gift(prior10y + amount - 5000 - now) - gift(prior10y - 5000)) * 0.97, { amount, prior10y, marriageBirth });
   near(giftTax({ amount, minor: true }).total, gift(amount - 2000) * 0.97, { amount });
 
   const age = int(30, 70);

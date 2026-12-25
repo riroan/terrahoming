@@ -40,14 +40,16 @@ export function FundingPanel({ input, result, onApply }: { input: PurchaseInput;
   const [mode, setMode] = useKept<Mode>('parents.mode', 'mix', ['gift', 'loan', 'mix']);
   const [marriage, setMarriage] = useKept('parents.marriage', false);
   const [prior, setPrior] = useKept('parents.prior', 0);
+  const [priorUsed, setPriorUsed] = useKept('parents.priorUsed', false);
   const [loanRate, setLoanRate] = useKept('parents.rate', 0);
 
   const deduction = GIFT_2026.deduction.adultChild + (marriage ? GIFT_2026.deduction.marriageBirth : 0);
   const loanInfo0 = familyLoan(1, loanRate);
+  const taxFree = giftTax({ amount: 0, marriageBirth: marriage, prior10y: prior, priorUsedMarriage: priorUsed }).taxFreeLeft;
   // 섞기: 비과세 한도만큼 증여, 나머지는 빌리기
-  const giftPart = mode === 'gift' ? amount : mode === 'loan' ? 0 : Math.min(amount, Math.max(0, deduction - prior));
+  const giftPart = mode === 'gift' ? amount : mode === 'loan' ? 0 : Math.min(amount, taxFree);
   const loanPart = amount - giftPart;
-  const g = useMemo(() => giftTax({ amount: giftPart, marriageBirth: marriage, prior10y: prior }), [giftPart, marriage, prior]);
+  const g = useMemo(() => giftTax({ amount: giftPart, marriageBirth: marriage, prior10y: prior, priorUsedMarriage: priorUsed }), [giftPart, marriage, prior, priorUsed]);
   const l = useMemo(() => familyLoan(loanPart, loanRate), [loanPart, loanRate]);
   const net = amount - g.total;
   const gapAfter = result.cashGap + net;
@@ -83,6 +85,7 @@ export function FundingPanel({ input, result, onApply }: { input: PurchaseInput;
           steps={[1_000, 5_000]}
           help={<Help term="10년 합산">증여재산공제(성인 자녀 5천만)는 10년 동안 부모님 두 분이 준 돈을 합쳐서 한 번만 적용돼요. 부부는 각자 자기 부모님에게 따로 5천만씩 공제받을 수 있어요.</Help>}
         />
+        {marriage && prior > GIFT_2026.deduction.adultChild && <Check id="f-prior-used" label="그때 혼인·출산 공제를 이미 받았어요" checked={priorUsed} onChange={setPriorUsed} />}
         {loanPart > 0 && (
           <NumberInput
             id="f-rate"
@@ -114,7 +117,7 @@ export function FundingPanel({ input, result, onApply }: { input: PurchaseInput;
             <p className={`border-l-[3px] px-3 py-1.5 ${g.total > 0 ? 'border-brick bg-brick-soft' : 'border-ok bg-ok/10'}`}>
               {g.total > 0
                 ? `증여 ${won(giftPart)} 중 공제 후 ${won(g.base)}에 세금이 붙어요. 증여일이 속한 달 말일부터 3개월 안에 신고하면 3% 깎아 줘요.`
-                : `공제 ${won(deduction)} 안이라 증여세가 없어요. 그래도 신고해 두면 나중에 자금 출처를 설명하기 쉬워요.`}
+                : `${prior > 0 ? `남은 공제 ${won(taxFree)}` : `공제 ${won(deduction)}`} 안이라 증여세가 없어요. 그래도 신고해 두면 나중에 자금 출처를 설명하기 쉬워요.`}
             </p>
           )}
           {loanPart > 0 && (

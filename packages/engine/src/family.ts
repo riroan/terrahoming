@@ -11,6 +11,8 @@ export interface GiftInput {
   marriageBirth?: boolean;
   /** 같은 증여자(부모 합산)에게 최근 10년 안에 받은 금액 */
   prior10y?: number;
+  /** 그 예전 증여에 혼인·출산 공제를 이미 썼는지 (기본: 안 썼다. 공제는 혼인·출산 앞뒤 2년 안에 받은 돈에만 쓴다) */
+  priorUsedMarriage?: boolean;
 }
 export interface GiftResult {
   deduction: number;
@@ -24,19 +26,24 @@ export interface GiftResult {
 
 export function giftTax(i: GiftInput, rules: GiftRules = GIFT_2026): GiftResult {
   const prior = Math.max(0, i.prior10y ?? 0);
-  const deduction = (i.minor ? rules.deduction.minorChild : rules.deduction.adultChild) + (i.marriageBirth ? rules.deduction.marriageBirth : 0);
+  const amount = Math.max(0, i.amount);
+  const basic = i.minor ? rules.deduction.minorChild : rules.deduction.adultChild;
+  const special = i.marriageBirth ? rules.deduction.marriageBirth : 0;
+  // 혼인·출산 공제는 이번 증여에만 쓴다. 예전 증여에 이미 썼다면 그때 쓴 만큼 빼고 남은 몫만
+  const priorSpecial = i.priorUsedMarriage ? Math.min(special, Math.max(0, prior - basic)) : 0;
+  const nowSpecial = Math.min(special - priorSpecial, amount);
   // 10년 합산: 이번 증여분 + 이전 증여분 − 공제 − 이전에 이미 매긴 과세표준분 (이전분 세금은 따로 냈다고 보고 이번 증분만 계산)
-  const priorBase = Math.max(0, prior - deduction);
-  const totalBase = Math.max(0, prior + Math.max(0, i.amount) - deduction);
+  const priorBase = Math.max(0, prior - basic - priorSpecial);
+  const totalBase = Math.max(0, prior + amount - basic - priorSpecial - nowSpecial);
   const tax = progressive(totalBase, rules.brackets) - progressive(priorBase, rules.brackets);
   const filingCredit = (tax * rules.filingCreditPct) / 100;
   return {
-    deduction,
+    deduction: basic + special,
     base: totalBase - priorBase,
     tax,
     filingCredit,
     total: tax - filingCredit,
-    taxFreeLeft: Math.max(0, deduction - prior),
+    taxFreeLeft: Math.max(0, basic - prior) + special - priorSpecial,
   };
 }
 

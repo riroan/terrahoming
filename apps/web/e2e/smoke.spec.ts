@@ -1444,6 +1444,21 @@ test('도구에 넣은 값은 다른 탭에 다녀와도, 새로고침해도 남
   await expect(page.getByRole('button', { name: '모두 빌리기' })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('부모님 지원: 결혼 전에 받은 돈이 많아도 혼인 공제 1억은 이번 증여에 쓴다', async ({ page }) => {
+  await openWithExample(page);
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await page.getByRole('tab', { name: '부모님 지원' }).click();
+  await page.getByRole('button', { name: '모두 증여' }).click();
+  await page.locator('#f-prior').fill('20,000');
+  const used = page.locator('#f-prior-used');
+  await expect(used).toHaveCount(0);
+  await page.locator('#f-marriage').check();
+  await expect(page.getByText('남은 공제 1억 안이라 증여세가 없어요')).toBeVisible();
+  // 그때 이미 혼인 공제를 받았으면 세금이 붙는다
+  await used.check();
+  await expect(page.getByText(/공제 후 1억에 세금이 붙어요/)).toBeVisible();
+});
+
 test('도구 저장값이 깨져 있으면 기본값으로 연다', async ({ page }) => {
   const errors = collectErrors(page);
   await page.addInitScript(() => localStorage.setItem('homeready.tools.v1', JSON.stringify({ 'parents.mode': 'x', 'parents.amount': 'abc', 'holding.ratio': null })));

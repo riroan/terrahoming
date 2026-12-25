@@ -71,7 +71,7 @@ test('소득·증여·상환: 실수령과 연봉이 서로 맞고, 증여는 �
     if (Math.abs(takeHomePay(grossFromNet(net, pay), pay).net - net) > 1) fail('거꾸로', gross);
     if (annualIncomeTax(gross, pay, { deduction: int(0, 2_000) }) > annualIncomeTax(gross, pay) + EPS) fail('소득공제', gross);
 
-    const g = { amount: int(0, 300_000), prior10y: pick([0, 3_000, 50_000]), minor: rnd() < 0.2, marriageBirth: rnd() < 0.3 };
+    const g = { amount: int(0, 300_000), prior10y: pick([0, 3_000, 50_000]), minor: rnd() < 0.2, marriageBirth: rnd() < 0.3, priorUsedMarriage: true };
     const gift = giftTax(g);
     if (gift.total < 0 || giftTax({ ...g, amount: g.amount + 1_000 }).total < gift.total - EPS) fail('증여', g);
     const once = giftTax({ ...g, prior10y: 0, amount: g.amount + g.prior10y }).tax - giftTax({ ...g, prior10y: 0, amount: g.prior10y }).tax;
