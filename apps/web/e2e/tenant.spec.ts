@@ -81,3 +81,27 @@ test('세 낀 집: 매달 모을 돈은 저축 로드맵을 따르고(소득의 
   await page.locator('#tn-saving').fill('200');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.tools.v1')!)['savings.monthly'])).toBe(300);
 });
+
+test('전세대출로 살고 있을 때: 규제지역은 대출을 쓸 수 있는 날, 수도권은 2027년 보증 제한을 알리고 지방·갈아타기에는 없다', async ({ page }) => {
+  await open(page, saved());
+  const p = page.getByRole('tabpanel');
+  await expect(p).toContainText('내 대출 만기와 이 세입자 만기 중 먼저 오는 날까지만');
+  await page.evaluate((c) => localStorage.setItem('homeready.calculator.v2', c), saved({ region: 'metro' }, { province: 'incheon', district: '부평구' }));
+  await page.reload();
+  await expect(p).toContainText('2027년부터 수도권 아파트를 세놓고');
+  await page.evaluate((c) => localStorage.setItem('homeready.calculator.v2', c), saved({ region: 'local' }, { province: 'other', district: '부산' }));
+  await page.reload();
+  await expect(p).toContainText('보증금 승계를 적으세요');
+  await expect(p).not.toContainText('내가 전세대출로 살고 있다면');
+});
+
+test('돈 내는 일정: 보증금을 잔금일보다 늦게 받으면 등기하는 날 전세대출을 갚아야 한다고 알린다', async ({ page }) => {
+  await open(page, saved({}, { leaseDeposit: 30000 }));
+  await page.evaluate(() => {
+    sessionStorage.setItem('homeready.tab', 'schedule');
+    localStorage.setItem('homeready.checklist.v1', JSON.stringify({ contract: '2027-01-24', balanceDays: 45, leaseEnd: '2027-08-10' }));
+  });
+  await page.addInitScript(() => sessionStorage.setItem('homeready.tab', 'schedule'));
+  await page.reload();
+  await expect(page.getByRole('tabpanel')).toContainText('전세대출이 있다면 아파트를 등기하는 날 갚아야 해요');
+});

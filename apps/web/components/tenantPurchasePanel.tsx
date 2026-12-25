@@ -55,7 +55,7 @@ export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, saleC
   );
   if (!t) return null;
 
-  const { tenantReturnLoan: back, permitDeferral, permit } = DEAL_RULES;
+  const { tenantReturnLoan: back, permitDeferral, permit, jeonseLoanRecall } = DEAL_RULES;
   /** 등기 후 3개월 안에 돌려줄 때 받을 수 있는 대출 (구입 대출 한도, 보증금까지) */
   const soonLoan = Math.min(t.vacant.loan, Math.floor(t.deposit / 100) * 100);
   const timing = leaseTiming(expiry, balance, today);
@@ -70,6 +70,13 @@ export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, saleC
           ? { bad: true, title: '집이 있으면 허가구역에서 입주를 미룰 수 없어요', body: `허가받고 ${permit.closeWithinMonths}개월 안에 세입자가 나가고 잔금까지 마쳐야 해요.` }
           : { title: '토지거래허가구역이면 무주택자만', body: `${ko(permitDeferral.noHomeSince)}부터 계속 무주택이어야 하고 ${ko(permitDeferral.applyUntil)}까지 신청해야 입주를 미뤄 줘요. 들어간 뒤에는 2년 살아야 해요.` }]
       : []),
+    ...(switching
+      ? []
+      : input.region === 'regulated' && input.price > jeonseLoanRecall.regulatedAptOver
+        ? [{ title: '내가 전세대출로 살고 있다면', body: '아파트를 사면 전세대출은 내 대출 만기와 이 세입자 만기 중 먼저 오는 날까지만 쓸 수 있고, 연장이 안 돼요. 그 뒤에 살 곳을 미리 정하세요.' }]
+        : input.region === 'metro'
+          ? [{ title: '내가 전세대출로 살고 있다면', body: '2027년부터 수도권 아파트를 세놓고 들어가 산 적이 없으면 전세대출을 새로 받거나 연장하기 어려워요. 세입자를 이어받은 집은 예외가 될 수 있으니 은행에 먼저 물어보세요.' }]
+          : []),
     { title: '계약서에 보증금 승계를 적으세요', body: '임대차계약서로 보증금·만기·갱신 여부를 확인하고, 세입자가 받은 전세대출이 있는지도 물어보세요.' },
     ...(input.owner === 'firstTime' ? [{ title: '생애최초 취득세 감면은 구청에 먼저', body: '들어가 살 집이어야 깎아 줘요. 세입자가 남아 있어도 되는지 확인하세요.' }] : []),
   ];

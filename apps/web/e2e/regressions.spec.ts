@@ -423,7 +423,8 @@ test('한 달 살림: 보유 비용처럼 청약 가점에 넣은 나이로 보�
   await page.evaluate(() => localStorage.setItem('homeready.holding.v1', JSON.stringify({ age: null })));
   await page.reload();
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  expect(await text()).not.toBe(withAge);
+  // 저장한 나이는 그린 뒤에 읽는다
+  await expect.poll(text).not.toBe(withAge);
 });
 
 test("'얼마짜리까지': 부모님 지원은 늘어나는 최대 매매가를, 진행 기록은 목표 집값의 단계를 쓴다", async ({ page }) => {

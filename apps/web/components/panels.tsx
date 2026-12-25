@@ -297,9 +297,14 @@ function DealSchedule({ input, result, lateCash = 0, saleCash = 0, rulesEnd, rul
             )}
             {lease.balanceMinusRefund !== undefined &&
               (leaseLate ? (
-                <p className="font-bold text-brick">
-                  잔금일이 보증금 받는 날보다 {-lease.balanceMinusRefund}일 빨라요. 보증금 {won(lateCash)} 없이 잔금을 내야 해서 아래 일정은 보증금을 빼고 계산했어요. 잔금일을 늦추거나 집주인과 반환일을 맞추세요.
-                </p>
+                <>
+                  <p className="font-bold text-brick">
+                    잔금일이 보증금 받는 날보다 {-lease.balanceMinusRefund}일 빨라요. 보증금 {won(lateCash)} 없이 잔금을 내야 해서 아래 일정은 보증금을 빼고 계산했어요. 잔금일을 늦추거나 집주인과 반환일을 맞추세요.
+                  </p>
+                  {input.region === 'regulated' && result.price > DEAL_RULES.jeonseLoanRecall.regulatedAptOver && (
+                    <p>전세대출이 있다면 아파트를 등기하는 날 갚아야 해요. 보증금보다 먼저 나갈 돈이라 따로 마련해 두세요.</p>
+                  )}
+                </>
               ) : lease.balanceMinusRefund > 0 ? (
                 <p>보증금을 받고 {lease.balanceMinusRefund}일 뒤가 잔금일이에요. 그사이 지낼 곳과 짐 보관을 챙기세요.</p>
               ) : (
