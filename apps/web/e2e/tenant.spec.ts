@@ -1,0 +1,66 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const saved = (input: object = {}, more: object = {}) =>
+  JSON.stringify({ province: 'seoul', district: '노원구', mode: 'forward', ...more, input: { price: 90000, cash: 60000, annualIncome: 12000, region: 'regulated', owner: 'noHome', lender: 'bank', ratePct: 4.5, termYears: 30, rateType: 'variable', ...input } });
+
+/** 2027-01-10에 연다. 계약 1. 24. + 45일 = 잔금 3. 10. */
+async function open(page: Page, calc: string, kept: object = {}) {
+  await page.clock.setFixedTime(new Date('2027-01-10T12:00:00+09:00'));
+  await page.addInitScript(
+    ([c, k]) => {
+      if (localStorage.getItem('homeready.calculator.v2') !== null) return;
+      localStorage.setItem('homeready.calculator.v2', c!);
+      localStorage.setItem('homeready.checklist.v1', JSON.stringify({ contract: '2027-01-24', balanceDays: 45 }));
+      localStorage.setItem('homeready.tools.v1', k!);
+      sessionStorage.setItem('homeready.tab', 'tenant');
+    },
+    [calc, JSON.stringify({ 'tenant.deposit': 50000, 'savings.monthly': 300, ...kept })] as const,
+  );
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+}
+
+test('세 낀 집: 잔금 때와 세입자가 나갈 때 드는 내 돈, 등기 3개월 뒤면 대출은 1억까지', async ({ page }) => {
+  await open(page, saved());
+  const p = page.getByRole('tabpanel');
+  await expect(page.locator('#tn-expiry')).toHaveValue('2028-03-10');
+  // 9억 − 5억 + 취득세·중개보수 등 3,695만
+  await expect(p.getByRole('listitem').filter({ hasText: '잔금 때 내 돈' })).toContainText('4억 3,695만');
+  await expect(p.getByRole('listitem').filter({ hasText: '세입자가 나갈 때 내 돈' })).toContainText('−1억');
+  // 6억 − 4억 3,695만 + 300만 × 12 = 1억 9,905만 → 4억에서 2억 95만 모자란다
+  await expect(p).toContainText('들어갈 때 2억 95만 모자라요');
+  await expect(p).toContainText('2027. 12. 10.~2028. 1. 10. 사이로 잡으면 3억 6,000만까지');
+  const row = (name: string) => p.getByRole('row', { name: new RegExp(`^${name}`) });
+  await expect(row('내 돈 모두')).toContainText('8억 3,695만5억 7,695만');
+  await expect(row('대출')).toContainText('1억3억 6,000만');
+
+  // 만기가 등기 후 3개월 안이면 구입 대출 한도로 돌려준다
+  await page.locator('#tn-expiry').fill('2027-06-01');
+  await expect(row('대출')).toContainText('3억 6,000만3억 6,000만');
+  await expect(p).not.toContainText('보증금 돌려줄 대출은 1억까지');
+  await expect(p).toContainText('등기는 2027. 4. 1.까지');
+  // 등기가 만기 2개월 전보다 늦으면 갱신을 막기 어렵다
+  await page.locator('#tn-expiry').fill('2027-05-01');
+  await expect(p).toContainText('세입자가 2년 더 살 수도 있어요');
+  await page.locator('#tn-expiry').fill('2027-03-01');
+  await expect(p.getByRole('alert')).toContainText('만기가 잔금일보다 빨라요');
+  // 넣은 값은 새로고침해도 남는다
+  await page.reload();
+  await expect(page.locator('#tn-expiry')).toHaveValue('2027-03-01');
+});
+
+test('세 낀 집: 돌려받을 내 보증금은 잔금에 못 쓰고 들어갈 때만 보탠다', async ({ page }) => {
+  await open(page, saved({ cash: 42000 }, { leaseDeposit: 20000 }));
+  const p = page.getByRole('tabpanel');
+  await expect(p).toContainText('잔금부터 1,695만 모자라요');
+  await expect(p).toContainText('모을 돈 3,600만과 돌려받을 내 보증금 2억을 보탰어요');
+  await page.getByRole('button', { name: '잔금일 바꾸기' }).click();
+  await expect(page.getByRole('tab', { name: '돈 내는 일정' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('세 낀 집: 갈아타기는 허가구역에서 입주를 미룰 수 없다고 알리고, 분양이면 탭이 없다', async ({ page }) => {
+  await open(page, saved({ owner: 'oneHomeDispose' }));
+  await expect(page.getByRole('tabpanel')).toContainText('집이 있으면 허가구역에서 입주를 미룰 수 없어요');
+  await page.getByLabel(/분양\(청약\)으로 사요/).check();
+  await expect(page.getByRole('tab', { name: '세 낀 집 사기' })).toHaveCount(0);
+});

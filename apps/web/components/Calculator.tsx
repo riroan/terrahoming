@@ -39,6 +39,7 @@ import {
 } from '@terrahoming/engine';
 import { Help, MoneyInput, NumberInput, Select, districtOptions, panel, YEARLY_MAX, focusNext } from './ui';
 import { BuyVsInvestPanel } from './panelInvest';
+import { TenantPurchasePanel } from './tenantPurchasePanel';
 import { ComparePanel, LeversPanel, RepaymentPanel, SAVINGS_ASSUME, SavingsPanel, SchedulePanel, type Scenario } from './panels';
 import { QuickStart } from './QuickStart';
 import { PriceHint, scrollToOpenComplexOnReturn } from './marketData';
@@ -53,7 +54,7 @@ import { DEFAULT_HOUSEHOLD, DEFAULT_SALE, HoldingPanel, PolicyPanel, RentVsBuyPa
 import { useMe } from './Account';
 
 type Mode = 'forward' | 'reverse';
-type Tab = 'levers' | 'policy' | 'funding' | 'subscription' | 'sale' | 'schedule' | 'repay' | 'holding' | 'budget' | 'rent' | 'savings' | 'checklist' | 'visits' | 'compare' | 'offers' | 'fundplan' | 'invest';
+type Tab = 'levers' | 'policy' | 'funding' | 'subscription' | 'sale' | 'schedule' | 'repay' | 'holding' | 'budget' | 'rent' | 'savings' | 'checklist' | 'visits' | 'compare' | 'offers' | 'fundplan' | 'invest' | 'tenant';
 
 interface State {
   input: PurchaseInput;
@@ -134,6 +135,7 @@ const TABS: Array<[Tab, string]> = [
   ['subscription', '청약 가점'],
   ['sale', '기존 집 팔기'],
   ['schedule', '돈 내는 일정'],
+  ['tenant', '세 낀 집 사기'],
   ['fundplan', '자금조달계획서'],
   ['repay', '상환 계획'],
   ['holding', '보유 비용'],
@@ -148,14 +150,14 @@ const TABS: Array<[Tab, string]> = [
 type Group = 'loan' | 'money' | 'decide' | 'ready';
 const GROUPS: Array<[Group, string, Tab[]]> = [
   ['loan', '대출', ['levers', 'policy', 'offers', 'repay']],
-  ['money', '돈 마련', ['savings', 'funding', 'sale', 'schedule', 'fundplan']],
+  ['money', '돈 마련', ['savings', 'funding', 'sale', 'schedule', 'tenant', 'fundplan']],
   ['decide', '따져 보기', ['holding', 'budget', 'rent', 'invest', 'compare']],
   ['ready', '살 준비', ['subscription', 'checklist', 'visits']],
 ];
 /** 이보다 싼 최대 매매가는 살 집이 없다고 본다 (규제 수치가 아닌 화면 기준) */
 const MIN_REALISTIC_PRICE = 5_000;
 /** 집값(역산 결과)에 기대는 도구 */
-const PRICE_TABS: Tab[] = ['levers', 'policy', 'offers', 'funding', 'repay', 'schedule', 'fundplan', 'holding', 'budget', 'rent', 'invest', 'savings'];
+const PRICE_TABS: Tab[] = ['levers', 'policy', 'offers', 'funding', 'repay', 'schedule', 'tenant', 'fundplan', 'holding', 'budget', 'rent', 'invest', 'savings'];
 const groupOf = (t: Tab): Group => GROUPS.find(([, , ts]) => ts.includes(t))![0];
 const LIMIT_NAME: Record<LimitKind, string> = { ltv: 'LTV', cap: '총액 한도', dsr: 'DSR', budget: '내 월 상환 상한' };
 /** 엘티브이가, 한도가, 디에스알이 */
@@ -580,7 +582,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     }
     return calcPurchase(input, rules);
   }, [input, mode, rules]);
-  const hidden = (t: Tab) => (view === 'decide' ? !DECIDE_TABS.includes(t) : DECIDE_TABS.includes(t) || (t === 'sale' && !switching) || (t === 'subscription' && switching));
+  const hidden = (t: Tab) => (view === 'decide' ? !DECIDE_TABS.includes(t) : DECIDE_TABS.includes(t) || (t === 'sale' && !switching) || (t === 'subscription' && switching) || (t === 'tenant' && Boolean(input.presale)));
   const visibleTabs = TABS.filter(([t]) => !hidden(t));
   const activeTab: Tab = hidden(tab) ? (view === 'decide' ? 'rent' : 'levers') : tab;
   const groupTabCount = visibleTabs.filter(([t]) => groupOf(t) === groupOf(activeTab)).length;
@@ -1599,6 +1601,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           {activeTab === 'invest' && <BuyVsInvestPanel input={effectiveInput} result={result} prefill={rentPrefill ?? undefined} dualIncome={state.household.dualIncome} />}
           {activeTab === 'rent' && <RentVsBuyPanel key={rentPrefill?.n ?? 0} input={effectiveInput} result={result} district={district} prefill={rentPrefill ?? undefined} dualIncome={state.household.dualIncome} />}
           {activeTab === 'fundplan' && <FundingPlanPanel input={effectiveInput} result={result} saleCash={saleCash} leaseDeposit={leaseDeposit} />}
+          {activeTab === 'tenant' && <TenantPurchasePanel input={effectiveInput} rules={rules} leaseDeposit={leaseDeposit} onSchedule={() => setTab('schedule')} />}
           {activeTab === 'schedule' && <SchedulePanel input={effectiveInput} result={result} lateCash={leaseDeposit} saleCash={saleCash} rulesEnd={rules.effectiveTo} rulesLabel={rules.label} />}
           {activeTab === 'repay' && (
             <div className="grid gap-8">

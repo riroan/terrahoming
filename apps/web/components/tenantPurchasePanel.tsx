@@ -1,0 +1,192 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { DEAL_RULES, formatManwon as won, LEASE_RULES, leaseTiming, tenantPurchase, type PurchaseInput, type RuleSet } from '@terrahoming/engine';
+import { addDays, DEAL_DATES_EVENT, loadDealDates } from '@/lib/dealDates';
+import { useDecideShared } from '@/lib/decideShared';
+import { useKept } from '@/lib/kept';
+import { Help, MoneyInput } from './ui';
+
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const ko = (s: string) => { const [y, m, d] = s.split('-').map(Number); return `${y}. ${m}. ${d}.`; };
+const addMonths = (s: string, n: number) => {
+  const [y, m, d] = s.split('-').map(Number) as [number, number, number];
+  const last = new Date(y, m + n, 0).getDate();
+  return iso(new Date(y, m - 1 + n, Math.min(d, last)));
+};
+
+/** 세입자가 있는 집을 사서, 세입자가 나갈 때 보증금을 돌려주고 들어가 살 때: 두 번에 나눠 드는 돈 */
+export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, onSchedule }: {
+  /** 현금에 지금 집 보증금이 더해져 있다 */
+  input: PurchaseInput;
+  rules: RuleSet;
+  leaseDeposit?: number;
+  onSchedule: () => void;
+}) {
+  // 지금 집 보증금은 들어가 살 때에야 돌려받으니 잔금에는 쓰지 못한다
+  const input = useMemo(() => ({ ...all, cash: Math.max(0, all.cash - leaseDeposit) }), [all, leaseDeposit]);
+  const shared = useDecideShared();
+  const [deposit, setDeposit] = useKept('tenant.deposit', shared.deposit !== null && shared.monthlyRent === 0 && shared.deposit < input.price ? shared.deposit : Math.round((input.price * 0.55) / 1000) * 1000);
+  // 저축 로드맵과 같은 값
+  const [saving, setSaving] = useKept('savings.monthly', Math.max(50, Math.round((input.annualIncome / 12) * 0.3 / 10) * 10));
+  const [kept, setExpiry] = useKept<string>('tenant.expiry', '');
+  const [balance, setBalance] = useState('');
+  const [today, setToday] = useState('');
+  useEffect(() => {
+    const read = () => {
+      const d = loadDealDates();
+      setBalance(iso(addDays(d.contract, d.balanceDays)));
+      setToday(iso(new Date()));
+    };
+    read();
+    window.addEventListener(DEAL_DATES_EVENT, read);
+    return () => window.removeEventListener(DEAL_DATES_EVENT, read);
+  }, []);
+  // 넣지 않으면 잔금 1년 뒤로 본다
+  const expiry = /^\d{4}-\d{2}-\d{2}$/.test(kept) ? kept : balance ? addMonths(balance, 12) : '';
+  const days = balance && expiry ? Math.round((Date.parse(expiry) - Date.parse(balance)) / 86_400_000) : 365;
+  const o = { deposit, monthlySaving: saving, lateCash: leaseDeposit };
+  const t = useMemo(() => tenantPurchase(input, rules, { ...o, days }), [input, rules, deposit, saving, leaseDeposit, days]); // eslint-disable-line react-hooks/exhaustive-deps
+  const soon = useMemo(() => tenantPurchase(input, rules, { ...o, days: 0 }), [input, rules, deposit, saving, leaseDeposit]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!balance || !expiry) return null;
+
+  const { tenantReturnLoan: back, permitDeferral, permit } = DEAL_RULES;
+  const late = days < 0;
+  const timing = leaseTiming(expiry, balance, today);
+  const capArea = rules.capRegions.includes(input.region);
+  const switching = input.owner !== 'firstTime' && input.owner !== 'noHome';
+  const notes: Array<{ bad?: boolean; title: string; body: string }> = [
+    balance > timing.noticeBy
+      ? { bad: true, title: '세입자가 2년 더 살 수도 있어요', body: `잔금일이 만기 ${LEASE_RULES.noticeByMonths}개월 전(${ko(timing.noticeBy)})보다 늦어요. 그 전에 세입자가 갱신을 요구하면 막기 어려우니, 나간다는 확인서를 계약 전에 받으세요.` }
+      : { title: `등기는 ${ko(timing.noticeBy)}까지`, body: `세입자는 ${ko(timing.renewalFrom)}부터 ${ko(timing.noticeBy)}까지 2년 갱신을 요구할 수 있어요. 그 안에 등기를 마치고 직접 살겠다고 알려야 거절할 수 있어요. 이미 한 번 갱신한 세입자는 다시 요구할 수 없어요.` },
+    ...(input.region === 'regulated'
+      ? [switching
+          ? { bad: true, title: '집이 있으면 허가구역에서 입주를 미룰 수 없어요', body: `허가받고 ${permit.closeWithinMonths}개월 안에 세입자가 나가고 잔금까지 마쳐야 해요.` }
+          : { title: '토지거래허가구역이면 무주택자만', body: `${ko(permitDeferral.noHomeSince)}부터 계속 무주택이어야 하고 ${ko(permitDeferral.applyUntil)}까지 신청해야 입주를 미뤄 줘요. 들어간 뒤에는 2년 살아야 해요.` }]
+      : []),
+    { title: '계약서에 보증금 승계를 적으세요', body: '임대차계약서로 보증금·만기·갱신 여부를 확인하고, 세입자가 받은 전세대출이 있는지도 물어보세요.' },
+    ...(input.owner === 'firstTime' ? [{ title: '생애최초 취득세 감면은 구청에 먼저', body: '들어가 살 집이어야 깎아 줘요. 세입자가 남아 있어도 되는지 확인하세요.' }] : []),
+  ];
+
+  const Step = ({ when, title, total, rows, short, bad = short > 0 }: { when: string; title: string; total: number; rows: Array<[string, number]>; short: number; bad?: boolean }) => (
+    <li className="relative pb-5 last:pb-0">
+      <span className={`absolute -left-[27px] top-1 h-3 w-3 rounded-full ${bad ? 'bg-brick' : 'bg-ink'}`} />
+      <p className="text-sm text-mute tabular-nums">{when}</p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <b className="min-w-0 text-lg">{title}</b>
+        <span className="num ml-auto text-lg font-bold">{won(total)}</span>
+      </div>
+      <dl className="mt-1 grid gap-0.5 text-sm">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex flex-wrap justify-between gap-x-3">
+            <dt className="text-mute">{k}</dt>
+            <dd className="num ml-auto">{v < 0 ? `−${won(-v)}` : won(v)}</dd>
+          </div>
+        ))}
+      </dl>
+      {short > 0 && <p className="mt-1 border-l-[3px] border-brick bg-brick-soft px-3 py-1 text-sm">여기까지 현금이 {won(short)} 모자라요.</p>}
+    </li>
+  );
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className="grid content-start gap-3">
+        <MoneyInput id="tn-deposit" label="세입자 보증금" value={deposit} onChange={setDeposit} steps={[1000, 5000]} />
+        {deposit > input.price && <p role="alert" className="text-[13px] font-bold text-brick">보증금이 매매가보다 커요. 매매가까지만 계산해요.</p>}
+        <div>
+          <label htmlFor="tn-expiry" className="mb-1 block text-sm text-mute">세입자 계약 만기일</label>
+          <input id="tn-expiry" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className="min-h-11 w-full rounded-lg border border-line bg-stone px-3 text-[16px]" />
+          <p className="mt-1 text-[13px] text-mute">
+            잔금일은 {ko(balance)}로 봐요.{' '}
+            <button type="button" onClick={onSchedule} className="min-h-9 font-bold underline underline-offset-2">잔금일 바꾸기</button>
+          </p>
+          {late && <p role="alert" className="text-[13px] font-bold text-brick">만기가 잔금일보다 빨라요. 잔금 때 보증금까지 함께 정산하는 것으로 봐요.</p>}
+        </div>
+        <MoneyInput id="tn-saving" label="그동안 매달 모을 돈" value={saving} onChange={setSaving} steps={[10, 50]} />
+      </div>
+      <div>
+        <ol className="relative grid gap-0 border-l-2 border-ink pl-5">
+          <Step
+            when={ko(balance)}
+            title="잔금 때 내 돈"
+            total={t.cashAtClosing}
+            rows={[['매매가', input.price], ['세입자 보증금', -t.deposit], ['취득세·중개보수 등', t.cashAtClosing - input.price + t.deposit]]}
+            short={t.shortAtClosing}
+          />
+          <Step
+            when={late ? ko(balance) : ko(expiry)}
+            title="세입자가 나갈 때 내 돈"
+            total={t.cashAtMove}
+            rows={[
+              ['돌려줄 보증금', t.deposit],
+              ...(t.moveCosts > 0 ? [['이사·수리비', t.moveCosts] as [string, number]] : []),
+              ['보증금 돌려줄 대출', -t.loan],
+            ]}
+            // 잔금은 되고 이때만 모자라면 아래 결론 줄이 말한다
+            short={t.shortAtClosing > 0 ? t.shortAtMove : 0}
+            bad={t.shortAtMove > 0}
+          />
+        </ol>
+        {t.shortAtClosing > 0 ? (
+          <p className="mt-4 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">
+            <b>잔금부터 {won(t.shortAtClosing)} 모자라요.</b> 세입자가 있으면 은행이 보증금을 먼저 빼서 살 때 주담대를 받기 어려워요.
+          </p>
+        ) : t.shortAtMove > 0 ? (
+          <p className="mt-4 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">
+            <b>살 수는 있지만 들어갈 때 {won(t.shortAtMove)} 모자라요.</b>{' '}
+            {t.monthlyToSave === null
+              ? '세입자가 나가기 전에 마련해야 해요.'
+              : t.monthlyToSave > input.annualIncome / 12
+                ? `${t.months}개월 저축만으로는 채우기 어려워요.`
+                : `잔금 뒤 ${t.months}개월 동안 매달 ${won(t.monthlyToSave)}씩 모아야 해요.`}
+          </p>
+        ) : (
+          <p className="mt-4 border-l-[3px] border-ok bg-ok/10 px-3 py-1.5 text-sm" role="note">
+            <b>잔금도 보증금도 낼 수 있어요.</b> {t.loan > 0 && `들어간 뒤 매달 ${won(t.monthlyPayment)}씩 갚아요.`}
+          </p>
+        )}
+        {(t.saved > 0 || leaseDeposit > 0) && (
+          <p className="mt-1.5 text-[13px] text-mute">
+            세입자가 나갈 때까지 {[t.saved > 0 && `모을 돈 ${won(t.saved)}`, leaseDeposit > 0 && `돌려받을 내 보증금 ${won(leaseDeposit)}`].filter(Boolean).join('과 ')}을 보탰어요.
+          </p>
+        )}
+        {t.returnCapped && soon.loan > t.loan && (
+          <p className="mt-3 rounded-xl border border-line px-3 py-2.5 text-sm" role="note">
+            <b>보증금 돌려줄 대출은 {won(back.cap)}까지예요.</b>{' '}
+            수도권·규제지역은 등기하고 {back.purchaseWithinMonths}개월이 지나면 이만큼만 나와요. 잔금일을 {ko(addMonths(expiry, -back.purchaseWithinMonths))}~{ko(timing.noticeBy)} 사이로 잡으면 {won(soon.loan)}까지 나올 수 있으니 은행에 먼저 물어보세요.
+          </p>
+        )}
+        <table className="mt-4 w-full border-collapse text-sm">
+          <caption className="mb-1 text-left font-bold">
+            <span className="inline-flex items-center gap-0.5">바로 들어가는 집과 비교<Help term="세 낀 집과 바로 들어가는 집">같은 값의 비어 있는 집은 살 때 주담대를 쓰고 바로 들어가요. 세 낀 집은 처음에는 적은 돈으로 사지만, 들어갈 때 대출이 적게 나오면 내 돈이 모두 더 들 수 있어요.</Help></span>
+          </caption>
+          <thead>
+            <tr className="border-b-2 border-ink text-right text-[13px] text-mute">
+              <th className="py-1.5 text-left font-normal"><span className="sr-only">항목</span></th>
+              <th scope="col" className="py-1.5">세 낀 집</th>
+              <th scope="col" className="py-1.5">바로 입주</th>
+            </tr>
+          </thead>
+          <tbody>
+            {([['잔금 때 내 돈', t.cashAtClosing, t.vacant.own], ['내 돈 모두', t.totalOwn, t.vacant.own], ['대출', t.loan, t.vacant.loan]] as const).map(([k, a, b]) => (
+              <tr key={k} className="border-b border-line">
+                <th scope="row" className="py-1.5 text-left font-normal">{k}</th>
+                <td className="num py-1.5 pl-2 text-right font-bold">{won(a)}</td>
+                <td className="num py-1.5 pl-3 text-right">{won(b)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <ul className="mt-4 grid gap-2 text-sm" aria-label="세 낀 집을 살 때 확인할 것">
+          {notes.map((n) => (
+            <li key={n.title} className={`border-l-[3px] px-3 py-1 ${n.bad ? 'border-brick bg-brick-soft' : 'border-line'}`}>
+              <b className="block">{n.title}</b>
+              {n.body}
+            </li>
+          ))}
+          {!capArea && t.loan < t.deposit && <li className="border-l-[3px] border-line px-3 py-1"><b className="block">대출은 은행마다 달라요</b>보증금 돌려줄 대출을 얼마까지 해 주는지 사기 전에 물어보세요.</li>}
+        </ul>
+      </div>
+    </div>
+  );
+}

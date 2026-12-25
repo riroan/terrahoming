@@ -39,4 +39,9 @@ export const DEAL_RULES = {
    * 이 날부터 계속 무주택인 사람만, 신청 기한까지. 미룬 뒤에는 똑같이 2년 살아야 한다
    */
   permitDeferral: { noHomeSince: '2026-05-12', applyUntil: '2027-12-31' },
+  /**
+   * 세입자 보증금을 돌려줄 때 받는 주담대 (수도권·규제지역, 2025.6.28 시행 가계부채 대책, 언론 보도 기준).
+   * 등기 후 이 개월 안이면 구입 대출로 보고, 그 뒤면 생활안정자금이라 cap(만원)까지. 은행마다 다를 수 있다
+   */
+  tenantReturnLoan: { purchaseWithinMonths: 3, cap: 10_000 },
 } as const;
