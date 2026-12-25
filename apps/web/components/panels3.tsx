@@ -331,11 +331,13 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   const defer = DEAL_RULES.permitDeferral;
   const dayKo = (iso: string) => `${+iso.slice(0, 4)}년 ${+iso.slice(5, 7)}월 ${+iso.slice(8)}일`;
   const canDefer = input.owner !== 'oneHomeDispose' && todayIso <= defer.applyUntil;
+  // 계약은 허가 뒤에 하므로 계약일부터 넉 달이면 이미 늦다
+  const lateForPermit = input.region === 'regulated' && B >= DEAL_RULES.permit.closeWithinMonths * 30;
   const items: Item[] = [
     { id: 'budget', when: '계약 전', day: null, title: '예산과 대출 한도 확정', detail: '이 계산기로 한도·필요 현금을 정하고, 잔금 후 비상금이 남는지 확인해요.' },
     { id: 'bank', when: '계약 전', day: null, title: '은행 2~3곳 대출 사전 상담', detail: '금리, 실제 한도, 금리 유형, 중도상환수수료를 비교해요. 소득 인정 방식에 따라 한도가 달라져요.' },
     ...(input.region === 'regulated'
-      ? [{ id: 'permit', when: '계약 전', day: null, title: '토지거래허가구역인지 확인', detail: `허가구역 아파트는 계약 전 허가를 받아야 하고, 바로 들어가 2년 살아야 해요.${canDefer ? ` 세입자가 있는 집은 ${dayKo(defer.noHomeSince)}부터 계속 무주택이면 계약이 끝날 때까지 입주를 미룰 수 있어요 (${dayKo(defer.applyUntil)}까지 신청, 조건은 구청에서 확인).` : ' 그래서 새로 전세를 끼고 살 수 없어요.'}` }]
+      ? [{ id: 'permit', when: '계약 전', day: null, title: '토지거래허가구역인지 확인', detail: `허가구역 아파트는 계약 전에 구청 허가를 받아야 해요(업무일 ${DEAL_RULES.permit.reviewBusinessDays}일까지 걸려요). 허가받고 ${DEAL_RULES.permit.closeWithinMonths}개월 안에 잔금·등기를 마치고 들어가 2년 살아야 해요.${canDefer ? ` 세입자가 있는 집은 ${dayKo(defer.noHomeSince)}부터 계속 무주택이면 계약이 끝날 때까지 입주를 미룰 수 있어요 (${dayKo(defer.applyUntil)}까지 신청, 조건은 구청에서 확인).` : ' 그래서 새로 전세를 끼고 살 수 없어요.'}` }]
       : []),
     { id: 'registry', when: '계약 전', day: null, title: '등기부등본 확인', detail: '소유자가 매도인과 같은지, 근저당·가압류·가처분·신탁이 있는지 봐요. 계약일과 잔금일에 다시 떼요.' },
     { id: 'building', when: '계약 전', day: null, title: '건축물대장 확인', detail: '위반건축물로 표시되면 대출이 안 나올 수 있어요.' },
@@ -345,7 +347,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
     ...(renting
       ? [{ id: 'jeonse', when: '잔금 한 달 전', day: B - 30, title: '지금 사는 집 보증금·이사 날짜 맞추기', detail: `만기 ${LEASE_RULES.noticeByMonths}개월 전까지 집주인에게 나간다고 알리고, 잔금일에 보증금을 돌려받도록 날짜를 맞춰요. '돈 내는 일정'에 만기일을 넣으면 기한을 알려 줘요.` }]
       : []),
-    { id: 'balance', when: '잔금일', day: B, title: '잔금, 대출 실행, 소유권 이전 등기', detail: '법무사가 등기와 취득세 납부를 같이 처리하는 경우가 많아요. 관리비·공과금을 정산해요.' },
+    { id: 'balance', when: '잔금일', day: B, title: '잔금, 대출 실행, 소유권 이전 등기', detail: '법무사가 등기와 취득세 납부를 같이 처리하는 경우가 많아요. 관리비·공과금을 정산해요.' + (lateForPermit ? ` 토지거래허가구역이면 이 날짜는 늦어요. 허가받고 ${DEAL_RULES.permit.closeWithinMonths}개월 안에 잔금과 등기를 마쳐야 해요.` : '') },
     { id: 'move', when: '잔금 후 14일 안', day: B + 14, title: '전입신고', detail: '이사 후 14일 안에 주민센터나 정부24에서 해요.' },
     { id: 'tax', when: `잔금 후 ${DEAL_RULES.acquisitionTaxDays}일 안`, day: B + DEAL_RULES.acquisitionTaxDays, title: '취득세 신고·납부', detail: '등기 때 냈다면 끝이에요. 생애최초 감면을 받았다면 3년 안에 팔거나 임대하면 감면분을 추징당할 수 있어요. 전입 기한 등 세부 요건은 신고할 때 구청에서 확인하세요.' },
     ...(input.region !== 'local'

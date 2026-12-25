@@ -202,6 +202,11 @@ test('할 일: 허가구역의 세입자 있는 집은 무주택자에게만, �
   await page.clock.setFixedTime(new Date('2026-12-26T12:00:00+09:00'));
   await open(page, { 'homeready.calculator.v2': saved() }, 'checklist');
   await expect(page.getByText(/2026년 5월 12일부터 계속 무주택이면 계약이 끝날 때까지 입주를 미룰 수 있어요 \(2027년 12월 31일까지 신청/)).toBeVisible();
+  // 허가받고 넉 달 안에 등기까지: 잔금일을 그보다 늦게 잡으면 알린다
+  await expect(page.getByText(/토지거래허가구역이면 이 날짜는 늦어요/)).toHaveCount(0);
+  await page.locator('#ck-days').fill('150');
+  await page.locator('#ck-days').blur();
+  await expect(page.getByText(/토지거래허가구역이면 이 날짜는 늦어요. 허가받고 4개월 안에 잔금과 등기를 마쳐야 해요/)).toBeVisible();
   await page.clock.setFixedTime(new Date('2028-01-01T00:10:00+09:00'));
   await page.reload();
   await expect(page.getByText(/2년 살아야 해요. 그래서 새로 전세를 끼고 살 수 없어요/)).toBeVisible();

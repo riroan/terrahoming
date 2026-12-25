@@ -147,3 +147,9 @@ test('화면에 보이는 DSR: (주담대 원리금 + 다른 대출) ÷ 연소�
   expect(a.dsrAfterPct).toBeCloseTo((yearly(a.loan) / 8_000) * 100, 6);
   expect(b.dsrAfterPct).toBeCloseTo(((yearly(b.loan) + 400) / 8_000) * 100, 6);
 });
+
+test('정책대출 금액은 집값 × LTV를 100만 단위로 내린다', () => {
+  // 3억 1,999만 × 70% = 2억 2,399.3만 → 2억 2,300만 (보금자리론 상한 3억 6,000만 아래)
+  expect(check('bogeumjari', { price: 31_999, owner: 'noHome' })).toMatchObject({ ltvPct: 70, amount: 22_300 });
+  expect(check('bogeumjari', { price: 32_000, owner: 'noHome' }).amount).toBe(22_400);
+});

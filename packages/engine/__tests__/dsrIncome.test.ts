@@ -43,4 +43,14 @@ describe('DSR 심사 소득 (8·13 대책, 2027.1.1부터)', () => {
     // 한도가 풀리는 12개월째에 바로 살 수 있다
     expect(p.months).toBe(12);
   });
+  test('저축하는 동안 지난 소득도 한 해씩 밀린다: 해마다 필요한 현금이 그해 심사 소득으로 계산한 값과 같다', () => {
+    const plan = (incomeGrowthPct: number) => savingsPlan({ ...x, cash: 1_000 }, { monthlySaving: 0, annualReturnPct: 0, priceGrowthPct: 0, incomeGrowthPct, maxMonths: 24 }, now).points.map((q) => q.cashNeeded);
+    const need = (income: number) => calcPurchase({ ...x, annualIncome: income, incomeBefore: 0, incomeBefore2: 0 }, now).cashNeeded;
+    expect(calcPurchase(x, now).binding).toBe('dsr'); // 소득이 결과를 정하는 조건이어야 뜻이 있다
+    // 소득이 그대로면 1년 뒤부터는 지금 소득 전부로 심사한다
+    expect(plan(0)).toEqual([need(5_000), need(6_500), need(6_500)]);
+    // 해마다 35%: 1년 뒤 (8,775 + 6,500 + 4,500) ÷ 3, 2년 뒤 (11,846.25 + 8,775 + 6,500) ÷ 3
+    const got = plan(35);
+    [5_000, (8_775 + 6_500 + 4_500) / 3, (11_846.25 + 8_775 + 6_500) / 3].forEach((inc, k) => expect(got[k]).toBeCloseTo(need(inc), 4));
+  });
 });
