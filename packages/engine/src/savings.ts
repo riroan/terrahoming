@@ -1,4 +1,4 @@
-import { lowMidOk } from './loan';
+import { lowMidOk, withBankLoan } from './loan';
 import { checkPolicyLoans, policyPlan, type HouseholdInput, type PolicyPlan } from './policy';
 import { calcPurchase } from './purchase';
 import type { PurchaseInput, PurchaseResult, RuleSet } from './types';
@@ -32,6 +32,8 @@ export interface SavingsPlan {
   points: SavingsPoint[];
   /** 모으는 사이 소득이나 집값이 올라 서민·실수요자 LTV를 못 받게 되는 달 (목표 달성 전에 그럴 때만) */
   lowMidEnds?: number;
+  /** 고른 정책대출을 받을 수 없게 되는 첫 달과 까닭 (목표 달성 전에 그럴 때만, 그달은 은행 주담대로 계산) */
+  policyEnds?: { month: number; reasons: string[] };
 }
 
 /** 매달 저축하며 집값·소득·현금이 바뀐 조건을 한 달씩 낸다 */
@@ -61,10 +63,14 @@ function* monthly(input: PurchaseInput, plan: SavingsPlanInput): Generator<{ m: 
 export function savingsPlan(input: PurchaseInput, plan: SavingsPlanInput, rules: RuleSet): SavingsPlan {
   const points: SavingsPoint[] = [];
   const lowMid = (x: PurchaseInput) => lowMidOk(x, rules) && x.price <= rules.lowMidLtv.maxPrice;
-  let ends: { lowMidEnds?: number } = {};
+  const ends: Pick<SavingsPlan, 'lowMidEnds' | 'policyEnds'> = {};
   for (const { m, x } of monthly(input, plan)) {
-    const r = calcPurchase(x, rules);
-    if (ends.lowMidEnds === undefined && lowMid(input) && !lowMid(x)) ends = { lowMidEnds: m };
+    let r = calcPurchase(x, rules);
+    if (r.policy && !r.policy.eligible) {
+      ends.policyEnds ??= { month: m, reasons: r.policy.reasons };
+      r = calcPurchase(withBankLoan(x), rules);
+    }
+    if (ends.lowMidEnds === undefined && lowMid(input) && !lowMid(x)) ends.lowMidEnds = m;
     if (m % 12 === 0 || r.cashGap >= 0) points.push({ month: m, cash: x.cash, cashNeeded: r.cashNeeded, price: x.price });
     if (r.cashGap >= 0) return { months: m, atGoal: r, points, ...ends };
   }

@@ -143,3 +143,45 @@ test('협상 포인트: 소득이 낮으면 3억 이하로 맞출 때 디딤돌 
   await open(page, { price: 30100, cash: 20000, annualIncome: 4000 }, { household: { newlywed: false, newborn: false, dualIncome: false, netAssets: 20000 } });
   await expect(page.getByText(/협상 포인트: 100만 낮춰 3억 이하로 맞추면 디딤돌 대출 한도가 4,500만 늘어요/)).toBeVisible();
 });
+
+test('정책대출 금리: 비우면 계산을 멈추고, 직접 넣은 값은 다른 집값을 눌러도 남는다', async ({ page }) => {
+  await open(page, { price: 50000, cash: 20000, annualIncome: 7000, ratePct: 4.5 }, { policy: { id: 'bogeumjari' } }, 'policy');
+  const rate = page.locator('#rate');
+  await expect(rate).toHaveValue('5');
+  await rate.fill('');
+  await rate.blur();
+  await expect(page.getByRole('button', { name: '정책대출 금리 넣기' })).toBeVisible();
+  await rate.fill('4');
+  await expect(page.getByText('보금자리론으로 계산 중')).toBeVisible();
+  const card = page.getByRole('tabpanel').locator('li').filter({ hasText: '한국주택금융공사' });
+  await expect(card.getByText(/연 4% 30년/)).toBeVisible();
+  await card.getByRole('button', { name: /최대 .+ 이 값으로 계산/ }).click();
+  await expect(rate).toHaveValue('4');
+});
+
+test('정책대출로 저장한 조건: 순자산을 넣지 않았으면 불러와도 현금을 따라간다', async ({ page }) => {
+  await open(page, { price: 85000, cash: 40000, annualIncome: 12000, ratePct: 4.5 }, { policy: { id: 'newborn' }, household: { newborn: true, netAssets: null } }, 'compare');
+  await page.getByRole('tabpanel').getByRole('button', { name: '비교에 추가' }).click();
+  await page.getByRole('tabpanel').getByRole('button', { name: /불러오기/ }).first().click();
+  await page.locator('#cash').fill('55000');
+  await expect(page.getByText(/순자산이 5억 1,100만원을 넘어요/).first()).toBeVisible();
+});
+
+test('정책대출: 저축하는 사이 자격을 잃으면 은행 주담대로 잇고 알린다', async ({ page }) => {
+  await open(page, { price: 60000, cash: 15000, annualIncome: 7000, ratePct: 4.5 }, { policy: { id: 'bogeumjari' } }, 'savings');
+  await expect(page.getByText(/부터는 보금자리론을 받을 수 없어 은행 주담대로 계산했어요 \(집값이 6억원을 넘어요/)).toBeVisible();
+});
+
+test('기금 대출이면 매수 절차에 1개월 전입을 적는다', async ({ page }) => {
+  await open(page, { price: 42000, cash: 20000, annualIncome: 6000, ratePct: 4.5 }, { policy: { id: 'didimdol' } }, 'checklist');
+  await expect(page.getByText('디딤돌 대출 전입 의무')).toBeVisible();
+  await expect(page.getByText('주담대 전입 의무')).toHaveCount(0);
+});
+
+test('월 상환 상한이 있으면 정책대출 안내의 최대 집값도 상한을 지키고, 눌러도 그대로다', async ({ page }) => {
+  await open(page, { cash: 20000, annualIncome: 7000, ratePct: 4.5, maxMonthlyPayment: 100, owner: 'noHome' }, { mode: 'reverse' }, 'policy');
+  const card = page.getByRole('tabpanel').locator('li').filter({ hasText: '한국주택금융공사' });
+  const text = (await card.getByRole('button', { name: /최대 .+ 이 값으로 계산/ }).innerText()).match(/최대 (.+) 집까지/)![1]!;
+  await card.getByRole('button', { name: /최대 .+ 이 값으로 계산/ }).click();
+  await expect(page.getByText(`${text} 집, 살 수 있어요`)).toBeVisible();
+});

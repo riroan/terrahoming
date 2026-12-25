@@ -1,5 +1,6 @@
 'use client';
 
+import { withSeoul } from '@/lib/policyLoan';
 import { calcPurchase, formatManwon as won, placeOf, regionOf } from '@terrahoming/engine';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -14,7 +15,7 @@ export function MyFit({ price, areaM2, place }: { price: number; areaM2: number;
     const b = readMapBasis();
     if (!b) return;
     const { province, district } = placeOf(place);
-    const x = calcPurchase({ ...b.basis.input, price, region: regionOf(province, district), over85: areaM2 > 85, presale: undefined }, b.rules);
+    const x = calcPurchase({ ...withSeoul(b.basis.input, province === 'seoul'), price, region: regionOf(province, district), over85: areaM2 > 85, presale: undefined }, b.rules);
     setR({ gap: x.cashGap, monthly: x.monthlyPayment });
   }, [price, areaM2, place]);
   return (

@@ -1,3 +1,4 @@
+import { withCash } from './loan';
 import { maxAffordablePrice } from './purchase';
 import type { LimitKind, PurchaseInput, Region, RuleSet } from './types';
 import type { Amortization } from './amortization';
@@ -64,7 +65,7 @@ export function cashLevels(cash: number): number[] {
 /** 보유 현금만 바꿨을 때 살 수 있는 최대 매매가 (소득·금리·지역 등은 그대로) */
 export function affordableByCash(input: Omit<PurchaseInput, 'price'>, rules: RuleSet, levels = cashLevels(input.cash)): CashAffordability[] {
   return levels.map((cash) => {
-    const r = maxAffordablePrice({ ...input, cash }, rules);
+    const r = maxAffordablePrice(withCash(input, cash), rules);
     return { cash, price: r.price, loan: r.loan, binding: r.binding, monthlyPayment: r.monthlyPayment, current: cash === Math.max(0, Math.round(input.cash)) };
   });
 }

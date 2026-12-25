@@ -9,6 +9,9 @@ export {
   calcLoanLimit,
   dsrIncome,
   lowMidOk,
+  maxTermOf,
+  withBankLoan,
+  withCash,
 } from './loan';
 export {
   homesAfterPurchase,
@@ -37,7 +40,7 @@ export { amortize, type RepaymentMethod, type Amortization, type AmortizationYea
 export { savingsPlan, policySavings, requiredMonthlySaving, type SavingsPlanInput, type SavingsPlan, type SavingsPoint } from './savings';
 export { TAX_2026, TAX_2027_PROVISIONAL, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL, taxRulesOn, holdingRulesOn, type TaxRules, type Bracket } from './rules/tax';
 export { POLICY_DTI_PCT, POLICY_PRODUCTS, POLICY_VERIFY, type PolicyProduct } from './rules/policy';
-export { checkPolicyLoans, maxPolicyPrices, policyIncomeCap, policyPlan, type HouseholdInput, type PolicyCheck, type PolicyPlan } from './policy';
+export { checkPolicyLoans, householdOf, maxPolicyPrices, policyIncomeCap, policyPlan, type HouseholdInput, type PolicyCheck, type PolicyPlan } from './policy';
 export { progressive, capitalGainsOnSale, saleGain, holdingTax, assessedRatioOf, type SaleInput, type SaleResult, type HoldingTaxResult, type HoldingTaxOptions } from './tax';
 export { rentVsBuy, rentFromConversion, type RentVsBuyInput, type RentVsBuyResult } from './rentVsBuy';
 export { readiness, READINESS_STAGES, type Readiness, type ReadinessCheck, type ReadinessStage, type ReadinessOptions } from './readiness';

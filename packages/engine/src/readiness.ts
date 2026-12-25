@@ -64,7 +64,7 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
       id: 'debt',
       label: '고금리 빚 없음',
       ok: !highDebt,
-      detail: highDebt ? `금리 ${input.creditRatePct}% 신용대출 ${formatManwon(input.creditBalance)}원.${debtLimits ? ' 갚으면 DSR 여유도 늘어나요.' : ''}` : '고금리 신용대출이 없어요.',
+      detail: highDebt ? `금리 ${input.creditRatePct}% 신용대출 ${formatManwon(input.creditBalance)}원.${debtLimits ? ` 갚으면 ${r.policy ? 'DTI' : 'DSR'} 여유도 늘어나요.` : ''}` : '고금리 신용대출이 없어요.',
     },
     {
       id: 'seed',

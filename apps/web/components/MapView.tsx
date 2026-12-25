@@ -1,5 +1,6 @@
 'use client';
 
+import { withSeoul } from '@/lib/policyLoan';
 import { fetchJson } from '@/lib/fetchJson';
 import { Retry } from './Retry';
 import { useEffect, useState } from 'react';
@@ -31,7 +32,7 @@ const MARKET_REGION: Region = 'regulated';
 function savedMaxPrice(presale: boolean, region: Region): number {
   // 계산기가 저장한 조건 (보증금·판 돈을 더한 현금과 고른 규칙). 없으면 예전처럼 저장된 입력으로
   const b = readMapBasis();
-  if (b) return Math.max(0, maxAffordablePrice({ ...b.basis.input, region, presale: presale || undefined }, b.rules).price);
+  if (b) return Math.max(0, maxAffordablePrice({ ...withSeoul(b.basis.input, undefined), region, presale: presale || undefined }, b.rules).price);
   try {
     const s = JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? 'null') as { input?: PurchaseInput } | null;
     const blank = JSON.parse(localStorage.getItem('homeready.blank.v1') ?? '[]') as unknown;
@@ -59,12 +60,12 @@ function savedEvaluate(): { evaluate: Evaluate; annualIncome: number | null } {
     const rules = b ? b.rules : getRuleSet(new Date());
     return {
       annualIncome: input.annualIncome,
-      evaluate: (price, areaM2) => {
+      evaluate: (price, areaM2, seoul) => {
         // 실거래(되파는 집)라 중개보수가 있다
-        const r = calcPurchase({ ...input, region: MARKET_REGION, price, over85: areaM2 > 85, presale: undefined }, rules);
+        const r = calcPurchase({ ...withSeoul(input, seoul), region: MARKET_REGION, price, over85: areaM2 > 85, presale: undefined }, rules);
         const policy = checkPolicyLoans({
           owner: input.owner, region: MARKET_REGION, price, householdIncome: input.annualIncome,
-          newlywed: Boolean(h.newlywed), newborn: Boolean(h.newborn), dualIncome: Boolean(h.dualIncome), lowerIncome: h.lowerIncome, children: h.children,
+          newlywed: Boolean(h.newlywed), newborn: Boolean(h.newborn), dualIncome: Boolean(h.dualIncome), lowerIncome: h.lowerIncome, children: h.children, seoul,
           netAssets: h.netAssets ?? Math.max(0, input.cash), areaM2, singleAge: h.single && !h.newlywed ? (h.age ?? 0) : undefined,
         }).filter((p) => p.eligible).map((p) => p.product.name);
         return { cashGap: r.cashGap, monthly: r.monthlyPayment, policy };

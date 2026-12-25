@@ -23,7 +23,6 @@ import {
   holdingRulesOn,
   YEAR_END_RULES,
   type PolicyCheck,
-  type PolicyHousehold,
   type PurchaseInput,
   type PurchaseResult,
   type RuleSet,
@@ -76,11 +75,9 @@ const EACH_SPOUSE = Math.min(...POLICY_PRODUCTS.flatMap((p) => p.income.eachSpou
 export const DEFAULT_HOUSEHOLD: Household = { newlywed: false, newborn: false, dualIncome: false, netAssets: null };
 /** 정책대출 심사에 넘길 단독세대주 나이 (신혼이면 해당 없음) */
 /** 나이를 아직 안 넣었으면 0으로 본다 (만 30세 조건에 걸려 '해당 안 됨'으로 나온다) */
-/** 저장한 조건의 가구 조건을 되살린다 */
-export const householdFrom = (now: Household, h: PolicyHousehold): Household => ({ ...now, newlywed: h.newlywed, newborn: h.newborn, dualIncome: h.dualIncome, lowerIncome: h.lowerIncome, children: h.children, netAssets: h.netAssets, single: h.singleAge !== undefined, age: h.singleAge ?? now.age });
 export const singleAgeOf = (h: Household) => (h.single && !h.newlywed ? (h.age ?? 0) : undefined);
 
-export function PolicyPanel({ input, rules, seoul, result, household, chosen, onChoose, onDrop, onHousehold }: {
+export function PolicyPanel({ input, rules, seoul, result, household, chosen, chosenRate, onChoose, onDrop, onHousehold }: {
   input: PurchaseInput;
   rules: RuleSet;
   /** 서울 집인지 (최우선변제금이 다르다) */
@@ -90,6 +87,8 @@ export function PolicyPanel({ input, rules, seoul, result, household, chosen, on
   onHousehold: (h: Household) => void;
   /** 지금 계산에 쓰는 정책대출 */
   chosen?: string;
+  /** 고른 대출에 직접 넣은 금리 */
+  chosenRate?: number;
   /** 이 대출로 계산하기. price를 주면 그 집값으로 */
   onChoose: (c: PolicyCheck, price?: number) => void;
   onDrop: () => void;
@@ -116,13 +115,16 @@ export function PolicyPanel({ input, rules, seoul, result, household, chosen, on
       areaM2: input.over85 ? 85.01 : undefined,
       singleAge,
     };
-    return { checks: checkPolicyLoans({ ...h, price: input.price }), priceOf: new Map(maxPolicyPrices(input, h, rules).map((p) => [p.check.product.id, p])) };
-  }, [input, rules, newlywed, newborn, dualIncome, lowerIncome, children, seoul, netAssets, singleAge]);
+    const rates = chosen ? { [chosen]: chosenRate } : {};
+    return { checks: checkPolicyLoans({ ...h, price: input.price }).map((c) => ({ ...c, ratePct: rates[c.product.id] ?? c.ratePct })), priceOf: new Map(maxPolicyPrices(input, h, rules, undefined, rates).map((p) => [p.check.product.id, p])) };
+  }, [input, rules, newlywed, newborn, dualIncome, lowerIncome, children, seoul, netAssets, singleAge, chosen, chosenRate]);
   // 상품 한도는 되지만 소득으로 보면(DTI) 그만큼 안 나올 수 있다
   const planOf = (c: (typeof checks)[number]) => policyPlan(c, input, rules);
   const loanOf = (c: (typeof checks)[number]) => planOf(c).loan;
   const best = checks.filter((c) => c.eligible).sort((a, b) => loanOf(b) - loanOf(a) || b.amount - a.amount)[0];
-  const byIncome = best ? loanOf(best) : 0;
+  /** 월 상환 상한이 아니라 소득으로 본 금액 */
+  const incomeLoanOf = (c: (typeof checks)[number]) => planOf(c).loanWithoutBudget ?? loanOf(c);
+  const byIncome = best ? incomeLoanOf(best) : 0;
   // 미혼 1인 가구인데 나이가 비어 있으면 나이 조건으로 '해당 안 됨'을 띄우지 않고 먼저 채우게 한다
   const ageMissing = !newlywed && Boolean(household.single) && household.age === undefined;
 
@@ -213,15 +215,15 @@ export function PolicyPanel({ input, rules, seoul, result, household, chosen, on
                 </p>
               )}
               {c.roomDeduction !== undefined && <p className="mt-1.5 text-sm">수도권 아파트는 최우선변제금 {won(c.roomDeduction)}을 빼요. 빌라·단독이면 최대 {won(c.amountNotApartment ?? c.amount)}이에요.</p>}
-              {c.eligible && c.amount > 0 && loanOf(c) <= 0 && c !== best && <p className="mt-1.5 text-sm font-bold text-brick">지금 소득으로는(DTI {c.dtiPct}%) 받기 어려워요.</p>}
+              {c.eligible && c.amount > 0 && incomeLoanOf(c) <= 0 && c !== best && <p className="mt-1.5 text-sm font-bold text-brick">지금 소득으로는(DTI {c.dtiPct}%) 받기 어려워요.</p>}
               {c.eligible && loanOf(c) > 0 && (() => {
-                const { loan, monthly, years, cashNeeded: cash } = planOf(c);
+                const { loan, monthly, years, loanWithoutBudget, cashNeeded: cash } = planOf(c);
                 // 화면에 보이는 반올림 값끼리 뺀다 (53만 → 48만이 −4만으로 보이지 않게)
                 const dCash = Math.round(cash) - Math.round(result.cashNeeded);
                 const dMonthly = Math.round(monthly) - Math.round(result.monthlyPayment);
                 return (
                   <p className="mt-2 rounded-lg bg-stone px-3 py-2 text-sm tabular-nums">
-                    {loan < c.amount && <b className="block text-brick">소득으로 보면(DTI {c.dtiPct}%) 약 {won(loan)}까지라 그만큼 빌린다고 봤어요.</b>}
+                    {loanWithoutBudget !== undefined ? <b className="block text-brick">직접 정한 월 상환 상한이면 약 {won(loan)}까지라 그만큼 빌린다고 봤어요.</b> : loan < c.amount && <b className="block text-brick">소득으로 보면(DTI {c.dtiPct}%) 약 {won(loan)}까지라 그만큼 빌린다고 봤어요.</b>}
                     이 대출로 사면 필요한 현금 <b>{won(cash)}</b>
                     {Math.abs(dCash) >= 1 && <span className={dCash > 0 ? 'text-brick' : 'text-ok'}> ({dCash > 0 ? '+' : '−'}{won(Math.abs(dCash))})</span>}
                     , 월 상환 <b>{won(monthly)}</b>

@@ -649,6 +649,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
   const best = rows.length > 1 && full.length > 0 ? Math.min(...full.map((r) => r.cost)) : null;
   return (
     <div>
+      {result.policy && <p className="mb-3 rounded-lg bg-stone px-3 py-2 text-sm" role="note">지금 고른 {result.policy.product.name}과 같은 금액({won(result.loan)})을 은행에서 빌린다고 보고 견줘요.</p>}
       <div className="mb-4 w-[14em]">
         <NumberInput id="offer-years" label="몇 년 뒤 팔거나 갚을 계획" unit="년" value={years} step={1} onChange={(v) => { const y = Math.max(1, Math.min(30, Math.round(v))); setYears(y); persist(offers, y); }} />
       </div>

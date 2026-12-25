@@ -1,4 +1,4 @@
-import { calcLoanLimit, calcPurchase, checkPolicyLoans, findLevers, getRuleSet, maxAffordablePrice, maxPolicyPrices, policyPlan, policySavings, priceCliffs, priceWall, affordableByRegion, savingsPlan, tenantPurchase, type HouseholdInput, type PolicyHousehold, type PurchaseInput } from '../src';
+import { affordableByCash, maxTermOf, requiredMonthlySaving, withBankLoan, withCash, calcLoanLimit, calcPurchase, checkPolicyLoans, findLevers, getRuleSet, maxAffordablePrice, maxPolicyPrices, policyPlan, policySavings, priceCliffs, priceWall, affordableByRegion, savingsPlan, tenantPurchase, type HouseholdInput, type PolicyHousehold, type PurchaseInput } from '../src';
 
 const R = getRuleSet('2026-12-26');
 const on = new Date(2026, 11, 26);
@@ -88,4 +88,60 @@ test('지역 비교·세 낀 집도 고른 대출로 깨지지 않는다', () =>
   const x = withLoan('bogeumjari');
   expect(affordableByRegion(x, R).every((r) => r.price > 0)).toBe(true);
   expect(Number.isFinite(tenantPurchase(x, R, { deposit: 20_000, balance: '2027-02-01', moveOut: '2027-04-01', monthlySaving: 100 }).loan)).toBe(true);
+});
+
+test('만기는 30년까지, 월 상환 상한도 지키고, 대출 후 DTI에는 다른 대출 이자를 더한다', () => {
+  const at30 = calcPurchase(withLoan('bogeumjari', { region: 'local' }), R);
+  expect(calcPurchase(withLoan('bogeumjari', { region: 'local', termYears: 40 }), R)).toMatchObject({ termYears: 30, loan: at30.loan, monthlyPayment: at30.monthlyPayment });
+  expect(calcPurchase(withLoan('bogeumjari', { termYears: 20 }), R).termYears).toBe(20);
+  const capped = calcPurchase(withLoan('bogeumjari', { maxMonthlyPayment: 100 }), R);
+  expect(capped.binding).toBe('budget');
+  expect(capped.monthlyPayment).toBeLessThanOrEqual(100);
+  expect(capped.monthlyPayment).toBeGreaterThan(99);
+  // 신용대출 5,000만(5%)의 이자 250만과 다른 대출 300만
+  const debt = calcPurchase(withLoan('bogeumjari', { creditBalance: 5_000, otherAnnualDebt: 300 }), R);
+  expect(debt.existingAnnualDebt).toBe(550);
+  expect(debt.dsrAfterPct).toBeCloseTo(((debt.monthlyPayment * 12 + 550) / 6_000) * 100, 6);
+});
+
+const bank = { ratePct: 4.5, rateType: 'mixed', lender: 'bank' } as const;
+
+test('저축하는 사이 자격을 잃으면 은행 주담대로 이어서 보고 그달과 까닭을 남긴다', () => {
+  const plan = { monthlySaving: 200, annualReturnPct: 3, priceGrowthPct: 2, incomeGrowthPct: 3 };
+  const x = withLoan('bogeumjari', { price: 60_000, annualIncome: 7_000, owner: 'firstTime' });
+  x.policyLoan!.bank = bank;
+  const got = savingsPlan(x, plan, R);
+  const byBank = savingsPlan(withBankLoan(x), plan, R);
+  expect(withBankLoan(x)).toMatchObject({ ...bank, policyLoan: undefined });
+  expect(got.policyEnds).toMatchObject({ month: 1, reasons: ['집값이 6억원을 넘어요'] });
+  expect(got.months).toBe(byBank.months);
+  expect(got.atGoal!.loan).toBeGreaterThan(0);
+  expect(requiredMonthlySaving(x, plan, 60, R)).toBe(requiredMonthlySaving(withBankLoan(x), plan, 60, R));
+});
+
+test('월 상환 상한을 정하면 정책대출 탭의 값도 그 상한을 지키고, 눌렀을 때 결과와 같다', () => {
+  const x = withLoan('bogeumjari', { price: 58_000, cash: 20_000, maxMonthlyPayment: 100 });
+  const c = checkPolicyLoans(check(x), on).find((y) => y.product.id === 'bogeumjari')!;
+  const plan = policyPlan(c, x, R);
+  expect(plan.monthly).toBeLessThanOrEqual(100);
+  expect(plan.loanWithoutBudget).toBeGreaterThan(plan.loan);
+  expect(calcPurchase(x, R).loan).toBe(plan.loan);
+  const { price: _p, ...h } = check(x);
+  expect(maxPolicyPrices(x, h, R, on).find((m) => m.check.product.id === 'bogeumjari')!.price).toBe(maxAffordablePrice(x, R).price);
+});
+
+test('현금을 바꿔 볼 때 순자산을 현금으로 어림했으면 같이 바뀌고, 직접 넣었으면 그대로다', () => {
+  const x = withLoan('newborn', { cash: 40_000, annualIncome: 12_000 }, { newborn: true, netAssets: 40_000 });
+  expect(withCash(x, 60_000).policyLoan!.household.netAssets).toBe(40_000);
+  x.policyLoan!.assetsFromCash = true;
+  expect(withCash(x, 60_000).policyLoan!.household.netAssets).toBe(60_000);
+  // 6억이면 순자산 상한(5.11억)을 넘어 대출이 없다
+  expect(affordableByCash(x, R, [40_000, 60_000]).map((r) => r.loan > 0)).toEqual([true, false]);
+});
+
+test('지방에서도 정책대출의 만기 늘리기는 30년까지다', () => {
+  const x = withLoan('bogeumjari', { region: 'local', annualIncome: 3_000, termYears: 10, price: 30_000 });
+  expect(findLevers(x, R).find((l) => l.id === 'longerTerm')!.label).toContain('30년');
+  expect(maxTermOf(x, R)).toBe(30);
+  expect(maxTermOf(withBankLoan(x), R)).toBe(40);
 });

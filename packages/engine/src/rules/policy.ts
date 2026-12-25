@@ -7,6 +7,8 @@ export interface PolicyProduct {
   id: 'newborn' | 'didimdol' | 'bogeumjari';
   name: string;
   provider: string;
+  /** 대출받고 전입해야 하는 기한 (개월). 없으면 은행 주담대와 같은 지역 규제를 따른다 */
+  moveInMonths?: number;
   /** 부부합산 연소득 상한 */
   income: {
     base: number;
@@ -65,6 +67,7 @@ const PURCHASE_NET_ASSET: Array<[number, number]> = [
 export const POLICY_PRODUCTS: PolicyProduct[] = [
   {
     id: 'newborn',
+    moveInMonths: 1,
     name: '신생아 특례 디딤돌',
     provider: '주택도시기금',
     // 맞벌이 2억이면 부부 각자 1.3억 이하 (국토부 2024.11 설명 보도)
@@ -82,6 +85,7 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
   },
   {
     id: 'didimdol',
+    moveInMonths: 1,
     name: '디딤돌 대출',
     provider: '주택도시기금',
     // 한 사람 기준이면 만기별 최고 금리에 0.3%p를 더한다 (기금 공지 2026.10.16을 옮긴 2차 자료, 원문 대조 전)
@@ -130,10 +134,10 @@ export const POLICY_VERIFY = ['income', 'roomDeduction', 'regulated', 'priceLimi
 /** 정책대출 심사에서 보는 총부채상환비율(DTI) %: 이 대출 원리금과 다른 대출 이자가 연소득에서 차지하는 비율 */
 export const POLICY_DTI_PCT = 60;
 
-/** 정책대출의 LTV: 생애최초는 지방 80%, 그 밖은 70% */
 /** 계산에 쓰는 최장 만기 (보금자리론은 나이·신혼에 따라 40·50년도 있지만 30년으로 본다) */
 export const POLICY_MAX_YEARS = 30;
 
+/** 정책대출의 LTV: 생애최초는 지방 80%, 그 밖은 70% */
 export const POLICY_LTV = { firstTimeLocal: 80, default: 70 };
 
 /** 주택임대차보호법 최우선변제금 (방공제): 서울, 그 밖의 수도권. 수도권 외곽은 2,500~2,800만인 곳도 있어 큰 쪽으로 본다 */

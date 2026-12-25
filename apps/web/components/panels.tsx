@@ -7,6 +7,7 @@ import {
   DEAL_RULES,
   amortize,
   calcPurchase,
+  maxTermOf,
   equityPath,
   findLevers,
   formatManwon as won,
@@ -32,8 +33,8 @@ import { Help, LineChart, NumberInput, MoneyInput, Select, field, labelCls, YEAR
 import { downloadIcs, type DayEvent } from './ics';
 import { RATE_TYPE_NAME, addDealDays, fmtDealDate, isWeekend, loadDealDates, saveDealDates, type CurrentHome } from './panels3';
 import { PresaleSchedulePanel } from './presaleSchedulePanel';
-import { eulReul, euroRo, type SaleState } from './panels2';
-import { limitJosa, limitName } from '@/lib/policyLoan';
+import { eulReul, euroRo, type Household, type SaleState } from './panels2';
+import { limitJosa, limitName, policyProduct } from '@/lib/policyLoan';
 import { SaleTiming, type SaleTimingValue } from './SaleTiming';
 import { useJson } from './marketData';
 
@@ -65,7 +66,7 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
       ? { halfCredit: { creditBalance: input.creditBalance - Math.round(input.creditBalance / 2), cash: input.cash - Math.round(input.creditBalance / 2) } }
       : {}),
     lowMid: { lowMid: true },
-    longerTerm: { termYears: rules.maxTermYears[input.region] },
+    longerTerm: { termYears: maxTermOf(input, rules) },
     nonBank: { lender: 'nonBank' },
     // 엔진과 똑같이 지난 소득도 같이 올린다 (올해 소득만 오르면 평균으로 심사해 한도가 되레 준다)
     incomeUp: {
@@ -787,6 +788,9 @@ export function SavingsPanel({ input: base, rules, household, reverse = false, c
         {plan.lowMidEnds !== undefined && (
           <p className="mt-2 text-sm">{when(plan.lowMidEnds)}부터는 {input.price <= rules.lowMidLtv.maxPrice && input.annualIncome * (1 + incomeGrowth / 100) ** Math.floor(plan.lowMidEnds / 12) > rules.lowMidLtv.maxIncome ? `소득이 ${won(rules.lowMidLtv.maxIncome)}` : `집값이 ${won(rules.lowMidLtv.maxPrice)}`}을 넘어 LTV {rules.lowMidLtv.pct}% 우대가 빠진다고 봤어요.</p>
         )}
+        {plan.policyEnds && input.policyLoan && (
+          <p className="mt-2 text-sm">{plan.policyEnds.month === 0 ? '지금 조건으로는' : `${when(plan.policyEnds.month)}부터는`} {policyProduct(input.policyLoan.id)?.name}{eulReul(policyProduct(input.policyLoan.id)?.name ?? '')} 받을 수 없어 은행 주담대로 계산했어요 ({plan.policyEnds.reasons.join(', ')}).</p>
+        )}
         {policy && (
           <p className="mt-3 rounded-lg bg-stone px-3 py-2 text-[15px]">
             <b>{policy.plan.check.product.name}</b>{euroRo(policy.plan.check.product.name)} 사면{' '}
@@ -881,7 +885,7 @@ export interface Scenario {
   /** effectiveInput.cash에 들어 있는 돌려받을 보증금 */
   leaseDeposit?: number;
   /** 판 돈·보증금을 더하기 전의 보유 현금과 기존 집 (예전에 저장한 조건에는 없다) */
-  own?: { cash: number; sale?: SaleState; /** 정책대출로 저장했을 때 은행 주담대 조건 */ bank?: Pick<PurchaseInput, 'ratePct' | 'rateType' | 'lender'> };
+  own?: { cash: number; sale?: SaleState; /** 정책대출로 저장했을 때 가구 조건과 직접 넣은 금리 (안 넣었으면 없음) */ household?: Household; policyRate?: number };
 }
 
 export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemove }: {

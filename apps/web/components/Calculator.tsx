@@ -38,7 +38,10 @@ import {
   pctBeside,
   dsrIncome,
   lowMidOk,
+  householdOf,
   maxPolicyPrices,
+  withBankLoan,
+  withCash,
   type PolicyCheck,
   policyPlan,
 } from '@terrahoming/engine';
@@ -55,12 +58,12 @@ import { PriceHint, scrollToOpenComplexOnReturn } from './marketData';
 import { DECIDE_HANDOFF_KEY, type DecideHandoff } from '@/lib/handoff';
 import { track } from './Usage';
 import { cleanPolicyLoan, limitJosa, limitName, policyProduct } from '@/lib/policyLoan';
-import { completeInput, DEFAULT_INPUT, MAP_BASIS_KEY, type MapBasis } from '@/lib/mapBasis';
+import { DEFAULT_INPUT, MAP_BASIS_KEY, type MapBasis } from '@/lib/mapBasis';
 import { FundingPanel, RefinancePanel, SubscriptionPanel } from './panels4';
 import { BudgetPanel, FundingPlanPanel, GLOSSARY, GlossaryList, OffersPanel, VisitNotesPanel } from './panels5';
 import { cliffText } from '@/lib/cliffText';
 import { CashLadder, wallText, ChecklistPanel, DEAL_DATES_EVENT, addDealDays, fmtDealDate, loadDealDates, PrepayPanel, ProgressLog, RateShockPanel, ReadinessStrip, RegionComparePanel } from './panels3';
-import { DEFAULT_HOUSEHOLD, DEFAULT_SALE, HoldingPanel, PolicyPanel, RentVsBuyPanel, SalePanel, type Household, type SaleState, householdFrom, singleAgeOf, eulReul, euroRo } from './panels2';
+import { DEFAULT_HOUSEHOLD, DEFAULT_SALE, HoldingPanel, PolicyPanel, RentVsBuyPanel, SalePanel, type Household, type SaleState, singleAgeOf, eulReul, euroRo } from './panels2';
 import { presaleDays, usePresaleTerms } from '@/lib/presaleTerms';
 import { useMe } from './Account';
 
@@ -79,16 +82,17 @@ interface State {
   household: Household;
   /** 잔금일에 돌려받을 지금 집 전세 보증금 */
   leaseDeposit: number;
-  /** 은행 주담대 대신 쓸 정책대출과 그 금리 (은행 주담대 조건은 input에 그대로 둔다) */
-  policy?: { id: string; ratePct: number };
+  /** 은행 주담대 대신 쓸 정책대출 (은행 주담대 조건은 input에 그대로 둔다) */
+  policy?: { id: string; /** 직접 넣은 금리 (안 넣었으면 상품의 가정 금리) */ ratePct?: number };
 }
 
 /** 비우면 계산하지 않는 필수 칸 */
-type ReqField = 'price' | 'cash' | 'annualIncome' | 'ratePct';
+type InputField = 'price' | 'cash' | 'annualIncome' | 'ratePct';
+type ReqField = InputField | 'policyRate';
 /** 2027년부터 DSR 심사 소득을 평균으로 보는 기준 (안내용) */
 const INCOME_AVERAGING = getRuleSet(new Date(2027, 0, 2)).incomeAveraging;
 const averageText = (years: number) => (years > 2 ? `최근 2년과 ${years}년 평균 중 적은 쪽` : `최근 ${years}년 평균`);
-const REQ_NAME: Record<ReqField, string> = { price: '매매가', cash: '보유 현금', annualIncome: '연소득', ratePct: '주담대 금리' };
+const REQ_NAME: Record<ReqField, string> = { price: '매매가', cash: '보유 현금', annualIncome: '연소득', ratePct: '주담대 금리', policyRate: '정책대출 금리' };
 
 /** 저장하거나 링크로 받은 빈칸 목록 (모르는 이름은 버린다) */
 const blankOf = (list: unknown): Partial<Record<ReqField, true>> =>
@@ -105,11 +109,13 @@ const DEFAULT_STATE: State = {
   household: DEFAULT_HOUSEHOLD,
 };
 
-/** 정책대출로 저장한 조건의 원래 은행 주담대 조건 */
-const cleanBank = (b: unknown): Pick<PurchaseInput, 'ratePct' | 'rateType' | 'lender'> => {
-  const { ratePct, rateType, lender } = completeInput(b && typeof b === 'object' ? b : {});
-  return { ratePct, rateType, lender };
-};
+/** 저장된 가구 조건에서 깨진 칸을 고친다 */
+function cleanHousehold(saved: Partial<Household>): Household {
+  const h = { ...DEFAULT_HOUSEHOLD, ...saved } as unknown as Record<string, unknown>;
+  for (const k of ['newlywed', 'newborn', 'dualIncome', 'single'] as const) if (k in h && typeof h[k] !== 'boolean') h[k] = false;
+  for (const k of ['netAssets', 'age', 'lowerIncome', 'children'] as const) if (h[k] !== undefined && h[k] !== null && !(typeof h[k] === 'number' && Number.isFinite(h[k]) && h[k] >= 0)) h[k] = k === 'netAssets' ? null : undefined;
+  return h as unknown as Household;
+}
 
 /** 저장된 비교 목록. 가져온 파일로 들어온 것도 숫자 칸을 검증한다. 목록이 아니면 null */
 function readScenarios(): Scenario[] | null {
@@ -125,7 +131,7 @@ function readScenarios(): Scenario[] | null {
       if (inp.lender !== 'bank' && inp.lender !== 'nonBank') inp.lender = DEFAULT_STATE.input.lender;
       // 판 돈을 더하기 전 현금과 기존 집: 깨졌으면 버리고 예전 방식으로 읽는다
       const cash = sc.own?.cash;
-      const own = typeof cash === 'number' && Number.isFinite(cash) && cash >= 0 ? { cash, ...(sc.own?.sale && typeof sc.own.sale === 'object' ? { sale: cleanSale(sc.own.sale) } : {}), ...(inp.policyLoan ? { bank: cleanBank(sc.own?.bank) } : {}) } : undefined;
+      const own = typeof cash === 'number' && Number.isFinite(cash) && cash >= 0 ? { cash, ...(sc.own?.sale && typeof sc.own.sale === 'object' ? { sale: cleanSale(sc.own.sale) } : {}), ...(inp.policyLoan && sc.own?.household && typeof sc.own.household === 'object' ? { household: cleanHousehold(sc.own.household), policyRate: typeof sc.own.policyRate === 'number' && sc.own.policyRate >= 0 && sc.own.policyRate <= YEARLY_MAX ? sc.own.policyRate : undefined } : {}) } : undefined;
       return { ...sc, name: String(sc.name ?? ''), input: inp, own };
     });
 }
@@ -243,9 +249,7 @@ function merge(saved: Partial<State> | null): State {
   if (s.input.presale !== undefined && typeof s.input.presale !== 'boolean') delete s.input.presale;
   for (const k of ['lowMid', 'smallHome'] as const) if (s.input[k] !== undefined && typeof s.input[k] !== 'boolean') delete s.input[k];
   if (typeof s.scenario2027 !== 'boolean') s.scenario2027 = DEFAULT_STATE.scenario2027;
-  const h = s.household as unknown as Record<string, unknown>;
-  for (const k of ['newlywed', 'newborn', 'dualIncome', 'single'] as const) if (k in h && typeof h[k] !== 'boolean') h[k] = false;
-  for (const k of ['netAssets', 'age', 'lowerIncome', 'children'] as const) if (h[k] !== undefined && h[k] !== null && !(typeof h[k] === 'number' && Number.isFinite(h[k]) && h[k] >= 0)) h[k] = k === 'netAssets' ? null : undefined;
+  s.household = cleanHousehold(s.household);
   // 모르는 시·도나 시·구는 기본값으로 (구는 비워 두면 시·도 기준)
   if (!PROVINCES.some(([k]) => k === s.province)) {
     s.province = DEFAULT_STATE.province;
@@ -254,7 +258,7 @@ function merge(saved: Partial<State> | null): State {
     s.district = '';
   }
   delete s.input.policyLoan; // 계산할 때 policy와 household로 만든다
-  s.policy = s.policy && policyProduct(s.policy.id) && typeof s.policy.ratePct === 'number' && s.policy.ratePct >= 0 && s.policy.ratePct <= YEARLY_MAX ? { id: s.policy.id, ratePct: s.policy.ratePct } : undefined;
+  s.policy = s.policy && policyProduct(s.policy.id) ? { id: s.policy.id, ...(typeof s.policy.ratePct === 'number' && s.policy.ratePct >= 0 && s.policy.ratePct <= YEARLY_MAX ? { ratePct: s.policy.ratePct } : {}) } : undefined;
   s.input.region = regionOf(s.province, s.district);
   s.input.owner = toSupportedOwner(s.input.owner);
   return s;
@@ -281,7 +285,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const [prevInput, setPrevInput] = useState(state.input);
   if (prevInput !== state.input) {
     setPrevInput(state.input);
-    const changed = (Object.keys(blank) as ReqField[]).filter((k) => prevInput[k] !== state.input[k]);
+    const changed = (Object.keys(blank) as ReqField[]).filter((k) => k !== 'policyRate' && prevInput[k] !== state.input[k]);
     if (changed.length) setBlank((b) => Object.fromEntries(Object.entries(b).filter(([k]) => !changed.includes(k as ReqField))));
   }
   // 예시값으로 되돌리면 입력 칸을 새로 그려 빈칸 표시를 지운다
@@ -675,13 +679,15 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const input = useMemo<PurchaseInput>(() => {
     if (!policy) return bankInput;
     const { newlywed, newborn, dualIncome, lowerIncome, children, netAssets } = household;
-    return {
+    const { ratePct, rateType, lender } = bankInput;
+    const next: PurchaseInput = {
       ...bankInput,
-      ratePct: policy.ratePct,
       rateType: 'fixed',
       lender: 'bank',
-      policyLoan: { id: policy.id, household: { newlywed, newborn, dualIncome, lowerIncome, children, seoul: province === 'seoul', netAssets: netAssets ?? Math.max(0, bankInput.cash), singleAge: singleAgeOf(household) } },
+      policyLoan: { id: policy.id, bank: { ratePct, rateType, lender }, assetsFromCash: netAssets === null, household: { newlywed, newborn, dualIncome, lowerIncome, children, seoul: province === 'seoul', netAssets: netAssets ?? Math.max(0, bankInput.cash), singleAge: singleAgeOf(household) } },
     };
+    // 금리를 직접 넣지 않았으면 상품의 가정 금리 (한 사람 소득으로 받으면 높아지는 것도 따라간다)
+    return { ...next, ratePct: policy.ratePct ?? checkPolicyLoans(householdOf(next)!).find((c) => c.product.id === policy.id)!.ratePct };
   }, [bankInput, policy, household, province]);
   const result = useMemo(() => {
     if (mode === 'reverse') {
@@ -780,9 +786,9 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   useEffect(() => {
     if (loaded && extraBox.current) extraBox.current.open = extraRef.current > 0;
   }, [loaded, formKey]);
-  const missingFields = (Object.keys(blank) as ReqField[]).filter((k) => (k !== 'price' || mode === 'forward') && (k !== 'ratePct' || !policy));
+  const missingFields = (Object.keys(blank) as ReqField[]).filter((k) => (k !== 'price' || mode === 'forward') && (k !== 'ratePct' || !policy) && (k !== 'policyRate' || Boolean(policy)));
   /** 빈칸이면 null (입력 칸이 다시 그려져도 빈칸으로, 증감 버튼은 0부터) */
-  const shownValue = (k: ReqField) => (blank[k] ? null : state.input[k]);
+  const shownValue = (k: InputField) => (blank[k] ? null : state.input[k]);
   const blocked = missingFields.length > 0;
   const req = (k: ReqField) => ({ required: true, onClear: () => setBlank((b) => ({ ...b, [k]: true })) });
   // 지금 조건으로 받을 수 있는 정책대출이 하나라도 있으면 준비 단계에서 정책대출로 안내한다
@@ -811,11 +817,13 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   /** 같은 값을 다시 넣어도 빈칸 표시를 푼다 (값이 바뀌면 위에서 푼다) */
   /** 이 정책대출로 계산한다. price를 주면 그 집값으로 */
   const choosePolicy = (c: PolicyCheck, price?: number) => {
-    if (price !== undefined) fill(['price']);
-    setState((st) => ({ ...st, policy: { id: c.product.id, ratePct: c.ratePct }, ...(price !== undefined ? { mode: 'forward' as const, input: { ...st.input, price } } : {}) }));
+    fill(price !== undefined ? ['price', 'policyRate'] : ['policyRate']);
+    // 같은 대출이면 직접 넣은 금리를 둔다
+    setState((st) => ({ ...st, policy: st.policy?.id === c.product.id ? st.policy : { id: c.product.id }, ...(price !== undefined ? { mode: 'forward' as const, input: { ...st.input, price } } : {}) }));
     setToast(`${price !== undefined ? `${won(price)} 집을 ` : ''}${c.product.name}${euroRo(c.product.name)} 계산했어요.`, state, showResult);
   };
   const dropPolicy = () => {
+    fill(['policyRate']);
     setState((st) => ({ ...st, policy: undefined }));
     setToast('은행 주담대로 계산했어요.', state);
   };
@@ -945,10 +953,11 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   if (burden > 40) notes.push({ tone: 'bad', text: '월 상환액이 월소득의 40%를 넘어요. 금리가 오르면 부담이 커져요.' });
   if (pol && result.termYears < input.termYears) notes.push({ tone: 'ok', text: `정책대출은 ${result.termYears}년 만기로 계산했어요.` });
   else if (result.termYears < input.termYears) notes.push({ tone: 'bad', text: `이 지역 주담대는 만기를 ${result.termYears}년까지만 인정해서 ${result.termYears}년으로 계산했어요.` });
+  if (pol?.eligible && pol.product.moveInMonths) notes.push({ tone: 'ok', text: `대출받고 ${pol.product.moveInMonths}개월 안에 전입해 살아야 해요.` });
   if (!pol && input.owner === 'firstTime' && input.region !== 'local') notes.push({ tone: 'ok', text: `생애최초 우대 LTV ${rules.ltv[input.region].firstTime}%를 적용했어요. 수도권·규제지역은 6개월 안에 전입해야 해요.` });
   if (lowMidOk(input, rules) && result.price <= rules.lowMidLtv.maxPrice) notes.push({ tone: 'ok', text: `서민·실수요자 우대 LTV ${rules.lowMidLtv.pct}%를 적용했어요. 은행이 무주택 세대주인지와 부부합산 소득을 확인해요.` });
   if (input.owner === 'oneHomeDispose') notes.push({ tone: 'ok', text: `기존 주택을 정해진 기한(보통 6개월) 안에 판다는 조건으로 계산했어요.${input.region === 'local' ? '' : ' 새 집에는 대출받고 6개월 안에 전입해야 해요.'}` });
-  if (!pol && input.owner === 'noHome' && input.region !== 'local' && result.loan > 0) notes.push({ tone: 'ok', text: '수도권·규제지역은 주담대를 받고 6개월 안에 전입해야 해요.' });
+  if ((pol ? !pol.product.moveInMonths : input.owner === 'noHome') && input.region !== 'local' && result.loan > 0) notes.push({ tone: 'ok', text: '수도권·규제지역은 주담대를 받고 6개월 안에 전입해야 해요.' });
   if (input.owner === 'oneHomeDispose' && sale.loanBalance > 0 && input.otherAnnualDebt === 0)
     notes.push({ tone: 'bad', text: `기존 집 대출(${won(sale.loanBalance)})을 새 대출 전에 갚지 않으면 그 원리금도 ${pol ? 'DTI' : 'DSR'}에 들어가요. 먼저 산다면 '기타 대출 연 원리금'에 넣어 보세요.` });
   if (saleCash > 0) notes.push({ tone: 'ok', text: '기존 집 판 돈을 새 집 잔금 전에 받는다고 보고 계산했어요. 먼저 사고 나중에 팔면 잔금에 쓸 수 없어요.' });
@@ -1028,7 +1037,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
                 for (let k = 2; list.some((x) => x.name === n); k++) n = `${name} (${k})`;
                 return n;
               })(),
-              input: effectiveInput, scenario2027, place, province, district, leaseDeposit, own: { cash: rawInput.cash, ...(switching ? { sale } : {}), ...(policy ? { bank: { ratePct: rawInput.ratePct, rateType: rawInput.rateType, lender: rawInput.lender } } : {}) },
+              input: effectiveInput, scenario2027, place, province, district, leaseDeposit, own: { cash: rawInput.cash, ...(switching ? { sale } : {}), ...(policy ? { household: state.household, policyRate: policy.ratePct } : {}) },
             },
           ],
     );
@@ -1066,7 +1075,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
         </button>
       )}
       <p className="text-[13px] text-mute">
-        {placeName(province, district)} · {OWNERS.find(([o]) => o === input.owner)?.[1]} · 주담대 금리 {input.ratePct}%{!blocked && ` · 대출 ${won(result.loan)}`}
+        {placeName(province, district)} · {OWNERS.find(([o]) => o === input.owner)?.[1]} · {pol?.product.name ?? '주담대'} 금리 {input.ratePct}%{!blocked && ` · 대출 ${won(result.loan)}`}
         {' '}
         <Link href="/" className="font-bold text-ink underline underline-offset-2">계산기에서 조건 바꾸기</Link>
       </p>
@@ -1279,7 +1288,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           <div className="grid grid-cols-2 items-start gap-x-3.5 sm:contents">
             <div>
               {policy ? (
-                <NumberInput key="policy-rate" id="rate" max={YEARLY_MAX} label={`${policyProduct(policy.id)!.name} 금리`} unit="%" value={policy.ratePct} step={0.05} onChange={(v) => setState((st) => (st.policy ? { ...st, policy: { ...st.policy, ratePct: v } } : st))} />
+                <NumberInput key="policy-rate" id="rate" max={YEARLY_MAX} label={`${policyProduct(policy.id)!.name} 금리`} unit="%" value={blank.policyRate ? null : input.ratePct} step={0.05} onChange={(v) => { fill(['policyRate']); setState((st) => (st.policy ? { ...st, policy: { ...st.policy, ratePct: v } } : st)); }} {...req('policyRate')} />
               ) : (
                 <NumberInput id="rate" max={YEARLY_MAX} label="주담대 금리" unit="%" value={shownValue('ratePct')} step={0.05} onChange={(v) => set('ratePct', v)} {...req('ratePct')} />
               )}
@@ -1321,7 +1330,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               options={[['bank', `은행 (DSR ${rules.dsrLimitPct.bank}%)`], ['nonBank', `2금융권 (DSR ${rules.dsrLimitPct.nonBank}%)`]] as const}
               onChange={(v) => set('lender', v)}
             />}
-            {INCOME_AVERAGING && (
+            {INCOME_AVERAGING && !policy && (
               <div className="grid content-start gap-3">
                 <MoneyInput id="incomeBefore" label="1년 전 연소득" value={input.incomeBefore ?? 0} onChange={(v) => set('incomeBefore', v)} steps={[100, 1_000]} help={<Help term="1년 전 연소득">선택 사항. 승진·이직으로 소득이 크게 올랐을 때만 넣으세요. {INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 올랐으면 ${averageText(x.years)}`).join(', ')} 소득으로 대출 한도를 정해요(2027년부터). 금감원 예고안은 1월 25일 시행이고, 그 전에 계약금을 냈으면 예전 기준이에요. 부부 합산이면 은행이 각자 따로 따져서 실제와 다를 수 있어요.</Help>} />
                 {pastYears > 2 && <MoneyInput id="incomeBefore2" label="2년 전 연소득" value={input.incomeBefore2 ?? 0} onChange={(v) => set('incomeBefore2', v)} steps={[100, 1_000]} />}
@@ -1434,7 +1443,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               <ul className="mt-2 grid gap-1 text-[15px]">
                 {missingFields.map((k) => (
                   <li key={k}>
-                    <button type="button" onClick={() => document.getElementById(k === 'annualIncome' ? 'income' : k === 'ratePct' ? 'rate' : k)?.focus()} className="min-h-11 text-brick underline underline-offset-2">
+                    <button type="button" onClick={() => document.getElementById(k === 'annualIncome' ? 'income' : k === 'ratePct' || k === 'policyRate' ? 'rate' : k)?.focus()} className="min-h-11 text-brick underline underline-offset-2">
                       {REQ_NAME[k]} 넣기
                     </button>
                   </li>
@@ -1555,7 +1564,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             const ps = presaleSchedule(
               result,
               input.cash,
-              { days, depositPct, middlePct, way, ratePct: input.ratePct, loanPct },
+              { days, depositPct, middlePct, way, ratePct: bankInput.ratePct, loanPct },
             );
             const middle = (result.price * Math.min(middlePct, 100 - depositPct)) / 100;
             const deposit = ps.steps[0]!.amount;
@@ -1825,7 +1834,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           <PanelBoundary key={activeTab}>
           {activeTab === 'levers' && <LeversPanel reverse={mode === 'reverse'} input={effectiveInput} ownCash={Math.max(0, rawInput.cash - saleShort)} rules={rules} result={result} onApply={(p) => { patch(p.cash !== undefined ? { ...p, cash: Math.max(0, rawInput.cash + (p.cash - effectiveInput.cash)) } : p); setToast('적용했어요. 위 결과가 바뀌었어요.', state); // 누른 줄이 사라지므로 포커스를 도구 영역에 둔다
             requestAnimationFrame(() => { if (document.activeElement === document.body) toolsRef.current?.focus({ preventScroll: true }); }); }} />}
-          {activeTab === 'policy' && <PolicyPanel input={bankEffective} rules={rules} seoul={province === 'seoul'} result={bankResult} chosen={policy?.id} onChoose={choosePolicy} onDrop={dropPolicy} household={state.household} onHousehold={(h) => setState((st) => ({ ...st, household: h }))} />}
+          {activeTab === 'policy' && <PolicyPanel input={bankEffective} rules={rules} seoul={province === 'seoul'} result={bankResult} chosen={policy?.id} chosenRate={policy?.ratePct} onChoose={choosePolicy} onDrop={dropPolicy} household={state.household} onHousehold={(h) => setState((st) => ({ ...st, household: h }))} />}
           {activeTab === 'sale' && <SalePanel sale={sale} result={saleResult} rules={saleRules} onChange={(next) => setState((st) => ({ ...st, sale: next }))} />}
           {activeTab === 'holding' && <HoldingPanel input={effectiveInput} result={result} />}
           {activeTab === 'offers' && <OffersPanel input={effectiveInput} result={result} />}
@@ -1849,7 +1858,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             <FundingPanel
               input={input}
               result={result}
-              maxWith={mode === 'reverse' ? (add) => { const { price: _p, ...rest } = input; return maxAffordablePrice({ ...rest, cash: input.cash + add }, rules).price; } : undefined}
+              maxWith={mode === 'reverse' ? (add) => { const { price: _p, ...rest } = input; return maxAffordablePrice(withCash(rest, input.cash + add), rules).price; } : undefined}
               onApply={(add) => {
                 set('cash', (blank.cash ? 0 : rawInput.cash) + Math.round(add));
                 setToast(`보유 현금에 ${won(add)}원을 더했어요.`, state);
@@ -1888,7 +1897,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               onSave={saveScenario}
               onLoad={(s) => {
                 // 예전에 저장한 조건은 현금에 매도 대금·보증금이 이미 들어 있어 따로 더하지 않는다
-                setState((st) => ({ ...st, sale: s.own ? (s.own.sale ?? st.sale) : { ...st.sale, include: false }, leaseDeposit: s.leaseDeposit ?? 0, policy: s.input.policyLoan ? { id: s.input.policyLoan.id, ratePct: s.input.ratePct } : undefined, ...(s.input.policyLoan ? { household: householdFrom(st.household, s.input.policyLoan.household) } : {}), input: { ...s.input, policyLoan: undefined, ...(s.own?.bank ?? {}), cash: s.own ? s.own.cash : Math.max(0, s.input.cash - (s.leaseDeposit ?? 0)), owner: toSupportedOwner(s.input.owner) }, scenario2027: s.scenario2027, province: s.province, district: s.district, mode: 'forward' }));
+                setState((st) => ({ ...st, sale: s.own ? (s.own.sale ?? st.sale) : { ...st.sale, include: false }, leaseDeposit: s.leaseDeposit ?? 0, policy: s.input.policyLoan ? { id: s.input.policyLoan.id, ratePct: s.own?.policyRate } : undefined, household: s.own?.household ?? st.household, input: { ...withBankLoan(s.input), cash: s.own ? s.own.cash : Math.max(0, s.input.cash - (s.leaseDeposit ?? 0)), owner: toSupportedOwner(s.input.owner) }, scenario2027: s.scenario2027, province: s.province, district: s.district, mode: 'forward' }));
                 // 저장한 조건은 다 채운 값이다. 비워 둔 칸의 숨은 값과 같아도 빈칸으로 두지 않는다
                 if (Object.keys(blank).length) {
                   setBlank({});

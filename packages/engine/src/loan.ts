@@ -62,6 +62,21 @@ const ORDER: LimitKind[] = ['ltv', 'cap', 'dsr', 'budget'];
 
 type LimitInput = BorrowerInput & { price: number } & Partial<Pick<PurchaseInput, 'over85' | 'presale' | 'smallHome'>>;
 
+/** 한도 계산에 쓸 수 있는 가장 긴 만기 */
+export const maxTermOf = (input: Pick<BorrowerInput, 'region' | 'policyLoan'>, rules: RuleSet) => Math.min(rules.maxTermYears[input.region], input.policyLoan ? POLICY_MAX_YEARS : Infinity);
+
+/** 고른 정책대출을 빼고 은행 주담대로 계산할 조건 */
+export function withBankLoan<T extends Pick<BorrowerInput, 'policyLoan' | 'ratePct' | 'rateType' | 'lender'>>(input: T): T {
+  return input.policyLoan ? { ...input, ...input.policyLoan.bank, policyLoan: undefined } : input;
+}
+
+/** 보유 현금만 바꾼 조건. 순자산을 현금으로 어림했으면 같이 바꾼다 */
+export function withCash<T extends { cash: number } & Pick<BorrowerInput, 'policyLoan'>>(input: T, cash: number): T {
+  const p = input.policyLoan;
+  if (!p?.assetsFromCash) return { ...input, cash };
+  return { ...input, cash, policyLoan: { ...p, household: { ...p.household, netAssets: Math.max(0, p.household.netAssets + cash - input.cash) } } };
+}
+
 /**
  * 정책대출을 골랐을 때의 한도 = min(집값 × LTV − 최우선변제금, 상품 한도, DTI로 본 금액), 자격이 안 되면 0.
  * 스트레스 금리와 시가별 총액 한도는 쓰지 않는다. DTI에는 다른 대출의 이자만 넣는다

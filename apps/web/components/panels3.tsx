@@ -1,6 +1,6 @@
 'use client';
 
-import { limitJosa, limitName } from '@/lib/policyLoan';
+import { limitJosa, limitName, policyProduct } from '@/lib/policyLoan';
 import { DEAL_DATES_KEY as CHECK_KEY, addDays, loadDealDates } from '@/lib/dealDates';
 import { useOtherTab } from '@/lib/otherTab';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -328,6 +328,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   const lateForPermit = input.region === 'regulated' && B >= DEAL_RULES.permit.closeWithinMonths * 30;
   const presaleDeposit = Math.round((input.price * DEAL_RULES.presaleDepositPct) / 100);
   const visit = DEAL_RULES.presaleVisit;
+  const policy = policyProduct(input.policyLoan?.id);
   const presaleItems: Item[] = [
     { id: 'p-notice', when: '접수 전', day: null, title: '공고문에서 조건 확인', detail: '당첨 발표일과 계약일, 계약금 비율, 중도금 대출 이자를 누가 내는지, 전매 제한과 실거주 의무, 재당첨 제한을 봐요.' },
     { id: 'p-cash', when: '접수 전', day: null, title: '계약금 마련', detail: `흔한 비율(${DEAL_RULES.presaleDepositPct}%)이면 ${won(presaleDeposit)}이에요. 당첨되고 계약을 포기해도 쓴 청약통장은 다시 못 쓰고, 재당첨 제한을 받을 수 있어요.` },
@@ -346,7 +347,9 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   const after = (base: number, from?: 'moveIn'): Item[] => [
     { id: 'move', from, when: '잔금 후 14일 안', day: base + 14, title: '전입신고', detail: '이사 후 14일 안에 주민센터나 정부24에서 해요.' },
     { id: 'tax', from, when: `잔금 후 ${DEAL_RULES.acquisitionTaxDays}일 안`, day: base + DEAL_RULES.acquisitionTaxDays, title: '취득세 신고·납부', detail: '등기 때 냈다면 끝이에요. 생애최초 감면을 받았다면 3년 안에 팔거나 임대하면 감면분을 추징당할 수 있어요. 전입 기한 등 세부 요건은 신고할 때 구청에서 확인하세요.' },
-    ...(input.region !== 'local'
+    ...(policy?.moveInMonths
+      ? [{ id: 'firstMove', from, when: `잔금 후 ${policy.moveInMonths}개월 안`, day: base + 30 * policy.moveInMonths, title: `${policy.name} 전입 의무`, detail: `대출받은 날부터 ${policy.moveInMonths}개월 안에 전입해 살아야 해요.` }]
+      : input.region !== 'local'
       ? [{ id: 'firstMove', from, when: '잔금 후 6개월 안', day: base + 182, title: '주담대 전입 의무', detail: '수도권·규제지역에서 주담대로 집을 샀다면 대출받은 날부터 6개월 안에 전입해야 해요.' + (from ? ' 분양은 공고한 날에 따라 다를 수 있어 은행에 확인하세요.' : '') }]
       : []),
     ...(input.owner === 'oneHomeDispose'
@@ -355,6 +358,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   ];
   const items: Item[] = input.presale ? [...presaleItems, ...after(0, 'moveIn')] : [
     { id: 'budget', when: '계약 전', day: null, title: '예산과 대출 한도 확정', detail: '이 계산기로 한도·필요 현금을 정하고, 잔금 후 비상금이 남는지 확인해요. 부부라면 누구 이름으로 살지도 정해요.' },
+    policy ? { id: 'bank', when: '계약 전', day: null, title: `${policy.name} 자격·서류 확인`, detail: `신청은 ${policy.officialSite}에서 해요. 심사에 걸리는 날을 물어보고 잔금일을 잡아요.` } :
     { id: 'bank', when: '계약 전', day: null, title: '은행 2~3곳 대출 사전 상담', detail: '금리, 실제 한도, 금리 유형, 중도상환수수료를 비교해요. 소득 인정 방식에 따라 한도가 달라져요.' },
     ...(input.region === 'regulated'
       ? [{ id: 'permit', when: '계약 전', day: null, title: '토지거래허가구역인지 확인', detail: `허가구역 아파트는 계약 전에 구청 허가를 받아야 해요(업무일 ${DEAL_RULES.permit.reviewBusinessDays}일까지 걸려요). 허가받고 ${DEAL_RULES.permit.closeWithinMonths}개월 안에 잔금·등기를 마치고 들어가 2년 살아야 해요.${canDefer ? ` 세입자가 있는 집은 ${dayKo(defer.noHomeSince)}부터 계속 무주택이면 계약이 끝날 때까지 입주를 미룰 수 있어요 (${dayKo(defer.applyUntil)}까지 신청, 조건은 구청에서 확인).` : ' 그래서 새로 전세를 끼고 살 수 없어요.'}` }]

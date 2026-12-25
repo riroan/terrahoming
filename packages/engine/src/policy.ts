@@ -147,8 +147,10 @@ export function householdOf(input: BorrowerInput & { price: number } & Partial<P
 export interface PolicyPlan {
   check: PolicyCheck;
   price: number;
-  /** 상품 한도와 소득(DTI)으로 본 한도 중 적은 쪽 */
+  /** 상품 한도, 소득(DTI)으로 본 한도, 직접 정한 월 상환 상한 중 적은 쪽 */
   loan: number;
+  /** 직접 정한 월 상환 상한 때문에 loan이 준 경우, 상한이 없으면 받는 금액 */
+  loanWithoutBudget?: number;
   years: number;
   monthly: number;
   /** 이 대출만 쓴다고 볼 때 필요한 현금 (정책대출은 은행 주담대와 함께 받을 수 없다) */
@@ -159,16 +161,19 @@ export interface PolicyPlan {
 export function policyPlan(check: PolicyCheck, input: PurchaseInput, rules: RuleSet): PolicyPlan {
   const years = Math.min(input.termYears, POLICY_MAX_YEARS);
   const other = input.otherAnnualDebt + (input.creditBalance * input.creditRatePct) / 100;
-  const loan = Math.min(check.amount, policyIncomeCap(check.applicantIncome ?? input.annualIncome, other, check.ratePct, years, check.dtiPct));
-  return { check, price: input.price, loan, years, monthly: annualPayment(loan, check.ratePct, years) / 12, cashNeeded: Math.max(0, input.price - loan) + purchaseCosts(input.price, input, rules).total };
+  const most = Math.min(check.amount, policyIncomeCap(check.applicantIncome ?? input.annualIncome, other, check.ratePct, years, check.dtiPct));
+  const budget = (input.maxMonthlyPayment ?? 0) > 0 ? Math.floor(principalFromAnnual(input.maxMonthlyPayment! * 12, check.ratePct, years) / 100) * 100 : Infinity;
+  const loan = Math.min(most, budget);
+  return { check, price: input.price, loan, ...(loan < most ? { loanWithoutBudget: most } : {}), years, monthly: annualPayment(loan, check.ratePct, years) / 12, cashNeeded: Math.max(0, input.price - loan) + purchaseCosts(input.price, input, rules).total };
 }
 
 /**
  * 상품마다 그 대출로 살 수 있는 가장 비싼 집 (100만원 단위, 비싼 순). 집값이 아닌 조건에서 걸리거나 대출이 나오지 않으면 빠진다.
+ * rates: 상품 금리를 직접 넣었으면 가정 금리 대신 쓴다.
  * 필요 현금이 집값을 따라 늘기만 하지는 않아서(방공제·취득세 경계) 상한부터 내려오며 처음 맞는 값을 찾는다
  */
-export function maxPolicyPrices(input: Omit<PurchaseInput, 'price'>, h: Omit<HouseholdInput, 'price'>, rules: RuleSet, on: Date = new Date()): PolicyPlan[] {
-  const at = (price: number) => checkPolicyLoans({ ...h, price }, on);
+export function maxPolicyPrices(input: Omit<PurchaseInput, 'price'>, h: Omit<HouseholdInput, 'price'>, rules: RuleSet, on: Date = new Date(), rates: Partial<Record<string, number>> = {}): PolicyPlan[] {
+  const at = (price: number) => checkPolicyLoans({ ...h, price }, on).map((c) => ({ ...c, ratePct: rates[c.product.id] ?? c.ratePct }));
   const out: PolicyPlan[] = [];
   const limits = new Map(at(0).filter((c) => c.eligible).map((c) => [c.product.id, c.priceLimit]));
   for (let price = Math.max(0, ...limits.values()); price > 0 && limits.size > 0; price -= 100) {

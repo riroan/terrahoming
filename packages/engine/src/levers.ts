@@ -1,4 +1,4 @@
-import { calcLoanLimit, lowMidOk } from './loan';
+import { calcLoanLimit, lowMidOk, maxTermOf } from './loan';
 import { formatManwon } from './format';
 import { maxAffordablePrice } from './purchase';
 import type { LimitKind, PurchaseInput, RuleSet } from './types';
@@ -50,7 +50,7 @@ export function findLevers(input: PurchaseInput, rules: RuleSet, reverse = false
     const m = rules.lowMidLtv;
     tryLever('lowMid', `서민·실수요자 우대(LTV ${m.pct}%) 받기`, `무주택 세대주이고 부부합산 연소득이 ${formatManwon(m.maxIncome)} 이하일 때만 돼요. 집값은 ${formatManwon(m.maxPrice)}까지예요.`, { lowMid: true });
   }
-  const maxTerm = rules.maxTermYears[input.region];
+  const maxTerm = maxTermOf(input, rules);
   if (input.termYears < maxTerm) {
     tryLever('longerTerm', `만기를 ${maxTerm}년으로 늘리기`, '월 상환액은 줄지만 전체 이자는 늘어나요.', { termYears: maxTerm });
   }

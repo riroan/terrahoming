@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { DEAL_RULES, formatManwon as won, presaleSchedule, type MiddleWay, type PresaleStep, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
+import { DEAL_RULES, formatManwon as won, presaleSchedule, type MiddleWay, type PresaleStep, type PurchaseInput, type PurchaseResult, withBankLoan } from '@terrahoming/engine';
 import { useKept } from '@/lib/kept';
 import { presaleDays, usePresaleTerms } from '@/lib/presaleTerms';
 import { downloadIcs, type DayEvent } from './ics';
@@ -25,6 +25,8 @@ const paidWith = (s: PresaleStep) => [s.fromLoan > 0 && `대출 ${won(s.fromLoan
 export function PresaleSchedulePanel({ input, result, lateCash = 0, saleCash = 0 }: { input: PurchaseInput; result: PurchaseResult; lateCash?: number; saleCash?: number }) {
   const [saleTiming, setSaleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
   const { depositPct, setDeposit, middlePct, setMiddle, way, setWay, loanPct, setLoanPct } = usePresaleTerms(input.region);
+  // 중도금 집단대출은 은행 대출이라 정책대출을 골랐어도 은행 금리로
+  const { ratePct } = withBankLoan(input);
   const [contract, setContract] = useState('');
   const [moveIn, setMoveIn] = useState('');
   useEffect(() => {
@@ -37,7 +39,7 @@ export function PresaleSchedulePanel({ input, result, lateCash = 0, saleCash = 0
   const days = presaleDays(contract, moveIn);
   const cash = input.cash - (saleTiming === 'buyFirst' ? saleCash : 0);
   const late = lateCash + (saleTiming === 'sellFirst' ? saleCash : 0);
-  const s = useMemo(() => presaleSchedule(result, cash, { days, depositPct, middlePct, way, ratePct: input.ratePct, loanPct }, late), [result, cash, days, depositPct, middlePct, way, loanPct, input.ratePct, late]);
+  const s = useMemo(() => presaleSchedule(result, cash, { days, depositPct, middlePct, way, ratePct, loanPct }, late), [result, cash, days, depositPct, middlePct, way, loanPct, ratePct, late]);
   const dateOf = (d: number) => addDealDays(contract, d);
   // 대출로 내는 회차는 똑같은 줄이 이어지므로 한 줄로 묶는다. 내 돈이 드는 회차는 하나씩 보여 준다
   const middles = s.steps.filter((x) => x.id === 'middle');
@@ -79,7 +81,7 @@ export function PresaleSchedulePanel({ input, result, lateCash = 0, saleCash = 0
           value={way}
           options={WAYS}
           onChange={setWay}
-          help={<Help term="중도금 대출 이자">공고문에 적혀 있어요. 이자후불제는 이자를 미뤘다가 입주 때 한꺼번에 내요. 이자는 위에 넣은 금리 {input.ratePct}%로 어림했어요. 실제 중도금 대출 금리는 계약할 때 정해져요.</Help>}
+          help={<Help term="중도금 대출 이자">공고문에 적혀 있어요. 이자후불제는 이자를 미뤘다가 입주 때 한꺼번에 내요. 이자는 {input.policyLoan ? '은행 주담대' : '위에 넣은'} 금리 {ratePct}%로 어림했어요. 실제 중도금 대출 금리는 계약할 때 정해져요.</Help>}
         />
         {way !== 'cash' && (
           <NumberInput

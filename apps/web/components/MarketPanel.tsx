@@ -503,7 +503,7 @@ const Dots = ({ items }: { items: string[] }) =>
 const m2 = (a: number) => `${a.toFixed(a < 100 ? 1 : 0)}\u2060㎡`;
 
 /** 이 가격·면적으로 사면: 남거나 모자라는 현금(+면 남음), 월 상환액, 기본 조건으로 되는 정책대출 이름 */
-export type Evaluate = (price: number, areaM2: number) => { cashGap: number; monthly: number; policy: string[] };
+export type Evaluate = (price: number, areaM2: number, seoul: boolean) => { cashGap: number; monthly: number; policy: string[] };
 
 
 type Place = { province: 'seoul' | 'gyeonggi'; district: string };
@@ -1307,7 +1307,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
 
           <div className="lg:grid lg:grid-cols-2 lg:gap-x-8">
           {load.data.complexes && load.data.complexes.length > 0 && (
-            <AffordableList complexes={load.data.complexes} maxPrice={maxPrice} noBasis={annualIncome === null} evaluate={evaluate} onOpen={onFocus} unit={unit} />
+            <AffordableList complexes={load.data.complexes} maxPrice={maxPrice} noBasis={annualIncome === null} evaluate={(p, a) => evaluate(p, a, province === 'seoul')} onOpen={onFocus} unit={unit} />
           )}
 
           {load.data.complexes && load.data.complexes.length > 0 && (
@@ -1571,7 +1571,7 @@ function AffordableList({ unit = '단지', complexes, maxPrice, noBasis, evaluat
   maxPrice: number;
   /** 계산기 조건이 없다 */
   noBasis: boolean;
-  evaluate: Evaluate;
+  evaluate: (price: number, areaM2: number) => ReturnType<Evaluate>;
   onOpen: (key: string) => void;
 }) {
   const units = useMemo(() => affordableUnits(complexes, maxPrice), [complexes, maxPrice]);
@@ -1612,7 +1612,7 @@ function AffordableList({ unit = '단지', complexes, maxPrice, noBasis, evaluat
 }
 
 /** 가격 + 그 값으로 샀을 때 현금 여유/부족과 월 상환액 (부모 격자의 오른쪽 칸 두 줄, 좁은 화면에선 현금 줄이 셋째 줄 전체) */
-function CashBadge({ price, areaM2, evaluate }: { price: number; areaM2: number; evaluate: Evaluate }) {
+function CashBadge({ price, areaM2, evaluate }: { price: number; areaM2: number; evaluate: (price: number, areaM2: number) => ReturnType<Evaluate> }) {
   const e = evaluate(price, areaM2);
   return (
     <>

@@ -136,7 +136,14 @@ export interface BorrowerInput {
   /** 그 밖의 대출 연 원리금 (만원) */
   otherAnnualDebt: number;
   /** 은행 주담대 대신 쓸 정책대출. 금리는 ratePct에 그 대출 금리를 넣는다 */
-  policyLoan?: { id: string; household: PolicyHousehold };
+  policyLoan?: {
+    id: string;
+    household: PolicyHousehold;
+    /** 순자산을 따로 넣지 않아 보유 현금으로 어림했는지 (현금을 바꿔 보면 순자산도 따라간다) */
+    assetsFromCash?: boolean;
+    /** 정책대출을 못 받을 때와 중도금 집단대출에 쓸 은행 주담대 조건 */
+    bank?: Pick<BorrowerInput, 'ratePct' | 'rateType' | 'lender'>;
+  };
   /** 스스로 정한 주담대 월 상환 상한 (만원). 0이거나 없으면 따지지 않는다 */
   maxMonthlyPayment?: number;
 }
