@@ -7,7 +7,7 @@ import { PanelBoundary } from './ErrorBoundary';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   calcPurchase,
-  presalePlan,
+  presaleSchedule,
   capitalGainsOnSale,
   taxRulesOn,
   checkPolicyLoans,
@@ -1332,9 +1332,18 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           </div>
 
           {input.presale && (() => {
-            // 분양: 계약금은 지금 내 돈으로, 중도금은 보통 집단대출, 입주 때 주담대로 잔금과 중도금 대출을 갚는다
-            const pp = presalePlan(result, input.ratePct);
-            const left = input.cash - pp.deposit;
+            // 분양: 계약금은 지금 내 돈으로, 중도금은 보통 집단대출(규제지역은 일부만), 입주 때 주담대로 잔금과 중도금 대출을 갚는다
+            const loanPct = DEAL_RULES.presaleMiddleLoanPct[input.region];
+            const ps = presaleSchedule(
+              result,
+              input.cash,
+              { days: Math.round((DEAL_RULES.presaleTimeline.untilMoveIn * 365.25) / 12), depositPct: DEAL_RULES.presaleDepositPct, middlePct: DEAL_RULES.presaleMiddlePct, way: 'deferred', ratePct: input.ratePct, loanPct },
+            );
+            const middle = (result.price * DEAL_RULES.presaleMiddlePct) / 100;
+            const deposit = ps.steps[0]!.amount;
+            const ownMiddle = Math.round(middle - ps.middleLoan);
+            const cashAtMoveIn = Math.max(0, result.cashNeeded - deposit - ownMiddle);
+            const left = input.cash - deposit;
             return (
               <div className="mt-3 rounded-xl border border-line px-3 py-2.5 text-sm" role="note" aria-label="분양 대금 나눠 내기">
                 <p className="font-bold">
@@ -1343,15 +1352,22 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
                 </p>
                 <ol className="mt-1 grid gap-1">
                   <li>
-                    ① 계약 때 계약금 <b className="num">{won(pp.deposit)}</b>:{' '}
+                    ① 계약 때 계약금 <b className="num">{won(deposit)}</b>:{' '}
                     {left >= 0 ? <span className="text-ok">지금 현금으로 낼 수 있어요</span> : <b className="text-brick">지금 현금보다 {won(-left)} 많아요</b>}
                   </li>
                   <li>
-                    ② 중도금 <b className="num">{won(pp.middle)}</b>: 보통 중도금 집단대출로 내요
-                    {pp.middleInterest > 0 && <span className="block text-mute">이자후불제면 입주 때 이자 약 {won(pp.middleInterest)}도 내요 (금리 {input.ratePct}%·입주까지 {DEAL_RULES.presaleTimeline.untilMoveIn}개월 어림, 무이자면 없음)</span>}
+                    ② 중도금 <b className="num">{won(middle)}</b>:{' '}
+                    {ownMiddle > 0 ? (
+                      <>
+                        대출은 보통 분양가의 {loanPct}%인 {won(ps.middleLoan)}까지예요. 나머지 <b className="num">{won(ownMiddle)}</b>은 입주 전에 내 돈으로 내요
+                      </>
+                    ) : (
+                      '보통 중도금 집단대출로 내요'
+                    )}
+                    {ps.middleInterest > 0 && <span className="block text-mute">이자후불제면 입주 때 이자 약 {won(ps.middleInterest)}도 내요 (금리 {input.ratePct}%·입주까지 {DEAL_RULES.presaleTimeline.untilMoveIn}개월 어림, 무이자면 없음)</span>}
                   </li>
                   <li>
-                    ③ 입주 때 잔금 <b className="num">{won(pp.balance)}</b>: 주담대 <b className="num">{won(result.loan)}</b>과 내 돈 <b className="num">{won(pp.cashAtMoveIn)}</b>(취득세 등 포함)으로 잔금을 내고 중도금 대출을 갚아요
+                    ③ 입주 때 잔금 <b className="num">{won(result.price - deposit - middle)}</b>: {result.loan > 0 && <>주담대 <b className="num">{won(result.loan)}</b>과 </>}내 돈 <b className="num">{won(cashAtMoveIn)}</b>(취득세 등 포함)으로 잔금을 내고 중도금 대출을 갚아요
                   </li>
                 </ol>
                 {left >= 0 && result.cashGap < 0 && <p className="mt-1 text-mute">계약금은 되지만 입주(보통 2~3년 뒤) 전까지 {won(-result.cashGap)}을 더 마련해야 해요.</p>}

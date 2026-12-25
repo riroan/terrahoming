@@ -23,6 +23,8 @@ export interface PresaleSchedule {
   steps: PresaleStep[];
   /** 입주까지 개월 수 (반올림) */
   months: number;
+  /** 중도금 중 대출로 내는 돈 */
+  middleLoan: number;
   /** 중도금 대출 이자 합계 (무이자·내 돈이면 0) */
   middleInterest: number;
   /** 계약금 때 이미 모자란 돈 */
@@ -43,7 +45,7 @@ export function presaleSchedule(
   r: Pick<PurchaseResult, 'price' | 'loan' | 'costs'>,
   /** 입주 때 쓸 수 있는 돈 전부 */
   cash: number,
-  o: { days: number; depositPct: number; middlePct: number; way: MiddleWay; ratePct: number },
+  o: { days: number; depositPct: number; middlePct: number; way: MiddleWay; ratePct: number; /** 중도금 대출이 나오는 만큼 (분양가의 %). 없으면 중도금 전부 */ loanPct?: number },
   /** 그중 입주 때에야 들어오는 돈 (돌려받을 보증금, 기존 집 판 돈) */
   lateCash = 0,
 ): PresaleSchedule {
@@ -51,11 +53,14 @@ export function presaleSchedule(
   const depositPct = Math.min(100, Math.max(0, o.depositPct));
   const deposit = (r.price * depositPct) / 100;
   const middle = (r.price * Math.min(100 - depositPct, Math.max(0, o.middlePct))) / 100;
-  const byLoan = o.way !== 'cash';
   const months = Math.max(1, Math.round(o.days / MONTH_DAYS));
   const at = Array.from({ length: middleCount }, (_, k) => (firstMiddle + ((lastMiddle - firstMiddle) * k) / (middleCount - 1)) / untilMoveIn);
-  const interestYears = at.reduce((s, x) => s + (1 - x), 0) / middleCount * (months / 12);
-  const middleInterest = o.way === 'deferred' || o.way === 'monthly' ? Math.round((middle * Math.max(0, o.ratePct) * interestYears) / 100) : 0;
+  // 회차마다 대출로 내는 돈: 한도가 모자라면 앞 회차부터 대출로 내고 뒤 회차는 내 돈으로 낸다
+  const each = middle / middleCount;
+  const middleLoan = o.way === 'cash' ? 0 : Math.min(middle, (r.price * Math.max(0, o.loanPct ?? 100)) / 100);
+  const loanAt = at.map((_, k) => Math.min(each, Math.max(0, middleLoan - each * k)));
+  const middleInterest =
+    o.way === 'deferred' || o.way === 'monthly' ? Math.round(loanAt.reduce((sum, l, k) => sum + (l * Math.max(0, o.ratePct) * (1 - at[k]!) * (months / 12)) / 100, 0)) : 0;
 
   const early = cash - Math.max(0, lateCash);
   const steps: PresaleStep[] = [];
@@ -67,18 +72,21 @@ export function presaleSchedule(
   push({ id: 'deposit', label: '계약금', day: 0, amount: deposit, fromLoan: 0, fromCash: deposit }, early);
   if (middle > 0)
     at.forEach((x, k) => {
-      const amount = middle / middleCount;
-      push({ id: 'middle', label: `중도금 ${k + 1}회`, day: Math.round(o.days * x), amount, fromLoan: byLoan ? amount : 0, fromCash: byLoan ? 0 : amount }, early);
+      const fromLoan = loanAt[k]!;
+      push({ id: 'middle', label: `중도금 ${k + 1}회`, day: Math.round(o.days * x), amount: each, fromLoan, fromCash: each - fromLoan }, early);
     });
   if (o.way === 'monthly' && middleInterest > 0) push({ id: 'interest', label: '중도금 대출 이자', day: null, amount: middleInterest, fromLoan: 0, fromCash: middleInterest }, early);
-  const balance = r.price - deposit - (byLoan ? 0 : middle) + (o.way === 'deferred' ? middleInterest : 0);
-  const loan = Math.min(r.loan, r.price - deposit - (byLoan ? 0 : middle));
-  push({ id: 'balance', label: byLoan && middle > 0 ? '잔금과 중도금 대출 갚기' : '잔금', day: o.days, amount: balance, fromLoan: loan, fromCash: balance - loan }, cash);
+  // 입주 때: 잔금 + 중도금 대출 원금 (+ 미뤄 둔 이자)
+  const due = r.price - deposit - middle + middleLoan;
+  const balance = due + (o.way === 'deferred' ? middleInterest : 0);
+  const loan = Math.min(r.loan, due);
+  push({ id: 'balance', label: middleLoan > 0 ? '잔금과 중도금 대출 갚기' : '잔금', day: o.days, amount: balance, fromLoan: loan, fromCash: balance - loan }, cash);
   push({ id: 'tax', label: '취득세·법무비 등', day: o.days, amount: r.costs.total, fromLoan: 0, fromCash: r.costs.total }, cash);
 
   return {
     steps,
     months,
+    middleLoan,
     middleInterest,
     shortAtContract: steps[0]!.short,
     maxShort: Math.max(...steps.map((s) => s.short)),

@@ -1,24 +1,7 @@
 import { purchaseCosts } from './costs';
 import { annualPayment, calcLoanLimit } from './loan';
 import { monthlyAfterRateChange } from './rateShock';
-import { DEAL_RULES } from './rules/deal';
 import type { PurchaseInput, PurchaseResult, RuleSet } from './types';
-
-/**
- * 분양 대금 나눠 내기: 계약 때 계약금(내 돈), 중도금(보통 집단대출), 입주 때 잔금(주담대 + 남은 내 돈).
- * 입주 때 내 돈 = 필요한 총 현금 − 이미 낸 계약금 (취득세 등 부대비용 포함).
- * middleInterest: 이자후불제라면 입주 때 함께 내는 중도금 대출 이자 어림 (무이자 공고면 0이라 합계에는 넣지 않는다)
- */
-export function presalePlan(
-  r: Pick<PurchaseResult, 'price' | 'cashNeeded'>,
-  ratePct = 0,
-  rules: Pick<typeof DEAL_RULES, 'presaleDepositPct' | 'presaleMiddlePct' | 'presaleMiddleYears'> = DEAL_RULES,
-) {
-  const deposit = Math.round((r.price * rules.presaleDepositPct) / 100);
-  const middle = Math.round((r.price * rules.presaleMiddlePct) / 100);
-  const middleInterest = Math.round((middle * ratePct * rules.presaleMiddleYears) / 100);
-  return { deposit, middle, balance: r.price - deposit - middle, cashAtMoveIn: Math.max(0, r.cashNeeded - deposit), middleInterest };
-}
 
 /** 특정 매매가로 살 때의 대출 한도, 부대비용, 필요 현금, 월 상환액 */
 export function calcPurchase(input: PurchaseInput, rules: RuleSet): PurchaseResult {

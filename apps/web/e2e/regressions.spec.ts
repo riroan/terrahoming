@@ -263,9 +263,15 @@ test('돈 내는 일정: 분양이면 중도금 회차와 입주 때 낼 돈, �
   await page.locator('#ps-contract').fill('2027-02-01');
   await page.locator('#ps-movein').fill('2029-08-01');
   const row = (t: string) => page.getByRole('listitem').filter({ hasText: t });
-  await expect(row('중도금 6회')).toContainText('2027. 8. ~ 2029. 4. 무렵');
+  // 규제지역: 분양가의 40%(1~4회)까지만 대출, 5·6회는 내 돈
+  await expect(page.locator('#ps-loan')).toHaveValue('40');
+  await expect(row('중도금 1~4회')).toContainText('2027. 8. ~ 2028. 8. 무렵');
+  await expect(row('중도금 1~4회')).toContainText('대출 3억 6,000만 (한 번에 9,000만)');
+  await expect(row('중도금 5회')).toContainText('내 돈 9,000만 · 누적 내 돈 1억 8,000만');
+  await expect(page.getByText('미뤄 둔 중도금 대출 이자 약 2,160만 포함')).toBeVisible();
+  // 단지가 60%까지 된다면 고쳐 넣는다
+  await retype(page, '#ps-loan', '60');
   await expect(row('중도금 6회')).toContainText('대출 5억 4,000만 (한 번에 9,000만)');
-  // 9억 × 60% × 4% × 평균 14개월
   await expect(page.getByText('미뤄 둔 중도금 대출 이자 약 2,520만 포함')).toBeVisible();
   const note = page.getByRole('note').filter({ hasText: '계약 뒤 매달' });
   await expect(note).toContainText('입주까지 30개월 동안');
@@ -279,9 +285,13 @@ test('돈 내는 일정: 분양이면 중도금 회차와 입주 때 낼 돈, �
   await page.getByRole('option', { name: '내 돈으로' }).click();
   await expect(row('중도금 1회')).toContainText('내 돈 9,000만 · 누적 내 돈 1억 8,000만');
   await expect(row('중도금 4회')).toContainText('여기까지 현금이 1억 모자라요.');
+  await expect(note).toContainText('내 돈으로 내는 중도금 날짜에 맞춘 금액이에요.');
   // 입주일이 계약일보다 빠르면 알리고 흔한 기간으로 본다
   await page.locator('#ps-movein').fill('2026-08-01');
   await expect(page.getByText(/입주 예정일이 계약일보다 빨라요/)).toBeVisible();
+  // 입주가 한 달 앞이면 '매달'이라고 하지 않는다
+  await page.locator('#ps-movein').fill('2027-03-01');
+  await expect(page.getByText(/^입주 전까지 .+이 더 필요해요\.$/)).toBeVisible();
   await page.locator('#ps-movein').fill('2029-08-01');
   await page.evaluate(() => sessionStorage.setItem('homeready.tab', 'checklist'));
   await page.reload();

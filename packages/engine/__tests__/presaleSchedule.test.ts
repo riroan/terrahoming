@@ -1,4 +1,4 @@
-import { presalePlan, presaleSchedule, type PurchaseResult } from '../src';
+import { DEAL_RULES, presaleSchedule, type PurchaseResult } from '../src';
 
 /** 9억, 주담대 4억, 부대비용 3,000만. 계약 후 30개월(913일) 뒤 입주 */
 const r = { price: 90_000, loan: 40_000, costs: { total: 3_000 } } as PurchaseResult;
@@ -26,8 +26,6 @@ describe('분양 대금 내는 일정', () => {
       const s = presaleSchedule(r, 0, { ...o, way });
       expect([way, s.middleInterest, s.steps.at(-1)!.cashUsedToDate]).toEqual([way, interest, 53_000 + interest]);
     }
-    // 결과 화면의 어림(30개월)과 같은 이자
-    expect(presalePlan({ price: 90_000, cashNeeded: 53_000 }, 4).middleInterest).toBe(2_520);
   });
   test('입주까지 모자란 돈을 남은 달로 나눈다: 3억이면 입주 때 2억 3,000만 부족 → 매달 767만', () => {
     const s = presaleSchedule(r, 30_000, o);
@@ -55,5 +53,22 @@ describe('분양 대금 내는 일정', () => {
   });
   test('한 달도 안 남았으면 한 달로 본다', () => {
     expect(presaleSchedule(r, 30_000, { ...o, days: 10 })).toMatchObject({ months: 1, monthlyToSave: 23_000 });
+  });
+  test('규제지역은 분양가의 40%까지만 대출: 5·6회 9,000만씩은 입주 전에 내 돈으로', () => {
+    expect(DEAL_RULES.presaleMiddleLoanPct).toEqual({ regulated: 40, metro: 60, local: 60 });
+    const s = presaleSchedule(r, 20_000, { ...o, way: 'deferred', loanPct: 40 });
+    expect(s.middleLoan).toBe(36_000);
+    expect(s.steps.filter((x) => x.id === 'middle').map((x) => [x.fromLoan, x.fromCash, x.short])).toEqual([
+      [9_000, 0, 0], [9_000, 0, 0], [9_000, 0, 0], [9_000, 0, 0], [0, 9_000, 0], [0, 9_000, 7_000],
+    ]);
+    // 1~4회 대출은 24·20·16·12개월 쓴다: 9,000 × 4% × (72 ÷ 12) = 2,160
+    expect(s.middleInterest).toBe(2_160);
+    // 입주 때 잔금 2억 7,000 + 중도금 대출 3억 6,000 + 이자, 주담대 4억
+    expect(s.steps.find((x) => x.id === 'balance')).toMatchObject({ label: '잔금과 중도금 대출 갚기', amount: 65_160, fromLoan: 40_000, fromCash: 25_160 });
+    expect(s.steps.at(-1)!.cashUsedToDate).toBe(53_000 + 2_160);
+  });
+  test('대출 한도가 한 회차 중간에서 끝나면 그 회차는 나눠 낸다', () => {
+    const s = presaleSchedule(r, 0, { ...o, loanPct: 45 });
+    expect(s.steps.filter((x) => x.id === 'middle')[4]).toMatchObject({ fromLoan: 4_500, fromCash: 4_500 });
   });
 });

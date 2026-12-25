@@ -320,7 +320,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
     { id: 'p-docs', when: '당첨 후', day: null, title: '자격 서류 제출', detail: '무주택 기간, 부양가족, 소득을 서류로 확인해요. 신청 때 적은 것과 다르면 당첨이 취소될 수 있어요.' },
     { id: 'p-contract', when: '계약일', day: 0, title: '분양 계약, 계약금 입금', detail: '공고문에 적힌 분양대금 계좌로만 보내요. 발코니 확장과 옵션 값은 분양가와 따로 내요.' },
     { id: 'p-report', when: `계약 후 ${DEAL_RULES.reportDays}일 안`, day: DEAL_RULES.reportDays, title: '거래 신고, 자금조달계획서', detail: `분양 계약도 신고해요. 누가 신고하는지는 분양사무소에 물어보세요. 규제지역은 금액과 관계없이, 그 밖은 ${won(DEAL_RULES.fundingPlanMinPriceNonRegulated)} 이상이면 자금조달계획서를 내요.` },
-    { id: 'p-middle', when: '첫 중도금 전', day: null, title: '중도금 대출 신청', detail: '보통 분양사무소가 정한 은행에서 한꺼번에 신청해요. 안 되면 중도금을 내 돈으로 내야 하니 계약 전에 되는지 물어보세요.' },
+    { id: 'p-middle', when: '첫 중도금 전', day: null, title: '중도금 대출 신청', detail: `보통 분양사무소가 정한 은행에서 한꺼번에 신청해요. ${input.region === 'regulated' ? `규제지역은 분양가의 ${DEAL_RULES.presaleMiddleLoanPct.regulated}% 정도까지만 나와서 나머지 중도금은 입주 전에 내 돈으로 내야 해요.` : '안 되면 중도금을 내 돈으로 내야 해요.'} 계약 전에 얼마까지 되는지 물어보세요.` },
     { id: 'p-loan', from: 'moveIn', when: '입주 두 달 전', day: -60, title: '잔금 대출 상담', detail: '중도금 대출을 갚고 잔금을 낼 주담대예요. 한도는 그때 소득과 규제로 다시 심사하고, 집값은 감정가로 보는 은행이 많아요.' },
     ...(renting
       ? [{ id: 'p-jeonse', from: 'moveIn' as const, when: '입주 두 달 전', day: -60, title: '지금 사는 집 보증금·이사 날짜 맞추기', detail: `만기 ${LEASE_RULES.noticeByMonths}개월 전까지 집주인에게 나간다고 알리고, 입주 기간 안에 보증금을 돌려받게 맞춰요.` }]

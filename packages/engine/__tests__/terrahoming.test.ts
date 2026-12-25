@@ -1,4 +1,4 @@
-import { parseManwon, placeOf, regionOf, presalePlan, DEAL_RULES as DEAL, calcPurchase, holdingVsDeposit, interiorCost, isPeriodLow, jeonseBenchmark, leaseTiming, LEASE_RULES, marketSignals, maxAffordablePrice, groupByComplex, getRuleSetById, type Rent, type Trade } from '../src';
+import { parseManwon, placeOf, regionOf, calcPurchase, holdingVsDeposit, interiorCost, isPeriodLow, jeonseBenchmark, leaseTiming, LEASE_RULES, marketSignals, maxAffordablePrice, groupByComplex, getRuleSetById, type Rent, type Trade } from '../src';
 const RULES_2026 = getRuleSetById('2026H2');
 
 const today = new Date('2026-12-15T00:00:00');
@@ -132,21 +132,6 @@ describe('분양(청약)으로 사면 중개보수가 없다', () => {
   it('같은 현금이면 살 수 있는 최대 매매가가 오른다', () => {
     const { price: _p, ...rest } = base;
     expect(maxAffordablePrice({ ...rest, presale: true }, rules).price).toBeGreaterThan(maxAffordablePrice(rest, rules).price);
-  });
-});
-
-describe('분양 대금 나눠 내기 (계약금 10%·중도금 60%·잔금 30%)', () => {
-  test('9억: 계약금 9,000만, 중도금 5억 4,000만, 잔금 2억 7,000만', () => {
-    expect(DEAL.presaleDepositPct + DEAL.presaleMiddlePct).toBeLessThan(100);
-    const p = presalePlan({ price: 90_000, cashNeeded: 40_000 });
-    expect(p).toEqual({ deposit: 9_000, middle: 54_000, balance: 27_000, cashAtMoveIn: 31_000, middleInterest: 0 });
-  });
-  test('이자후불제 중도금 이자: 5억 4,000만 × 4% × 평균 14개월 = 2,520만', () => {
-    expect(DEAL.presaleMiddleYears).toBeCloseTo((24 + 20 + 16 + 12 + 8 + 4) / 6 / 12, 12);
-    expect(presalePlan({ price: 90_000, cashNeeded: 40_000 }, 4).middleInterest).toBe(2_520);
-  });
-  test('대출이 커서 필요 현금이 계약금보다 적으면 입주 때 더 낼 돈은 0', () => {
-    expect(presalePlan({ price: 90_000, cashNeeded: 5_000 }).cashAtMoveIn).toBe(0);
   });
 });
 

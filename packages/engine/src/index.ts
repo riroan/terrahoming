@@ -20,7 +20,7 @@ export {
   purchaseCosts,
   interiorCost,
 } from './costs';
-export { calcPurchase, maxAffordablePrice, presalePlan } from './purchase';
+export { calcPurchase, maxAffordablePrice } from './purchase';
 export { presaleSchedule, type MiddleWay, type PresaleSchedule, type PresaleStep } from './presaleSchedule';
 export { priceCliffs, type PriceCliff } from './cliffs';
 export { comma, comma2, formatManwon, parseManwon, pctBeside } from './format';

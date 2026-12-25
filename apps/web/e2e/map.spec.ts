@@ -251,13 +251,14 @@ test('분양 지도: 진행 중인 공고만 핀으로, 누르면 일정과 주�
   await expect(plan).toContainText('계약금 7,200만');
   await expect(plan).toContainText('중도금 4억 3,200만');
   await expect(plan).toContainText('잔금 2억 1,600만');
-  // 중도금 4억 3,200만 × 예시 금리 × 평균 14개월 (이자후불제)
+  // 규제지역이라 분양가의 40%까지만 대출, 나머지 20%는 내 돈
+  await expect(plan).toContainText('대출은 보통 분양가의 40%인 2억 8,800만까지예요. 나머지 1억 4,400만은 입주 전에 내 돈으로 내요');
   await expect(plan).toContainText(/이자후불제면 입주 때 이자 약 .+만도 내요/);
   await expect(plan).toContainText(/입주\(보통 2~3년 뒤\) 전까지 .+을 더 마련해야 해요/);
   // 도구도 분양 일정·절차로 바뀐다
   await plan.getByRole('button', { name: '날짜별로 보기' }).click();
   await expect(page.getByRole('tab', { name: '돈 내는 일정' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByText('중도금 6회', { exact: true })).toBeVisible();
+  await expect(page.getByText('중도금 1~4회', { exact: true })).toBeVisible();
   await expect(page.getByText('잔금과 중도금 대출 갚기')).toBeVisible();
   // 공고의 계약일과 입주 예정 달이 들어와 있다
   await expect(page.locator('#ps-movein')).toHaveValue('2029-06-01');
