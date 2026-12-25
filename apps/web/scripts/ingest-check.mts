@@ -12,6 +12,7 @@ let down = 0;
 let cancelled = '';
 /** 켜면 청약홈 주택형 자료가 비어 있다 (공고가 먼저 올라온 때) */
 let noModels = true;
+const kaptAsked: string[] = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (url: string) => {
   const u = String(url);
@@ -21,6 +22,16 @@ globalThis.fetch = (async (url: string) => {
     const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
     const data = u.includes('getAPTLttotPblancDetail') ? [{ HOUSE_MANAGE_NO: '1', PBLANC_NO: '1', HOUSE_NM: '새단지', HSSPLY_ADRES: '서울특별시 강남구 역삼동 1', RCRIT_PBLANC_DE: today }] : u.includes('getAPTLttotPblancMdl') && !noModels ? [{ HOUSE_TY: '084.9800A', LTTOT_TOP_AMOUNT: '95000', SUPLY_HSHLDCO: 10 }] : [];
     return new Response(JSON.stringify({ data, matchCount: data.length }));
+  }
+  // K-apt: 강남구에 단지 셋. 첫 단지는 늘 500, 둘째가 실거래의 가단지(역삼동 1), 셋째는 kaptLimit이면 한도 초과
+  if (u.includes('/1613000/Apt') && !u.includes('RTMS')) {
+    const kapt = (body: unknown) => Response.json({ response: { header: { resultCode: '00' }, body } });
+    if (u.includes('getSigunguAptList')) return kapt(u.includes('sigunguCode=11680') ? { items: ['K1', 'K2', 'K3'].map((kaptCode) => ({ kaptCode })), totalCount: 3 } : { items: [], totalCount: 0 });
+    const code = /kaptCode=(\w+)/.exec(u)![1]!;
+    kaptAsked.push(code);
+    if (code === 'K1') return new Response('<html></html>', { status: 500 });
+    if (code === 'K3') return Response.json({ OpenAPI_ServiceResponse: { cmmMsgHeader: { errMsg: 'LIMITED', returnReasonCode: '22' } } });
+    return kapt({ item: { kaptName: '가단지', kaptAddr: '서울특별시 강남구 역삼동 1 가단지', kaptdaCnt: 500, kaptdPcnt: '600' } });
   }
   molit++;
   const ymd = /DEAL_YMD=(\d{6})/.exec(u)![1]!;
@@ -119,6 +130,12 @@ await exec("UPDATE presales SET lat = 1, address = '서울특별시 강남구 �
 await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
 must((await spot('1')) === 37.5 && (await spot('2')) === 37.5 && (await spot('3')) === 1, '주소가 바뀐 공고와 일원동 공고는 자리를 다시 찾는다');
 
+// K-apt: 오류 나는 단지는 일주일 건너뛰고 나머지를 받는다. 한도 초과로 멈춰도 받은 정보는 단지에 옮긴다
+const [ga] = await query("SELECT households, parking FROM complexes WHERE lawd = '11680' AND name = '가단지'");
+kaptAsked.length = 0;
+await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
+must(ga!.households === 500 && ga!.parking === 600 && !kaptAsked.includes('K1') && kaptAsked.includes('K3'), 'K-apt 단지 하나가 계속 실패해도 나머지를 받아 단지에 옮긴다');
+
 // 장애: 배치가 버티고, 있던 자료를 지키는지
 await exec("UPDATE molit_months SET row_count = 300, fetched_at = '2020-01-01'");
 empty = true;
@@ -139,6 +156,15 @@ for (const code of [500, 401]) {
 // 새 달 첫날: 이번 달이 아직 없고 국토부도 막혔으면 받아 둔 달만으로 보여 준다
 await exec('DELETE FROM molit_months WHERE lawd = ? AND ymd = ?', ['11620', months12[11]!]);
 must((await again('11620', 3).catch(() => [])).length > 0, '이번 달을 못 받아도 받아 둔 달은 보인다');
+// DB가 잠깐 끊긴 동안 국토부도 '권한 없음'이면 실패하지만, DB가 돌아오면 몇 초 안에 다시 보인다 (30분 붙잡지 않게)
+const { fetchMonth, forgetMonth } = await import('../lib/molit');
+const past = months12[10]!;
+forgetMonth('trade', '11620', past);
+await exec('RENAME TABLE molit_months TO molit_months_away');
+const off = await fetchMonth('trade', '11620', past).then(() => 'ok', () => 'fail');
+await exec('RENAME TABLE molit_months_away TO molit_months');
+const back = await fetchMonth('trade', '11620', past, Date.now() + 6_000).then((x) => x.length, () => 0);
+must(off === 'fail' && back > 0, 'DB가 끊겼다 돌아오면 몇 초 안에 시세가 다시 보인다');
 down = 0;
 await exec('DROP TABLE area_stats');
 const err = await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 }).then(() => '', (e: Error) => e.message);

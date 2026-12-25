@@ -11,6 +11,13 @@ const LIST = 'https://apis.data.go.kr/1613000/AptListService4/getSigunguAptList4
 const INFO = 'https://apis.data.go.kr/1613000/AptBasisInfoServiceV6';
 /** 한 번 받은 단지는 이만큼 지나야 다시 받는다 (세대수·주차는 거의 안 바뀐다) */
 const REFRESH_DAYS = 180;
+/** 오류가 나거나 정보가 빈 단지는 이만큼 지나 다시 받는다 (그 단지 하나 때문에 날마다 같은 자리에서 멈추지 않게) */
+const RETRY_DAYS = 7;
+/** 잇달아 이만큼 실패하면 서버가 막힌 것으로 보고 그 배치에서 멈춘다 */
+const MAX_FAILS = 5;
+/** 키 미등록·한도 초과·기한 만료 등: 더 불러도 소용없으니 바로 멈춘다 */
+const STOP_CODES = ['20', '21', '22', '30', '31', '32', '33'];
+class KaptStop extends Error {}
 
 export interface KaptRow {
   code: string;
@@ -85,7 +92,7 @@ export function toKaptRow(code: string, lawd: string, b: Record<string, unknown>
 export function kaptBody(j: unknown): Record<string, unknown> {
   const o = (j ?? {}) as Record<string, any>;
   const err = o.OpenAPI_ServiceResponse?.cmmMsgHeader;
-  if (err) throw new Error(`K-apt 거절: ${err.errMsg ?? '오류'}(${err.returnReasonCode ?? ''})`);
+  if (err) throw new (STOP_CODES.includes(String(err.returnReasonCode)) ? KaptStop : Error)(`K-apt 거절: ${err.errMsg ?? '오류'}(${err.returnReasonCode ?? ''})`);
   const code = o.response?.header?.resultCode;
   if (!o.response?.body || (code != null && !/^0+$/.test(String(code)))) throw new Error(`K-apt 거절: ${o.response?.header?.resultMsg ?? '응답 형식'}`);
   return o.response.body as Record<string, unknown>;
@@ -97,7 +104,8 @@ async function getBody(url: string): Promise<Record<string, unknown>> {
   try {
     j = JSON.parse(t);
   } catch {
-    throw new Error(`K-apt 거절: ${t.match(/<errMsg>([^<]+)/)?.[1] ?? `HTTP ${r.status}`}`);
+    const code = t.match(/<returnReasonCode>(\d+)/)?.[1];
+    throw new (r.status === 401 || r.status === 403 || STOP_CODES.includes(code ?? '') ? KaptStop : Error)(`K-apt 거절: ${t.match(/<errMsg>([^<]+)/)?.[1] ?? `HTTP ${r.status}`}`);
   }
   return kaptBody(j);
 }
@@ -116,25 +124,45 @@ export async function ingestKapt(lawds: string[], max: number, key = plainKey(pr
   const res: KaptIngestResult = { calls: 0, fetched: 0, matched: 0 };
   if (!key || max <= 0) return res;
   const fresh = new Set(
-    (await query<RowDataPacket>('SELECT kapt_code FROM kapt WHERE fetched_at > UTC_TIMESTAMP() - INTERVAL ? DAY AND name <> kapt_code', [REFRESH_DAYS])).map((r) => r.kapt_code as string),
+    (await query<RowDataPacket>('SELECT kapt_code FROM kapt WHERE fetched_at > UTC_TIMESTAMP() - INTERVAL ? DAY AND (name <> kapt_code OR fetched_at < UTC_TIMESTAMP() - INTERVAL ? DAY)', [REFRESH_DAYS, REFRESH_DAYS - RETRY_DAYS - 1])).map((r) => r.kapt_code as string),
   );
+  let fails = 0;
+  /** 한 번 부르고, 실패하면 null. 바로 멈춰야 할 오류거나 잇달아 실패하면 throw */
+  const attempt = async <T,>(f: () => Promise<T>): Promise<T | null> => {
+    try {
+      const v = await f();
+      fails = 0;
+      return v;
+    } catch (e) {
+      if (e instanceof KaptStop || ++fails >= MAX_FAILS) throw new KaptStop(e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  };
   try {
     const todo: Array<[string, string]> = [];
     for (const lawd of lawds) {
       if (todo.length >= max) break;
       for (let page = 1; page <= 5; page++) {
         res.calls++;
-        const b = await getBody(`${LIST}?${new URLSearchParams({ serviceKey: key, sigunguCode: lawd, numOfRows: '1000', pageNo: String(page) })}`);
-        for (const it of (b.items ?? []) as Array<{ kaptCode?: string }>) if (it.kaptCode && !fresh.has(it.kaptCode)) todo.push([it.kaptCode, lawd]);
+        const b = await attempt(() => getBody(`${LIST}?${new URLSearchParams({ serviceKey: key, sigunguCode: lawd, numOfRows: '1000', pageNo: String(page) })}`));
+        if (!b) break; // 이 시군구는 다음 배치에
+        for (const it of (b.items || []) as Array<{ kaptCode?: string }>) if (it.kaptCode && !fresh.has(it.kaptCode)) todo.push([it.kaptCode, lawd]);
         if (page * 1000 >= Number(b.totalCount ?? 0)) break;
       }
     }
     for (const [code, lawd] of todo.slice(0, max)) {
       const q = new URLSearchParams({ serviceKey: key, kaptCode: code });
       res.calls += 2;
-      const b = (await getBody(`${INFO}/getAphusBassInfoV6?${q}`)).item as Record<string, unknown> | undefined;
-      const d = (await getBody(`${INFO}/getAphusDtlInfoV6?${q}`)).item as Record<string, unknown> | undefined;
-      if (!b?.kaptName || !d) continue; // 이 단지 정보가 비었으면 저장하지 않는다 (다음 배치에 다시)
+      const got = await attempt(async () => [(await getBody(`${INFO}/getAphusBassInfoV6?${q}`)).item, (await getBody(`${INFO}/getAphusDtlInfoV6?${q}`)).item] as Array<Record<string, unknown> | undefined>);
+      const [b, d] = got ?? [];
+      if (!b?.kaptName || !d) {
+        // 오류거나 정보가 빈 단지: 이름 자리에 코드만 적어 두고 RETRY_DAYS 뒤에 다시 받는다 (전에 받은 정보가 있으면 그대로 두고 시각만 바꾼다)
+        await exec(
+          `INSERT INTO kapt (kapt_code, lawd, name, fetched_at) VALUES (?, ?, ?, UTC_TIMESTAMP() - INTERVAL ? DAY) ON DUPLICATE KEY UPDATE fetched_at = VALUES(fetched_at)`,
+          [code, lawd, code, REFRESH_DAYS - RETRY_DAYS],
+        );
+        continue;
+      }
       const r = toKaptRow(code, lawd, b, d);
       await exec(
         `INSERT INTO kapt (kapt_code, lawd, dong, jibun, name, households, buildings, hall, heat, parking, subway, subway_min, builder, fetched_at)
@@ -146,9 +174,9 @@ export async function ingestKapt(lawds: string[], max: number, key = plainKey(pr
       await new Promise((ok) => setTimeout(ok, 300));
     }
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (!msg.startsWith('K-apt 거절')) throw e;
-    res.refused = msg;
+    // 멈춰도 아래에서 이미 받은 정보는 지도에 옮긴다. DB 오류 같은 건 그대로 올린다
+    if (!(e instanceof KaptStop)) throw e;
+    res.refused = e.message.startsWith('K-apt 거절') ? e.message : `K-apt 거절: ${e.message}`;
   }
   // 실거래 단지에 옮겨 적기: 같은 시군구·지번이고 동이 같거나 ('봉담읍 동화리'처럼) 그 동으로 끝나면 같은 단지로 본다
   await exec(

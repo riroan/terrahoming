@@ -42,4 +42,6 @@ RUN mkdir -p apps/web/.next/cache && chown nextjs:nodejs apps/web/.next/cache
 
 USER nextjs
 EXPOSE 3000
-CMD ["node", "apps/web/server.js"]
+# 힙 상한: 파드 메모리 한도(512Mi, deploy/k8s/deployment.yaml)보다 넉넉히 작게. 없으면 Node가 노드 전체 메모리를 보고 청소를 미루다
+# 한도에 닿아 파드가 죽을 수 있다 (같은 부하에서 최대 471MB → 211MB)
+CMD ["node", "--max-old-space-size=320", "apps/web/server.js"]

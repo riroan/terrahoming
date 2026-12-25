@@ -34,6 +34,10 @@ const TTL_DB = 30 * 60_000;
  */
 const MAX_CACHED_ROWS = 150_000;
 const FAIL_TTL = 60_000;
+/** DB가 끊긴 동안의 실패는 잠깐만 기억한다: DB가 돌아오면 바로 다시 보이게 (국토부가 '한도 초과'라고 해도 DB에는 자료가 있다) */
+const FAIL_TTL_DB = 5_000;
+/** DB를 못 읽어 국토부에 물었다가 난 오류 */
+const dbDownErrors = new WeakSet<Error>();
 /** 키 미등록·권한 없음·호출 한도 초과는 금방 안 풀리므로 30분 기억한다 */
 const FAIL_TTL_AUTH = 30 * 60_000;
 export const isAuthError = (msg: string) => /NOT[ _]REGISTERED|ACCESS[ _]DENIED|LIMITED[ _]NUMBER|EXCEEDS|API (401|403|429)\b|오류: (20|22|30|31) /.test(msg);
@@ -168,17 +172,25 @@ function takeUserFetch(now = Date.now()): boolean {
  * 저장된 자료를 새로 받는 일은 새벽 배치만 한다 (사용자 요청은 오래된 자료라도 그대로 쓴다).
  */
 async function loadMonth<K extends Kind>(kind: K, lawd: string, ymd: string): Promise<{ rows: Row<K>[]; fetchedAt: number }> {
+  let dbDown = false;
   if (dbEnabled()) {
     try {
       const hit = await readMonthFromDb(kind, lawd, ymd);
       if (hit) return hit;
     } catch (e) {
+      dbDown = true;
       console.warn('[market] DB 읽기 실패, 국토부에서 받음:', e instanceof Error ? e.message : e);
     }
   }
-  // 사용자 요청으로 국토부를 부르는 건 시간당 상한 안에서만 (배치가 아닌 경로의 폭주 방지)
-  if (dbEnabled() && !takeUserFetch()) throw new MarketError('upstream', '요청이 많아 잠시 뒤에 다시 받아요 (시간당 호출 상한)');
-  const rows = await fetchMonthUncached(kind, lawd, ymd);
+  let rows: Row<K>[];
+  try {
+    // 사용자 요청으로 국토부를 부르는 건 시간당 상한 안에서만 (배치가 아닌 경로의 폭주 방지)
+    if (dbEnabled() && !takeUserFetch()) throw new MarketError('upstream', '요청이 많아 잠시 뒤에 다시 받아요 (시간당 호출 상한)');
+    rows = await fetchMonthUncached(kind, lawd, ymd);
+  } catch (e) {
+    if (dbDown && e instanceof Error) dbDownErrors.add(e);
+    throw e;
+  }
   if (dbEnabled()) await saveMonthToDb(kind, lawd, ymd, rows).catch((e) => console.warn('[market] DB 저장 실패:', e instanceof Error ? e.message : e));
   return { rows, fetchedAt: Date.now() };
 }
@@ -226,7 +238,7 @@ export function fetchMonth<K extends Kind>(kind: K, lawd: string, ymd: string, n
     },
     (e: unknown) => {
       // 실패는 1분만 기억한다 (호출 한도 초과 때 계속 두드리지 않게). 예전 값이 있으면 그걸 준다
-      entry.ttl = e instanceof Error && isAuthError(e.message) ? FAIL_TTL_AUTH : FAIL_TTL;
+      entry.ttl = e instanceof Error && dbDownErrors.has(e) ? FAIL_TTL_DB : e instanceof Error && isAuthError(e.message) ? FAIL_TTL_AUTH : FAIL_TTL;
       if (stale) {
         console.warn(`[market] ${k} 새로 받기 실패, 예전 자료 사용:`, e instanceof Error ? e.message : e);
         return stale;
