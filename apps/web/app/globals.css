@@ -63,6 +63,9 @@ input { text-overflow: ellipsis; }
 @media print {
   /* 펼침 꺾쇠는 누를 수 없는 종이에서는 뺀다 */
   summary::after { display: none; }
+  /* 접힌 항목은 종이에서 펼 수 없으니 제목만 남기지 않는다 (제목에 결과가 있으면 data-print로 남긴다) */
+  details:not([open]):not([data-print]) { display: none; }
+  [data-quickstart] { display: none; }
   :root {
     --color-stone: #fff; --color-ink: #141210; --color-mute: #5d5750; --color-line: #cfc9c1;
     --color-panel: #fff; --color-brick: #b02f18; --color-brick-soft: #f6d9d2; --color-ok: #2f6b3a; --color-down: #2a62a8;

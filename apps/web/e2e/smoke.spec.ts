@@ -1396,6 +1396,9 @@ test('인쇄: 탭 줄 대신 열어 둔 도구 이름이 제목으로 나온다'
   await expect(page.getByRole('tab', { name: '상환 계획' })).toBeHidden();
   // 아래 고정 막대 자리(여백)가 종이에 남으면 끝에 빈 쪽이 생긴다
   await expect(page.locator('main')).toHaveCSS('padding-bottom', '0px');
+  // 접힌 항목은 제목만 남기지 않는다. 제목에 결과가 있는 준비 점검은 남긴다
+  await expect(page.getByText('계산 과정 보기')).toBeHidden();
+  await expect(page.getByText(/^준비 점검 6가지 중/)).toBeVisible();
 });
 
 test('도구에 넣은 값은 다른 탭에 다녀와도, 새로고침해도 남는다', async ({ page }) => {

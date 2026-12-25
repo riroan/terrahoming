@@ -80,7 +80,7 @@ export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onFor
           .
         </p>
       )}
-      <details className="mt-1 text-sm">
+      <details data-print className="mt-1 text-sm">
         <summary className="flex min-h-11 cursor-pointer items-center font-bold">준비 점검 {r.checks.length}가지 중 {r.checks.filter((c) => c.ok).length}가지 통과</summary>
         <ul className="grid gap-1.5 sm:grid-cols-2">
           {r.checks.map((c) => (

@@ -161,3 +161,19 @@ test('전용면적을 0이나 빈칸으로 두면 최솟값으로 맞추고, 새
     await expect(area).toHaveValue('1');
   }
 });
+
+test('보유 비용: 2027년 하반기에는 2026년이 아니라 2027년과 견준다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-07-05T10:00:00+09:00'));
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: /예시값/ }).first().click();
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
+  await page.getByRole('tab', { name: '보유 비용' }).click();
+  await expect(page.getByText(/2028년 기준으로 봐도 1년 보유세가 2027년과 같아요/)).toBeVisible();
+  // 공시가격이 높은 집은 해마다 세금이 다르다
+  await page.locator('#price').fill('500000');
+  await expect(page.getByText(/^2027년 기준\(실거주\)이면 1년/)).toBeVisible();
+  await page.getByRole('checkbox', { name: /2028년 바뀌는 종부세/ }).uncheck();
+  await expect(page.getByText(/^2028년 기준\(실거주\)이면 1년/)).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /실거주 \(종부세/ })).toBeVisible();
+});

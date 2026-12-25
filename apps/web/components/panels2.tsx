@@ -395,9 +395,12 @@ export function HoldingPanel({ input, result }: { input: PurchaseInput; result: 
   // 2028년이 되면 '바뀌는 종부세'도 그해 기준으로
   const newRules = holdingRulesOn() === TAX_2026 ? TAX_2027_PROVISIONAL : holdingRulesOn();
   const newYear = newRules.label.slice(0, 5);
-  const taxRules = y2027 ? newRules : TAX_2026;
+  // 견줄 기준은 바뀌기 바로 전 해 (2027년 7월부터는 2026년이 아니라 2027년)
+  const oldRules = newRules === TAX_2027_PROVISIONAL ? TAX_2026 : holdingRulesOn(new Date(), -1);
+  const oldYear = oldRules.label.slice(0, 5);
+  const taxRules = y2027 ? newRules : oldRules;
   const t = useMemo(() => holdingTax(result.price, ratio, taxRules, { age: age ?? 0, holdYears: hold, resident }), [result.price, ratio, taxRules, age, hold, resident]);
-  const other = useMemo(() => holdingTax(result.price, ratio, y2027 ? TAX_2026 : newRules, { age: age ?? 0, holdYears: hold, resident: true }), [result.price, ratio, y2027, newRules, age, hold]);
+  const other = useMemo(() => holdingTax(result.price, ratio, y2027 ? oldRules : newRules, { age: age ?? 0, holdYears: hold, resident: true }), [result.price, ratio, y2027, oldRules, newRules, age, hold]);
   const monthlyTax = t.total / 12;
   const monthlyTotal = result.monthlyPayment + monthlyTax + mgmt;
   const monthlyIncome = input.annualIncome / 12;
@@ -441,21 +444,21 @@ export function HoldingPanel({ input, result }: { input: PurchaseInput; result: 
           </div>
         )}
         <Check id="h-2027" label={`${newYear} 바뀌는 종부세로 보기 (세부 기준 확정 전 추정)`} checked={y2027} onChange={setY2027} />
-        {y2027 && <Check id="h-res" label="실거주 (종부세 공제 14억)" checked={resident} onChange={setResident} />}
-        {y2027 && t.comprehensive.base === 0 && t.assessed > (taxRules.comprehensive.deduction) && (
+        {taxRules !== TAX_2026 && <Check id="h-res" label="실거주 (종부세 공제 14억)" checked={resident} onChange={setResident} />}
+        {taxRules !== TAX_2026 && t.comprehensive.base === 0 && t.assessed > (taxRules.comprehensive.deduction) && (
           // 비거주도 공시 14억 이하는 비과세라, 공제(12억)를 넘어도 종부세가 0인 이유를 알린다
           <p className="text-[13px] text-ok">공시가격 {won(taxRules.comprehensive.taxThreshold ?? 0)} 이하 1주택이라 거주 여부와 관계없이 종부세가 없어요.</p>
         )}
         {Math.abs(Math.round(other.total) - Math.round(t.total)) >= 1 && (
           // 화면에 보이는 반올림 값끼리 뺀다 (441만 − 455만이 −15만으로 보이지 않게)
           <p className="text-[13px] text-mute">
-            {y2027 ? '2026년 기준' : `${newYear} 기준(실거주)`}이면 1년 {won(other.total)} ({other.total > t.total ? '+' : '−'}
-            {won(Math.abs(Math.round(other.total) - Math.round(t.total)))}){!y2027 && ' · 2027년부터 실거주 공제 14억, 과표 6억 초과 세율 인상'}
+            {y2027 ? `${oldYear} 기준${oldRules === TAX_2026 ? '' : '(실거주)'}` : `${newYear} 기준(실거주)`}이면 1년 {won(other.total)} ({other.total > t.total ? '+' : '−'}
+            {won(Math.abs(Math.round(other.total) - Math.round(t.total)))}){!y2027 && oldRules === TAX_2026 && ' · 2027년부터 실거주 공제 14억, 과표 6억 초과 세율 인상'}
           </p>
         )}
         {y2027 && Math.abs(Math.round(other.total) - Math.round(t.total)) < 1 && (
           // 켜도 숫자가 그대로면 눌린 게 맞는지 헷갈리니 같다고 알린다
-          <p className="text-[13px] text-mute">{newYear} 기준으로 봐도 1년 보유세가 2026년과 같아요{t.comprehensive.tax === 0 ? ' (종부세 없음)' : ''}.</p>
+          <p className="text-[13px] text-mute">{newYear} 기준으로 봐도 1년 보유세가 {oldYear}과 같아요{t.comprehensive.tax === 0 ? ' (종부세 없음)' : ''}.</p>
         )}
         {t.comprehensive.creditPct > 0 && <p className="text-[13px] text-ok">종부세 세액공제 {t.comprehensive.creditPct}% 적용 (−{won(t.comprehensive.gross - t.comprehensive.tax)}{t.comprehensive.creditCapped && ', 1년 한도'})</p>}
         {t.comprehensive.propertyCredit > 0 && <p className="text-[13px] text-mute">종부세에서 재산세 겹치는 몫 −{won(t.comprehensive.propertyCredit)}</p>}

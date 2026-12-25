@@ -1182,12 +1182,12 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
   return (
     <section aria-labelledby="market-detail">
       <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 id="market-detail" className="flex items-center gap-0.5 text-base font-bold">
+      <h2 id="market-detail" className="flex items-center gap-0.5 text-base font-bold">
         {name} {houseLabel === '아파트' ? '' : '빌라 '}최근 {load.data.months === 12 ? '1년' : `${load.data.months}개월`}
         <Help term="시세 요약">
           가격은 거래 금액의 중앙값이에요. 전용 60㎡는 보통 24평형, 85㎡는 34평형 정도예요. 평당 가격은 전용면적 기준이라 분양 광고의 공급 평당가보다 높게 나와요.
         </Help>
-      </h3>
+      </h2>
       <div className="flex gap-1 rounded-lg bg-stone p-1" role="group" aria-label="기간">
         {([6, 12] as const).map((m) => (
           <button

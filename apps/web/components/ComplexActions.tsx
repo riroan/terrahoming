@@ -18,8 +18,8 @@ export function MyFit({ price, areaM2, place }: { price: number; areaM2: number;
     setR({ gap: x.cashGap, monthly: x.monthlyPayment });
   }, [price, areaM2, place]);
   return (
-    // 늦게 채워져도 아래 버튼이 밀리지 않게 자리를 둔다
-    <p className="num mt-1 min-h-6 whitespace-normal text-[15px]">
+    // 저장된 조건이 있으면 늦게 채워져도 아래 버튼이 밀리지 않게 자리를 둔다 (처음 온 사람에게는 빈 줄을 남기지 않는다)
+    <p className="num mt-1 whitespace-normal text-[15px] empty:mt-0 [.hr-returning_&]:min-h-6">
       {r && (
         <>
           내 조건이면 <b className={r.gap < 0 ? 'text-brick' : 'text-ok'}>{r.gap < 0 ? `현금 ${won(-r.gap)} 부족` : `현금 ${won(r.gap)} 남음`}</b>
