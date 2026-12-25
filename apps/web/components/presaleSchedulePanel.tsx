@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { DEAL_RULES, formatManwon as won, presaleSchedule, type MiddleWay, type PresaleStep, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
+import { addMonths, DEAL_RULES, formatManwon as won, presaleSchedule, type MiddleWay, type PresaleStep, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
 import { useKept } from '@/lib/kept';
 import { downloadIcs, type DayEvent } from './ics';
 import { addDays as addDealDays, loadDealDates, saveDealDates } from '@/lib/dealDates';
@@ -37,8 +37,7 @@ export function PresaleSchedulePanel({ input, result, lateCash = 0, saleCash = 0
     setMoveIn(d.moveIn);
   }, []);
 
-  const usual = contract ? new Date(`${contract}T00:00:00`) : null;
-  usual?.setMonth(usual.getMonth() + DEAL_RULES.presaleTimeline.untilMoveIn);
+  const usual = contract ? new Date(`${addMonths(contract, DEAL_RULES.presaleTimeline.untilMoveIn)}T00:00:00`) : null;
   const gap = contract && moveIn ? Math.round((Date.parse(moveIn) - Date.parse(contract)) / 86_400_000) : null;
   // 입주일을 모르거나 계약일보다 앞서면 흔한 기간으로 본다
   const days = gap !== null && gap > 0 ? gap : contract && usual ? Math.round((Date.parse(iso(usual)) - Date.parse(contract)) / 86_400_000) : 913;

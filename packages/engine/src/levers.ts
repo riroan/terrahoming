@@ -1,5 +1,6 @@
 import { calcLoanLimit } from './loan';
-import type { BorrowerInput, LimitKind, RuleSet } from './types';
+import { maxAffordablePrice } from './purchase';
+import type { LimitKind, PurchaseInput, RuleSet } from './types';
 
 export interface Lever {
   id: 'fixedRate' | 'periodicRate' | 'repayCredit' | 'halfCredit' | 'longerTerm' | 'nonBank' | 'incomeUp';
@@ -16,17 +17,17 @@ export interface Lever {
   cashCost: number;
 }
 
-type Input = BorrowerInput & { price: number };
-
 /**
  * 한도를 늘릴 수 있는 방법을 하나씩 적용해 본다.
  * 한도가 늘어나는 방법만, 늘어나는 금액이 큰 순서로 돌려준다. 2금융권은 항상 마지막.
+ * @param reverse '얼마짜리까지 되나'면 집값을 못 박지 않고, 방법마다 살 수 있는 가장 비싼 집에서 받을 대출을 견준다 (드는 현금도 뺀다)
  */
-export function findLevers(input: Input, rules: RuleSet): Lever[] {
-  const base = calcLoanLimit(input, rules);
+export function findLevers(input: PurchaseInput, rules: RuleSet, reverse = false): Lever[] {
+  const limitOf = (x: PurchaseInput) => (reverse ? maxAffordablePrice(x, rules) : calcLoanLimit(x, rules));
+  const base = limitOf(input);
   const out: Lever[] = [];
-  const tryLever = (id: Lever['id'], label: string, caveat: string, patch: Partial<Input>, cashCost = 0) => {
-    const r = calcLoanLimit({ ...input, ...patch }, rules);
+  const tryLever = (id: Lever['id'], label: string, caveat: string, patch: Partial<PurchaseInput>, cashCost = 0) => {
+    const r = limitOf({ ...input, ...patch, cash: input.cash - cashCost });
     const gain = r.loan - base.loan;
     if (gain > 0) out.push({ id, label, caveat, loan: r.loan, gain, binding: r.binding, cashCost });
   };

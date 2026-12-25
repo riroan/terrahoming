@@ -153,7 +153,8 @@ test('저축 로드맵: 닫힌 식으로 모은 돈, 필요한 저축액은 1만
     const enough = (monthly: number) => {
       for (let m = 0; m <= months; m++) {
         const then = { ...x, price: x.price * (1 + plan.priceGrowthPct / 100) ** (m / 12), annualIncome: x.annualIncome * (1 + plan.incomeGrowthPct / 100) ** Math.floor(m / 12) };
-        if (savedAt(m, monthly) >= calcPurchase(then, R).cashNeeded) return m;
+        // 만원이 안 되는 차이는 모자란 것으로 보지 않는다 (화면이 만원까지만 보인다)
+        if (savedAt(m, monthly) > calcPurchase(then, R).cashNeeded - 0.5) return m;
       }
       return null;
     };

@@ -9,12 +9,14 @@ export function calcPurchase(input: PurchaseInput, rules: RuleSet): PurchaseResu
   const costs = purchaseCosts(input.price, input, rules);
   const cashNeeded = input.price - limit.loan + costs.total;
   const monthlyPayment = annualPayment(limit.loan, input.ratePct, limit.termYears) / 12;
+  // 화면은 만원까지만 보이니 만원이 안 되는 차이로 모자란다고 하지 않는다 (-0은 0으로)
+  const gap = input.cash - cashNeeded;
   return {
     ...limit,
     price: input.price,
     costs,
     cashNeeded,
-    cashGap: input.cash - cashNeeded,
+    cashGap: Math.abs(gap) < 0.5 ? 0 : gap,
     monthlyPayment,
     // 만기까지 고정이면 시장 금리가 올라도 그대로고, 혼합·주기형은 5년 뒤 남은 대출에 붙는다
     monthlyPaymentPlus2: input.rateType === 'fixed' ? monthlyPayment : monthlyAfterRateChange(limit.loan, input.ratePct, limit.termYears, input.rateType, 2),
@@ -53,4 +55,25 @@ export function maxAffordablePrice(
   let price = Math.min(upper, Math.floor(best / 100) * 100 + 300);
   for (let k = 0; k < 23 && price > 0 && !fits(price); k++) price -= 100;
   return at(Math.max(0, price));
+}
+
+export interface PriceWall {
+  /** 총액 한도가 바뀌는 집값 (이 값까지는 살 수 있다) */
+  price: number;
+  /** 그 값까지의 총액 한도와 그 위의 총액 한도 */
+  capBelow: number;
+  capAbove: number;
+  /** 바로 위 집값(100만원 비싼 집)을 사려면 있어야 하는 현금 */
+  cashToPass: number;
+}
+
+/** 최대 매매가가 총액 한도 구간 끝(예: 15억)에 걸려, 현금이 남아도 더 비싼 집을 못 사는 상태인지 */
+export function priceWall(input: Omit<PurchaseInput, 'price'>, maxPrice: number, rules: RuleSet): PriceWall | null {
+  const i = rules.capTiers.findIndex(([p]) => p === maxPrice);
+  const next = rules.capTiers[i + 1];
+  if (i < 0 || !next || !rules.capRegions.includes(input.region)) return null;
+  const cashToPass = calcPurchase({ ...input, price: maxPrice + 100 }, rules).cashNeeded;
+  // 구간이 아니라 현금이 막고 있으면 (한 칸 위가 대출이 줄어 비싸진 게 아니면) 벽이 아니다
+  if (cashToPass - calcPurchase({ ...input, price: maxPrice }, rules).cashNeeded < 1_000) return null;
+  return { price: maxPrice, capBelow: rules.capTiers[i]![1], capAbove: next[1], cashToPass };
 }

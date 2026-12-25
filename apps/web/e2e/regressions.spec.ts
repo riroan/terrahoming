@@ -414,7 +414,11 @@ test('저축 로드맵: 소득보다 많이 모아야 하는 시점을 누르면
 test('한 달 살림: 보유 비용처럼 청약 가점에 넣은 나이로 보유세를 낸다', async ({ page }) => {
   const calc = saved({ price: 400000, cash: 400000 });
   await open(page, { 'homeready.calculator.v2': calc, 'homeready.subscription.v1': JSON.stringify({ age: 65 }) }, 'budget');
-  const text = () => page.getByRole('tabpanel').innerText();
+  // 도구는 결과보다 한 박자 늦게 그려지니 보유세 줄이 나온 뒤에 읽는다
+  const text = async () => {
+    await expect(page.getByRole('tabpanel')).toContainText('보유세');
+    return page.getByRole('tabpanel').innerText();
+  };
   const withAge = await text();
   await page.evaluate(() => localStorage.setItem('homeready.holding.v1', JSON.stringify({ age: null })));
   await page.reload();

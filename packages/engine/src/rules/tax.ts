@@ -61,6 +61,8 @@ export interface TaxRules {
     residentDeduction?: number;
     /** 1세대 1주택 과세 기준선: 공시가격이 이 이하면 거주 여부와 관계없이 종부세가 없다 (없으면 공제액이 곧 기준선) */
     taxThreshold?: number;
+    /** 부부 공동명의 1주택을 각자 과세할 때 한 사람의 공제 (실거주·비거주) */
+    jointDeduction: { resident: number; other: number };
     fairRatioPct: number;
     brackets: Bracket[];
     /** 농어촌특별세 (종부세의 %) */
@@ -130,6 +132,7 @@ export const TAX_2026: TaxRules = {
   },
   comprehensive: {
     deduction: 120_000,
+    jointDeduction: { resident: 90_000, other: 90_000 },
     fairRatioPct: 60,
     brackets: [
       { upTo: 30_000, ratePct: 0.5 },
@@ -164,6 +167,8 @@ export const TAX_2027_PROVISIONAL: TaxRules = {
     residentDeduction: 140_000,
     // 비거주도 공시 14억 이하는 비과세, 넘으면 12억을 빼고 과세 (본회의 가결 보도 다수, 조문 대조 전)
     taxThreshold: 140_000,
+    // 본회의 가결 보도 여러 곳 (비거주는 정부안 4억이 아니라 6억)
+    jointDeduction: { resident: 90_000, other: 60_000 },
     fairRatioPct: 70,
     brackets: [
       { upTo: 30_000, ratePct: 0.5 },
@@ -179,7 +184,7 @@ export const TAX_2027_PROVISIONAL: TaxRules = {
     creditMaxAmount: 800,
   },
   provisional: true,
-  verify: [...TAX_2026.verify, 'comprehensive.residentDeduction', 'comprehensive.taxThreshold', 'comprehensive.fairRatioPct'],
+  verify: [...TAX_2026.verify, 'comprehensive.residentDeduction', 'comprehensive.taxThreshold', 'comprehensive.jointDeduction', 'comprehensive.fairRatioPct'],
 };
 
 /** 2028년: 종부세 단일 세율표·거주 공제만, 양도세 공제 보유 2%+거주 6% (한도 20억) */

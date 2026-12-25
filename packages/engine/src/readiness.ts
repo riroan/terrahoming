@@ -18,6 +18,8 @@ export interface Readiness {
   /** 필요 현금 대비 보유 현금 비율 (%) */
   cashProgressPct: number;
   checks: ReadinessCheck[];
+  /** 고금리 빚을 갚으면 주담대 한도도 느는지 */
+  debtLimits: boolean;
 }
 
 export const READINESS_STAGES: Record<ReadinessStage, string> = {
@@ -54,12 +56,15 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
   const cashProgressPct = r.cashNeeded > 0 ? Math.min(100, (Math.max(0, input.cash) / r.cashNeeded) * 100) : 100;
   const highDebt = input.creditBalance > 0 && input.creditRatePct >= highRate;
 
+  // DSR이 막고 있을 때만 빚을 갚으면 주담대가 는다 (LTV·총액 한도가 막으면 그대로)
+  const debtLimits = highDebt && r.binding === 'dsr';
+
   const checks: ReadinessCheck[] = [
     {
       id: 'debt',
       label: '고금리 빚 없음',
       ok: !highDebt,
-      detail: highDebt ? `금리 ${input.creditRatePct}% 신용대출 ${formatManwon(input.creditBalance)}원. 갚으면 DSR 여유도 늘어나요.` : '고금리 신용대출이 없어요.',
+      detail: highDebt ? `금리 ${input.creditRatePct}% 신용대출 ${formatManwon(input.creditBalance)}원.${debtLimits ? ' 갚으면 DSR 여유도 늘어나요.' : ''}` : '고금리 신용대출이 없어요.',
     },
     {
       id: 'seed',
@@ -98,7 +103,7 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
   let next: string;
   if (!ok('debt')) {
     stage = 1;
-    next = '고금리 신용대출부터 갚으세요. 이자를 아끼고 주담대 한도도 늘어나요.';
+    next = debtLimits ? '고금리 신용대출부터 갚으세요. 이자를 아끼고 주담대 한도도 늘어나요.' : '고금리 신용대출부터 갚아 이자를 아끼세요.';
   } else if (!ok('seed')) {
     stage = 2;
     next = '매달 저축액을 정해 종잣돈을 모으세요.';
@@ -112,5 +117,5 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
     stage = 5;
     next = '숫자로는 준비됐어요. 계약 전에 확인할 것을 챙기세요.';
   }
-  return { stage, title: READINESS_STAGES[stage], next, cashProgressPct, checks };
+  return { stage, title: READINESS_STAGES[stage], next, cashProgressPct, checks, debtLimits };
 }

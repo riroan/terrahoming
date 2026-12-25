@@ -77,6 +77,6 @@ export function purchaseSchedule(r: PurchaseResult, cash: number, opts: Schedule
   });
 
   const early = cash - Math.max(0, lateCash);
-  const firstShortfall = steps.find((s) => s.cashUsedToDate > (s.id === 'deposit' || s.id === 'middle' ? early : cash) + 1e-6)?.id ?? null;
+  const firstShortfall = steps.find((s) => s.cashUsedToDate > (s.id === 'deposit' || s.id === 'middle' ? early : cash) + 0.5)?.id ?? null;
   return { steps, cashBeforeLoan: deposit + middle, firstShortfall };
 }

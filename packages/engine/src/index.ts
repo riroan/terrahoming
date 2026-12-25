@@ -20,7 +20,7 @@ export {
   purchaseCosts,
   interiorCost,
 } from './costs';
-export { calcPurchase, maxAffordablePrice } from './purchase';
+export { calcPurchase, maxAffordablePrice, priceWall, type PriceWall } from './purchase';
 export { presaleSchedule, type MiddleWay, type PresaleSchedule, type PresaleStep } from './presaleSchedule';
 export { tenantPurchase, type TenantPurchase, type TenantPurchaseOptions } from './tenantPurchase';
 export { priceCliffs, type PriceCliff } from './cliffs';
@@ -48,6 +48,7 @@ export { SUBSCRIPTION_SCORE } from './rules/subscription';
 export { PAYROLL_2026, PAYROLL_2027, payrollRulesOn, type PayrollRules } from './rules/payroll';
 export { compareLoanOffers, type LoanOffer, type OfferResult } from './offers';
 export { takeHomePay, grossFromNet, annualIncomeTax, postPurchaseBudget, type TakeHome, type BudgetInput, type Budget } from './payroll';
+export { ownershipCompare, jointHoldingTax, jointSaleTax, type OwnershipInput, type OwnershipCost, type OwnershipCompare } from './ownership';
 export { giftTax, familyLoan, subscriptionScore, subscriptionScoreIn, type GiftInput, type GiftResult, type FamilyLoanResult, type SubscriptionInput, type SubscriptionScore } from './family';
 export { refinance, type RefinanceInput, type RefinanceResult } from './refinance';
 export {

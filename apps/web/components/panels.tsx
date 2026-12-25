@@ -43,7 +43,9 @@ const nearJune1 = (d: Date) => (d.getMonth() === 4 && d.getDate() >= 15) || (d.g
 const LIMIT_NAME = { ltv: 'LTV', cap: '총액 한도', dsr: 'DSR', budget: '내 월 상환 상한' } as const;
 
 /* ───────── 한도 늘리는 방법 ───────── */
-export function LeversPanel({ input, rules, result, onApply, ownCash = input.cash }: {
+export function LeversPanel({ input, rules, result, onApply, ownCash = input.cash, reverse = false }: {
+  /** '얼마짜리까지 되나': 방법마다 살 수 있는 가장 비싼 집의 대출을 견준다 */
+  reverse?: boolean;
   input: PurchaseInput;
   /** 신용대출을 갚는 데 쓸 수 있는 현금 (기존 집 판 돈은 잔금 때 들어오므로 뺀다) */
   ownCash?: number;
@@ -51,7 +53,7 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
   result: PurchaseResult;
   onApply: (patch: Partial<PurchaseInput>) => void;
 }) {
-  const levers = useMemo(() => findLevers(input, rules), [input, rules]);
+  const levers = useMemo(() => findLevers(input, rules, reverse), [input, rules, reverse]);
   const patchOf: Partial<Record<string, Partial<PurchaseInput>>> = {
     fixedRate: { rateType: 'fixed' },
     periodicRate: { rateType: 'periodic' },
@@ -96,7 +98,7 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
           const lower = i > 0 ? rules.capTiers[i - 1] : undefined;
           return lower && lower[0] !== null ? ` 집값을 ${won(lower[0])} 이하로 낮추면 총액 한도가 ${won(lower[1])}으로 커져요.` : null;
         })()}
-        {result.binding === 'ltv' && (result.cashGap >= 0 ? ' 지금 현금으로 이 집을 살 수 있어 대출을 더 늘릴 필요는 없어요.' : ' LTV는 집값에 비례하므로 현금을 더 모으는 것이 유일한 방법이에요.')}
+        {result.binding === 'ltv' && (reverse ? ' 현금을 더 모아야 더 비싼 집을 살 수 있어요.' : result.cashGap >= 0 ? ' 지금 현금으로 이 집을 살 수 있어 대출을 더 늘릴 필요는 없어요.' : ' LTV는 집값에 비례하므로 현금을 더 모으는 것이 유일한 방법이에요.')}
         {result.binding === 'budget' && ' 직접 정한 월 상환 상한을 높이거나 비워 두면 규제 한도까지 볼 수 있어요.'}
       </p>
     );
@@ -125,7 +127,9 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
                 <span className="num font-bold text-brick">+{won(l.gain)}</span>
                 <span className="num text-sm text-mute">→ {won(l.loan)}</span>
               </p>
-              {(Math.abs(priceGain[l.id] ?? 0) >= 1 || l.cashCost > 0) && (
+              {!patchOf[l.id] ? (
+                <p className="mt-0.5 text-sm text-mute">지금 보유 현금으로는 {won(l.cashCost)}을 갚을 수 없어요.</p>
+              ) : (Math.abs(priceGain[l.id] ?? 0) >= 1 || l.cashCost > 0) && (
                 <p className="mt-0.5 text-sm tabular-nums">
                   {l.cashCost > 0 && <span className="text-mute">현금 −{won(l.cashCost)} · </span>}
                   {(priceGain[l.id] ?? 0) >= 1 ? (

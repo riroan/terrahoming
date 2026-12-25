@@ -34,7 +34,7 @@ import { yearEndProfile } from '@/lib/yearEndProfile';
 /** 전세보증보험 기본 보증료율 (연 %, 보증금 기준) */
 const DEPOSIT_INSURANCE_PCT = 0.12;
 
-const Check = ({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: (v: boolean) => void }) => (
+export const Check = ({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: (v: boolean) => void }) => (
   <label htmlFor={id} className="flex min-h-11 min-w-0 items-center gap-2 text-[15px]">
     <input id={id} type="checkbox" className="h-5 w-5 shrink-0 accent-brick" checked={checked} onChange={(e) => onChange(e.target.checked)} />
     <span className="min-w-0">{label}</span>

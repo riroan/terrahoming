@@ -8,7 +8,7 @@ import { useToday } from '@/lib/useToday';
 import {
   DEAL_RULES,
   LEASE_RULES,
-  affordableByCash,
+  priceWall, type PriceWall, affordableByCash,
   affordableByRegion,
   DEFAULT_SCHEDULE,
   formatManwon as won,
@@ -33,7 +33,7 @@ export const PREPAY_FEE_PCT = 0.6;
 export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onForward, saveHint }: { /** 현금이 모자랄 때: n년 안에 모으려면 매달 얼마 */ saveHint?: { years: number; monthly: number; pctOfIncome: number | null } | null; r: Readiness; onGo: (tab: 'savings' | 'levers' | 'checklist' | 'policy') => void; /** 정책대출이 의미 있는 조건(무주택, 9억 이하)인지 */ policyRelevant?: boolean; /** '얼마짜리까지' 모드면 그 최대 매매가 (이 단계는 그 집값 기준이라 늘 살 수 있음으로 나온다) */ maxPrice?: number; onForward?: () => void }) {
   const stages = [1, 2, 3, 4, 5] as ReadinessStage[];
   const action: Record<ReadinessStage, ['savings' | 'levers' | 'checklist' | 'policy', string] | null> = {
-    1: ['levers', '한도 늘리기 보기'],
+    1: r.debtLimits ? ['levers', '한도 늘리기 보기'] : null,
     2: ['savings', '저축 로드맵 보기'],
     3: policyRelevant ? ['policy', '정책대출 확인'] : ['levers', '한도 늘리기 보기'],
     4: ['levers', '대안 보기'],
@@ -247,7 +247,13 @@ const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
 /** 은행이 열어야 하는 날 (계약금 송금, 잔금·대출 실행) */
 const BANK_DAY_ITEMS = new Set(['deposit', 'balance', 'p-contract']);
 
-export { addDays as addDealDays, fmt as fmtDealDate, isWeekend };
+/** 해가 없으면 헷갈리는 날(열 달 넘게 남았거나 두 달 넘게 지난 날)에는 연도를 붙인다 */
+const fmtFar = (d: Date) => {
+  const days = (d.getTime() - Date.now()) / 86_400_000;
+  return `${days > 300 || days < -60 ? `${d.getFullYear()}년 ` : ''}${fmt(d)}`;
+};
+
+export { addDays as addDealDays, fmtFar as fmtDealDate, isWeekend };
 export { DEAL_DATES_EVENT, loadDealDates, saveDealDates, type CurrentHome } from '@/lib/dealDates';
 
 export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput; /** 돌려받을 전·월세 보증금이 있는지 (없으면 보증금·이사 날짜 항목을 뺀다) */ renting?: boolean }) {
@@ -619,6 +625,10 @@ function monthsBetween(a: string, b: string) {
   return (by! - ay!) * 12 + (bm! - am!);
 }
 
+/** 총액 한도 구간 끝에 걸렸을 때: 왜 더 비싼 집이 안 되는지 */
+export const wallText = (w: PriceWall) =>
+  `${won(w.price)}을 넘는 집은 대출 총액 한도가 ${won(w.capBelow)}에서 ${won(w.capAbove)}으로 줄어요. 현금이 ${won(Math.ceil(w.cashToPass / 100) * 100)}이 될 때까지는 ${won(w.price)}이 최대예요.`;
+
 /* ───────── 보유 현금별 최대 매매가 ───────── */
 export function CashLadder({ input, rules, extraNote }: { input: PurchaseInput; rules: RuleSet; /** 보유 현금에 더한 돈 설명 (보증금·집 판 돈) */ extraNote?: string }) {
   const rows = useMemo(() => {
@@ -626,6 +636,11 @@ export function CashLadder({ input, rules, extraNote }: { input: PurchaseInput; 
     return affordableByCash(rest, rules);
   }, [input, rules]);
   const topPrice = Math.max(0, ...rows.map((r) => r.price));
+  // 현금을 더 모아도 집값이 그대로인 줄이 있으면 총액 한도 구간에 걸린 것
+  const wall = useMemo(() => {
+    const at = rows.find((r, i) => r.price > 0 && rows[i + 1]?.price === r.price)?.price;
+    return at ? priceWall(input, at, rules) : null;
+  }, [rows, input, rules]);
   return (
     <section aria-label="보유 현금별로 살 수 있는 집값" className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
       <h2 className="flex items-center gap-0.5 text-base font-bold">
@@ -669,6 +684,7 @@ export function CashLadder({ input, rules, extraNote }: { input: PurchaseInput; 
       </div>
       {(() => {
         // 모든 단계에서 대출이 같으면 현금이 느는 만큼(세금 몫을 빼고)만 집값이 오른다
+        if (wall) return <p className="mt-2 text-[13px] text-mute">{wallText(wall)}</p>;
         const lent = rows.filter((r) => r.loan > 0);
         if (lent.length < 2 || lent.some((r) => r.loan !== lent[0]!.loan)) return null;
         return (

@@ -7,7 +7,8 @@ import type { Bracket } from './tax';
  * - 가족 간 차용: 적정이자율 4.6%와 실제 이자의 차이가 연 1천만 원 미만이면 증여로 보지 않음
  */
 export interface GiftRules {
-  deduction: { adultChild: number; minorChild: number; marriageBirth: number };
+  /** spouse: 배우자 (10년 합산) */
+  deduction: { adultChild: number; minorChild: number; marriageBirth: number; spouse: number };
   brackets: Bracket[];
   filingCreditPct: number;
   loan: { appropriateRatePct: number; exemptGapPerYear: number };
@@ -15,7 +16,7 @@ export interface GiftRules {
 }
 
 export const GIFT_2026: GiftRules = {
-  deduction: { adultChild: 5_000, minorChild: 2_000, marriageBirth: 10_000 },
+  deduction: { adultChild: 5_000, minorChild: 2_000, marriageBirth: 10_000, spouse: 60_000 },
   brackets: [
     { upTo: 10_000, ratePct: 10 },
     { upTo: 50_000, ratePct: 20 },
