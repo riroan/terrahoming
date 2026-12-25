@@ -168,3 +168,9 @@ describe('몇 년 뒤 청약 가점', () => {
     expect(s.homeless).toBe(4); // 31세: 1년 → 2 × (1 + 1)
   });
 });
+
+test('n년 뒤 가점: 집을 판 뒤 무주택 기간도 같이 는다', () => {
+  const i = { age: 40, married: true, marriedYears: 12, homelessYears: 3, dependents: 2, accountYears: 5 };
+  expect(subscriptionScoreIn(i, 5)).toEqual(subscriptionScore({ ...i, age: 45, marriedYears: 17, homelessYears: 8, accountYears: 10 }));
+  expect(subscriptionScoreIn(i, 5).homeless).toBe(18);
+});

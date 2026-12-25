@@ -234,6 +234,14 @@ test("금리 +2%p: 첫 화면·준비 점검·한 달 살림(calcPurchase)과 '�
   for (let m = 0; m < wait; m++) left -= pay - (left * x.ratePct) / 1200;
   near(r.monthlyPaymentPlus2, rateType === 'fixed' ? pay : payment(left, x.ratePct + 2, months - wait), x);
   near(monthlyAfterRateChange(r.loan, x.ratePct, r.termYears, rateType, 0), pay, x);
+  // '금리가 n%까지 오르면 월소득의 40%': 그 금리를 넣으면 딱 40%다
+  const shock = rateShock(r.loan, x.ratePct, r.termYears, rateType, x.annualIncome);
+  expect(shock.rows.map((k) => k.ratePct)).toEqual(shock.rows.map((k) => Math.max(0, x.ratePct + k.deltaPct)));
+  const at = (pct: number) => (payment(left, pct, months - wait) * 1200) / x.annualIncome;
+  if (rateType !== 'fixed' && r.loan > 0 && months > wait) {
+    if (shock.maxRatePct === null) expect(at(29.9)).toBeLessThan(40);
+    else if (shock.maxRatePct > 0) near(at(shock.maxRatePct), 40, x);
+  }
 }));
 
 test('매수 vs 주식: 닫힌 식(넣은 돈마다의 미래가치 합)과 계좌별 세금', () => many(400, () => {

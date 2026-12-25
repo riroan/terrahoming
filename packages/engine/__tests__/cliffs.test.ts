@@ -1,4 +1,4 @@
-import { COST_RULES, basicAcquisitionRatePct, brokerageFee, getRuleSetById, priceCliffs, stampDuty, type PurchaseInput } from '../src';
+import { COST_RULES, basicAcquisitionRatePct, brokerageFee, calcPurchase, getRuleSetById, priceCliffs, stampDuty, type PurchaseInput } from '../src';
 
 const rules = getRuleSetById('2026H2');
 const rich: PurchaseInput = {
@@ -65,4 +65,8 @@ describe('부대비용 규칙 (COST_RULES)', () => {
     // 상한이 없으면 1억 단위로 수천만 번을 돌아 이 테스트가 끝나지 않는다
     expect(priceCliffs({ ...rich, price: 9_000_000_000_000 }, rules)).toEqual([]);
   });
+});
+
+test('경계로 깎았을 때 줄어드는 현금은 두 값을 따로 계산한 차이와 같다', () => {
+  for (const c of priceCliffs(rich, rules)) expect(c.cashSaved).toBeCloseTo(calcPurchase(rich, rules).cashNeeded - calcPurchase({ ...rich, price: c.price }, rules).cashNeeded, 6);
 });

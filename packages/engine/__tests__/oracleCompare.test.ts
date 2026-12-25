@@ -1,5 +1,5 @@
 import {
-  TAX_2026, buyVsInvest, calcPurchase, capitalGainsOnSale, compareLoanOffers, getRuleSetById, holdingTax, refinance, rentVsBuy, requiredMonthlySaving, savingsPlan, type Region,
+  PAYROLL_2026, TAX_2026, buyVsInvest, calcPurchase, capitalGainsOnSale, compareLoanOffers, getRuleSetById, holdingTax, refinance, rentVsBuy, requiredMonthlySaving, savingsPlan, type Region,
 } from '../src';
 
 /** 독립 검산 (비교 도구): 달마다 굴리는 엔진을, 낸 돈마다의 미래가치를 더하는 닫힌 식으로 따로 계산해 맞춰 본다 */
@@ -161,4 +161,24 @@ test('저축 로드맵: 닫힌 식으로 모은 돈, 필요한 저축액은 1만
     if (need > 0) expect(enough(need - 1)).toBeNull();
     expect(savingsPlan(x, { ...plan, monthlySaving: need, maxMonths: months }, R).months).toBe(enough(need));
   }
+});
+
+test('매수 vs 주식: 이자·수익률이 0이면 빚을 지든 갚든 순자산 = 들어온 돈 − 나간 돈', () => {
+  let indebted = 0;
+  for (let k = 0; k < 400; k++) {
+    const x = { ...buyer(), ratePct: 0, rateType: 'fixed' as const };
+    const r = calcPurchase(x, R);
+    const years = int(1, 20);
+    const cash = r.cashNeeded + pick([0, int(0, 3000)]);
+    const monthlyBudget = int(20, 400);
+    const yearEnd = rand() < 0.5 ? { annualIncome: 7_000, assessed: 40_000, over85: false, termYears: 30, rateType: 'fixed' as const, payroll: PAYROLL_2026 } : undefined;
+    const i = { years, priceGrowthPct: real(-3, 4), stockReturnPct: 0, account: 'domestic' as const, cash, ratePct: 0, deposit: int(0, 120000), monthlyRent: pick([0, int(20, 500)]), jeonseLoanRatePct: 0, rentGrowthPct: real(-5, 6), extraMonthlyCost: pick([0, 20]), adjustedAtPurchase: false, monthlyBudget, budgetGrowthPct: 0, yearEnd };
+    const o = buyVsInvest(r, i);
+    const came = cash + monthlyBudget * 12 * years;
+    near('빌린 쪽', o.invest.net, came - r.costs.moving - o.invest.brokerage - o.invest.rentPaid + o.invest.refund, i);
+    const repaid = r.loan - o.buy.loanLeft;
+    near('산 쪽', o.buy.net, o.buy.salePrice - o.buy.loanLeft - o.buy.saleCost + came - r.cashNeeded - repaid - o.buy.holdingTaxPaid - i.extraMonthlyCost * 12 * years + o.buy.refund, i);
+    if (o.buy.net < o.buy.salePrice - o.buy.loanLeft - o.buy.saleCost) indebted++;
+  }
+  expect(indebted).toBeGreaterThan(50); // 빚이 생기는 경우를 충분히 봤는지
 });
