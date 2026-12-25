@@ -49,11 +49,11 @@ export function buildIcs(events: DayEvent[], now = new Date()): string {
       `DTEND;VALUE=DATE:${nextDay(e.date)}`,
       `SUMMARY:${esc(e.title)}`,
       ...(e.description ? [`DESCRIPTION:${esc(e.description)}`] : []),
-      // 하루 전에 알림
+      // 전날 오전 9시에 알림 (하루짜리 일정은 0시에 시작한다. -P1D면 전날 자정에 울린다)
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
       `DESCRIPTION:${esc(e.title)}`,
-      'TRIGGER:-P1D',
+      'TRIGGER:-PT15H',
       'END:VALARM',
       'END:VEVENT',
     );
