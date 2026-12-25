@@ -1,6 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { sharedStore } from './sharedStore';
 
 /**
  * '살까 말까' 화면의 두 비교(전월세 vs 매수, 매수 vs 주식)가 같이 쓰는 가정: 전세(월세) 보증금·월세·전세대출 금리·집값 상승률.
@@ -20,16 +21,21 @@ const DEFAULTS: DecideShared = { deposit: null, monthlyRent: 0, jeonseRate: 4, g
 
 let cur: DecideShared = DEFAULTS;
 let loaded = false;
-const subs = new Set<() => void>();
+/** 저장이 막힌 브라우저: 기억해 둔 것이 유일한 값이라 버리면 안 된다 */
+let blocked = false;
+const { subscribe, notify } = sharedStore(KEY, () => {
+  if (!blocked) loaded = false;
+});
 
 function load() {
   if (loaded || typeof window === 'undefined') return;
   loaded = true;
+  let next = DEFAULTS;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<DecideShared> | null;
     const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
     if (s && typeof s === 'object')
-      cur = {
+      next = {
         deposit: typeof s.deposit === 'number' && s.deposit >= 0 ? s.deposit : null,
         monthlyRent: Math.max(0, num(s.monthlyRent, 0)),
         jeonseRate: num(s.jeonseRate, DEFAULTS.jeonseRate),
@@ -39,25 +45,26 @@ function load() {
   } catch {
     /* 무시 */
   }
+  // 값이 같으면 그대로 둔다 (다시 읽을 때마다 새 객체면 화면을 끝없이 다시 그린다)
+  if (JSON.stringify(next) !== JSON.stringify(cur)) cur = next;
 }
 
 export function setDecideShared(patch: Partial<DecideShared>) {
+  if (!blocked) loaded = false; // 다른 창에서 바꾼 값을 덮어쓰지 않게 다시 읽어 합친다
   load();
   cur = { ...cur, ...patch };
   try {
     localStorage.setItem(KEY, JSON.stringify(cur));
+    blocked = false;
   } catch {
-    /* 무시 */
+    blocked = true; // 이 화면에서만 기억한다
   }
-  for (const f of subs) f();
+  notify();
 }
 
 export function useDecideShared(): DecideShared {
   return useSyncExternalStore(
-    (f) => {
-      subs.add(f);
-      return () => subs.delete(f);
-    },
+    subscribe,
     () => {
       load();
       return cur;

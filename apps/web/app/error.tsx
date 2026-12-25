@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useTransition } from 'react';
 import { StandalonePage } from '@/components/BrandMark';
+import { track } from '@/components/Usage';
 
 const RELOADED_KEY = 'homeready.chunkReload';
 
@@ -23,6 +24,8 @@ function reloadOnce() {
 
 export default function Error({ error, reset }: { error: Error; reset: () => void }) {
   useEffect(() => {
+    // 여기서 잡은 오류는 window의 error 이벤트로 오지 않아 직접 센다
+    track('error', `page: ${error.message}`);
     if (isMissingFile(error) && navigator.onLine) reloadOnce();
   }, [error]);
   const router = useRouter();
