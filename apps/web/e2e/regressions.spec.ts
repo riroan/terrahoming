@@ -318,6 +318,10 @@ test('분양 대금 나눠 내기: 돌려받을 보증금은 계약금·중도�
   await retype(page, '#cash', '20000');
   await expect(box).toContainText('지금 현금으로 낼 수 있어요');
   await expect(box).toContainText('지금 현금으로는 7,000만 모자라요');
+  // 입주까지 모아야 하는데 '5년 안에 모으려면'이라고 하지 않는다
+  await retype(page, '#leaseDeposit', '0');
+  await expect(box).toContainText(/입주\(보통 2~3년 뒤\) 전까지 .+을 더 마련해야 해요/);
+  await expect(page.getByText(/5년 안에 모으려면/)).toHaveCount(0);
 });
 
 test('돈 내는 일정: 분양 일정을 캘린더 파일로 (회차마다 하나, 이미 지난 날은 뺀다)', async ({ page }) => {

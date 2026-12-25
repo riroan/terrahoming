@@ -649,7 +649,8 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const ready = readiness(effectiveInput, result);
   // 현금이 모자라는 단계면 결과 안내에 '5년 안에 모으려면 매달 얼마' (저축 로드맵과 같은 가정)
   const saveHint = useMemo(() => {
-    if (mode !== 'forward' || (ready.stage !== 2 && ready.stage !== 3) || !(effectiveInput.price > 0)) return null;
+    // 분양은 5년이 아니라 입주까지 모아야 한다: '분양 대금 나눠 내기'와 날짜별 일정이 따로 말한다
+    if (mode !== 'forward' || effectiveInput.presale || (ready.stage !== 2 && ready.stage !== 3) || !(effectiveInput.price > 0)) return null;
     const monthly = requiredMonthlySaving(effectiveInput, SAVINGS_ASSUME, 60, rules);
     const mi = effectiveInput.annualIncome / 12;
     const pct = mi > 0 ? Math.round((monthly / mi) * 100) : null;
