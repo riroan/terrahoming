@@ -115,7 +115,7 @@ function useNumberField(value: number | null, onChange: (v: number) => void, onC
       setText(t);
       if (t.trim() === '') {
         if (onClear) onClear();
-        else if (!required) onChange(0);
+        else if (!required) onChange(Math.max(min, 0));
         return;
       }
       const n = parse(t);

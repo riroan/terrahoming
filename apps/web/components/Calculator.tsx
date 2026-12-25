@@ -1138,7 +1138,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               options={[['none', '안 함'], ['partial', `부분 수리 (평당 ${COST_RULES.interiorPerPyeong.partial}만)`], ['full', `전체 수리 (평당 ${COST_RULES.interiorPerPyeong.full}만)`]] as const}
               onChange={(v) => set('interior', v === 'none' ? undefined : v)}
             />
-            {input.interior && <NumberInput id="areaM2" label="전용면적" unit="㎡" value={input.areaM2 ?? 84} step={1} onChange={(v) => set('areaM2', v)} />}
+            {input.interior && <NumberInput id="areaM2" label="전용면적" unit="㎡" value={input.areaM2 ?? 84} step={1} min={1} onChange={(v) => set('areaM2', v)} />}
             </div>
           </details>
           <label className="flex min-h-11 items-center gap-2 text-[15px] sm:col-span-2">

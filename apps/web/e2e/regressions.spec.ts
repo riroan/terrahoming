@@ -147,3 +147,17 @@ test('정책대출: 소득으로 보면 덜 나올 수 있을 때 알리고, 소
   await expect(page.getByText(/까지 빌릴 수 있어요/).first()).toBeVisible();
   await expect(page.getByText(/다만 소득으로 보면/)).toHaveCount(0);
 });
+
+test('전용면적을 0이나 빈칸으로 두면 최솟값으로 맞추고, 새로고침해도 같은 값이다', async ({ page }) => {
+  await open(page, { 'homeready.calculator.v2': saved({ interior: 'full', areaM2: 59 }) });
+  const area = page.locator('#areaM2');
+  await expect(area).toHaveValue('59');
+  for (const v of ['0', '']) {
+    await area.fill(v);
+    await area.blur();
+    await expect(area).toHaveValue('1');
+    await page.reload();
+    await page.locator('[data-ready]').waitFor({ state: 'attached' });
+    await expect(area).toHaveValue('1');
+  }
+});
