@@ -26,8 +26,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ lawd: string }>
         summary: summarizeTrades(trades, 30),
         jeonse: rents ? summarizeJeonse(rents, trades) : null,
         signals: marketSignals(year ?? trades),
-        // 단지 찾기용. 단지마다 최근 40건까지만
-        complexes: groupByComplex(trades).map((c) => ({ ...c, trades: c.trades.slice(0, 40) })),
+        // 단지 찾기용. 화면이 면적별 중앙값·건수·기간 안 최고가를 여기서 세므로 자르지 않는다 (대단지는 한 해 수백 건)
+        complexes: groupByComplex(trades),
       },
       // 전월세만 실패했으면 브라우저에 오래 두지 않는다 (서버는 1분 뒤 다시 시도)
       { headers: { 'cache-control': rents ? 'public, max-age=1800' : 'public, max-age=60' } },

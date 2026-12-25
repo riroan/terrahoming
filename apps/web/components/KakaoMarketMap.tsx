@@ -119,7 +119,8 @@ export function useStored<T>(key: string, init: T, ok: (x: unknown) => boolean =
     try {
       const s: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
       if (Array.isArray(init)) {
-        if (Array.isArray(s)) setV(s.filter(ok) as T);
+        // 지워졌으면(모두 지우기·가져오기) 화면의 목록도 비운다. 남겨 두면 다음에 담을 때 지운 목록이 되살아난다
+        setV((Array.isArray(s) ? s.filter(ok) : init) as T);
       } else if (s !== null && typeof s === typeof init) setV((typeof init === 'object' ? { ...init, ...(s as object) } : s) as T);
     } catch {}
   };
@@ -243,7 +244,7 @@ export function useCardFocus(box: React.RefObject<HTMLDivElement | null>, card: 
   };
 }
 
-export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false, search = false, onSdkError, leading, watch, setWatch, focus, onGu, corner }: {
+export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false, search = false, onSdkError, leading, watch, setWatch, focus, onFocusDone, onGu, corner }: {
   jsKey: string;
   type: 'apt' | 'villa';
   maxPrice: number;
@@ -261,6 +262,8 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   setWatch: (w: Watched[]) => void;
   /** 이 단지로 옮겨 카드를 연다 (seq가 바뀔 때마다) */
   focus?: { item: Item; seq: number } | null;
+  /** focus로 옮겼다 (비워 두지 않으면 지도를 다시 열 때 또 그 단지로 간다) */
+  onFocusDone?: () => void;
   /** 구를 누르거나 단지를 열면 그 구 코드 (지도 아래 구 시세가 따라간다) */
   onGu?: (lawd: string) => void;
   /** 지도 오른쪽 아래에 띄울 것 (지도 아래로 내려가는 버튼 등, 단지 카드가 열리면 숨긴다) */
@@ -346,16 +349,28 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   // 관심 단지 카드를 열어 최근 거래를 봤으면 '새 거래' 표시를 지운다
   useEffect(() => {
     const top = deals[0]?.date;
-    if (!picked || !top) return;
+    if (!picked) return;
+    if (!top) {
+      // 담을 때 본 거래가 모두 해제됐으면(최근 거래가 하나도 없음) 그 값을 지운다. 열두 달이 지나 빠진 것은 둔다
+      const gone = watch.find((x) => x.id === picked.id);
+      const since = new Date(Date.now() - 330 * 86_400_000).toISOString().slice(0, 10);
+      if (dealCount === 0 && gone?.lastPrice != null && (gone.lastDate ?? '') >= since) setWatch(watch.map((x) => (x.id === picked.id ? { ...x, lastPrice: null, lastArea: null, lastDate: null } : x)));
+      return;
+    }
     const w = watch.find((x) => x.id === picked.id);
     // 담은 값(저축 목표 고르기에도 쓴다)도 본 거래로 맞춘다
     const d = deals[0]!;
-    if (w && ((w.seen ?? '') < top || (w.lastDate ?? '') < top)) setWatch(watch.map((x) => (x.id === picked.id ? { ...x, seen: top, lastPrice: d.price, lastArea: d.areaM2, lastDate: d.date } : x)));
+    // 마지막 거래가 해제되면 날짜가 앞으로 돌아가므로 다르기만 하면 바꾼다
+    if (w && ((w.seen ?? '') < top || w.lastDate !== top || w.lastPrice !== d.price)) setWatch(watch.map((x) => (x.id === picked.id ? { ...x, seen: (x.seen ?? '') > top ? x.seen : top, lastPrice: d.price, lastArea: d.areaM2, lastDate: d.date } : x)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deals]);
+  }, [deals, dealCount]);
   // 단지 이름 검색 (아파트만: 빌라는 단지 좌표가 없다)
   const [q, setQ] = useState('');
-  const [found, setFound] = useState<Item[] | null | 'error'>(null);
+  const [result, setFound] = useState<{ q: string; items: Item[] | 'error' } | null>(null);
+  /** 지금 검색어의 결과 (새 결과가 오기 전에는 비운다. 앞 검색의 단지로 가지 않게) */
+  const found = result && result.q === q.trim() ? result.items : null;
+  // 결과가 오기 전에 Enter를 쳤으면 온 뒤에 첫 단지로 간다
+  const enter = useRef('');
   const [findTry, setFindTry] = useState(0);
   useEffect(() => {
     const t = q.trim();
@@ -363,7 +378,11 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
     const ctl = new AbortController();
     const timer = setTimeout(() => {
       fetchJson<{ items: Item[] }>(`/api/market/complexes?q=${encodeURIComponent(t)}`, ctl.signal)
-        .then((d) => setFound(d.items), () => !ctl.signal.aborted && setFound('error'));
+        .then((d) => {
+          setFound({ q: t, items: d.items });
+          if (enter.current === t && d.items[0]) goToRef.current(d.items[0]);
+          enter.current = '';
+        }, () => !ctl.signal.aborted && setFound({ q: t, items: 'error' }));
     }, 250);
     return () => {
       clearTimeout(timer);
@@ -381,12 +400,16 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
   // 지도 밖(관심 단지 목록)에서 고른 단지로 옮긴다. 지도를 아직 불러오는 중이면 불러온 뒤에
   const pendingFocus = useRef<Item | null>(null);
   const goToRef = useRef(goTo);
+  const onFocusDoneRef = useRef(onFocusDone);
+  onFocusDoneRef.current = onFocusDone;
   goToRef.current = goTo;
   useEffect(() => {
     if (!focus) return;
     setSnapshot(focus.item);
-    if (mapRef.current) goTo(focus.item);
-    else pendingFocus.current = focus.item;
+    if (mapRef.current) {
+      goTo(focus.item);
+      onFocusDone?.();
+    } else pendingFocus.current = focus.item;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.seq]);
   // 키가 작은 휴대폰에서는 지도 아래쪽이 화면 밖일 수 있어, 카드를 열면 화면 안으로 당긴다
@@ -407,6 +430,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
         if (pendingFocus.current) {
           goToRef.current(pendingFocus.current);
           pendingFocus.current = null;
+          onFocusDoneRef.current?.();
         }
         let seq = 0;
         refresh.current = () => {
@@ -542,7 +566,7 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
       <div className="flex flex-wrap items-start gap-x-3">
         {leading}
       {search && type === 'apt' && state === 'ok' && (
-        <form role="search" className="mb-2 min-w-[13rem] flex-1" onSubmit={(e) => { e.preventDefault(); if (Array.isArray(found) && found[0]) goTo(found[0]); }}>
+        <form role="search" className="mb-2 min-w-[13rem] flex-1" onSubmit={(e) => { e.preventDefault(); if (Array.isArray(found)) { if (found[0]) goTo(found[0]); } else enter.current = q.trim(); }}>
           <input
             type="search"
             aria-label="단지 이름으로 찾기"

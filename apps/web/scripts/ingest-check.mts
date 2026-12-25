@@ -122,6 +122,14 @@ const p1 = await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
 must(p1!.presale!.models === 1 && Number((await presale()).min_price) === 95000, '늦게 올라온 주택형·분양가를 다음 배치가 채운다');
 const p2 = await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
 must(p2!.presale!.models === 0, '분양가를 받은 공고는 다시 부르지 않는다');
+// 접수가 끝나지 않은 공고는 사흘에 한 번 분양가를 다시 받는다 (정정 공고)
+const kstDay = (d: number) => new Date(Date.now() + (9 + d * 24) * 3600_000).toISOString().slice(0, 10);
+for (const [id, notice, end] of [['8', -3, 1], ['9', -4, 1], ['10', -3, -1]] as const)
+  await exec("INSERT INTO presales (id, pblanc_no, kind, name, address, region, units, notice_date, receipt_end, models_json, min_price, updated_at) SELECT ?, ?, kind, '정정', address, region, units, ?, ?, '[]', 1, updated_at FROM presales WHERE id = '1'", [id, id, kstDay(notice), kstDay(end)]);
+await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
+const priceOf = async (id: string) => Number((await query('SELECT min_price FROM presales WHERE id = ?', [id]))[0]!.min_price);
+must((await priceOf('8')) === 95000 && (await priceOf('9')) === 1 && (await priceOf('10')) === 1, '접수 전·중인 공고만 사흘에 한 번 분양가를 다시 받는다');
+await exec("DELETE FROM presales WHERE id IN ('8', '9', '10')");
 // 정정 공고로 주소가 바뀌었거나 예전에 '일원'에서 잘려 엉뚱하게 잡힌 자리는 다시 찾고, 멀쩡한 자리는 그대로 둔다
 const spot = async (id: string) => Number((await query('SELECT lat FROM presales WHERE id = ?', [id]))[0]!.lat);
 await exec("INSERT INTO presales (id, pblanc_no, kind, name, address, region, units, notice_date, lat, lng, geocoded_at, updated_at) SELECT '2', '2', kind, '일원단지', '서울특별시 강남구 일원동 612', region, units, notice_date, 1, 1, '2025-01-01', updated_at FROM presales WHERE id = '1'");
@@ -135,6 +143,15 @@ const [ga] = await query("SELECT households, parking FROM complexes WHERE lawd =
 kaptAsked.length = 0;
 await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
 must(ga!.households === 500 && ga!.parking === 600 && !kaptAsked.includes('K1') && kaptAsked.includes('K3'), 'K-apt 단지 하나가 계속 실패해도 나머지를 받아 단지에 옮긴다');
+
+// 한 지번에 K-apt 단지가 여럿이면 이름이 같은 것으로, 없으면 세대수가 많은 것으로
+await exec("INSERT INTO kapt (kapt_code, lawd, dong, jibun, name, households, fetched_at) SELECT 'K8', lawd, dong, jibun, '가단지 임대', 9000, fetched_at FROM kapt WHERE kapt_code = 'K2'");
+await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
+const homes = async () => Number((await query("SELECT households FROM complexes WHERE lawd = '11680' AND name = '가단지'"))[0]!.households);
+const same = await homes();
+await exec("UPDATE kapt SET name = '옛이름' WHERE kapt_code = 'K2'");
+await runIngest({ maxCalls: 0, pauseMs: 0, months: 3 });
+must(same === 500 && (await homes()) === 9000, '한 지번에 K-apt 단지가 여럿이면 이름이 같은 것, 없으면 세대수가 많은 것');
 
 // 장애: 배치가 버티고, 있던 자료를 지키는지
 await exec("UPDATE molit_months SET row_count = 300, fetched_at = '2020-01-01'");

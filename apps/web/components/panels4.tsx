@@ -35,7 +35,7 @@ const Stat = ({ k, v, tone }: { k: string; v: string; tone?: 'ok' | 'bad' }) => 
 /* ───────── 자금 마련: 부모님 지원 ───────── */
 type Mode = 'gift' | 'loan' | 'mix';
 
-export function FundingPanel({ input, result, onApply }: { input: PurchaseInput; result: PurchaseResult; onApply: (addCash: number) => void }) {
+export function FundingPanel({ input, result, maxWith, onApply }: { input: PurchaseInput; result: PurchaseResult; /** '얼마짜리까지' 모드: 현금을 더하면 살 수 있는 최대 매매가 */ maxWith?: (addCash: number) => number; onApply: (addCash: number) => void }) {
   const [amount, setAmount] = useKept('parents.amount', 10_000);
   const [mode, setMode] = useKept<Mode>('parents.mode', 'mix', ['gift', 'loan', 'mix']);
   const [marriage, setMarriage] = useKept('parents.marriage', false);
@@ -102,9 +102,13 @@ export function FundingPanel({ input, result, onApply }: { input: PurchaseInput;
         <p className="flex items-center gap-0.5 text-sm text-mute">세금 내고 손에 쥐는 돈<Help term="증여·차용 기준">가족에게 빌린 돈은 은행 DSR에 들어가지 않지만, 규제지역이나 6억 이상 주택은 자금조달계획서에 적어야 하고, 규제지역은 증빙도 내요. 2026년 세법 기준 추정이에요. 증여 직후 주택을 사면 세무서가 자금 출처를 확인할 수 있으니 큰 금액이면 세무사와 상담하세요.</Help></p>
         <p className="flex flex-wrap items-baseline gap-x-2 text-[clamp(30px,4vw,44px)] font-extrabold leading-tight">
           <span className="num">{won(net)}원</span>
+          {maxWith ? (
+          <span className="num text-[0.45em] font-bold text-ok">반영하면 최대 매매가 {won(result.price)} → {won(maxWith(Math.round(net)))}</span>
+          ) : (
           <span className={`num text-[0.45em] font-bold ${gapAfter >= 0 ? 'text-ok' : 'text-brick'}`}>
             반영하면 현금 {gapAfter >= 0 ? `여유 ${won(gapAfter)}` : `부족 ${won(-gapAfter)}`}
           </span>
+          )}
         </p>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(8.5em,1fr))] sm:gap-3">
           <Stat k="증여로 받는 돈" v={won(giftPart)} />

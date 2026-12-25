@@ -107,9 +107,12 @@ export function PolicyPanel({ input, result, household, onHousehold, onTryPrice 
     }
     return out;
   }, [checks, input.owner, input.region, input.price, input.annualIncome, newlywed, newborn, dualIncome, netAssets, input.over85, singleAge]);
-  const best = checks.filter((c) => c.eligible).sort((a, b) => b.amount - a.amount)[0];
   // 상품 한도는 되지만 소득으로 보면(DTI) 그만큼 안 나올 수 있다
-  const byIncome = best ? policyIncomeCap(input.annualIncome, input.otherAnnualDebt + (input.creditBalance * input.creditRatePct) / 100, best.product.typicalRatePct, Math.min(input.termYears, 30)) : 0;
+  const years = Math.min(input.termYears, 30);
+  const incomeCap = (c: (typeof checks)[number]) => policyIncomeCap(input.annualIncome, input.otherAnnualDebt + (input.creditBalance * input.creditRatePct) / 100, c.product.typicalRatePct, years);
+  const loanOf = (c: (typeof checks)[number]) => Math.min(c.amount, incomeCap(c));
+  const best = checks.filter((c) => c.eligible).sort((a, b) => loanOf(b) - loanOf(a) || b.amount - a.amount)[0];
+  const byIncome = best ? incomeCap(best) : 0;
   // 미혼 1인 가구인데 나이가 비어 있으면 나이 조건으로 '해당 안 됨'을 띄우지 않고 먼저 채우게 한다
   const ageMissing = !newlywed && Boolean(household.single) && household.age === undefined;
 
@@ -188,16 +191,18 @@ export function PolicyPanel({ input, result, household, onHousehold, onTryPrice 
                   ))}
                 </ul>
               )}
-              {c.eligible && c.amount > 0 && (() => {
+              {c.eligible && c.amount > 0 && loanOf(c) <= 0 && c !== best && <p className="mt-1.5 text-sm font-bold text-brick">지금 소득으로는(DTI {POLICY_DTI_PCT}%) 받기 어려워요.</p>}
+              {c.eligible && loanOf(c) > 0 && (() => {
+                const loan = loanOf(c);
                 // 정책대출은 은행 주담대와 함께 받을 수 없어 이 대출만 쓴다고 본다
-                const years = Math.min(input.termYears, 30);
-                const monthly = annualPayment(c.amount, c.product.typicalRatePct, years) / 12;
-                const cash = Math.max(0, input.price - c.amount) + result.costs.total;
+                const monthly = annualPayment(loan, c.product.typicalRatePct, years) / 12;
+                const cash = Math.max(0, input.price - loan) + result.costs.total;
                 // 화면에 보이는 반올림 값끼리 뺀다 (53만 → 48만이 −4만으로 보이지 않게)
                 const dCash = Math.round(cash) - Math.round(result.cashNeeded);
                 const dMonthly = Math.round(monthly) - Math.round(result.monthlyPayment);
                 return (
                   <p className="mt-2 rounded-lg bg-stone px-3 py-2 text-sm tabular-nums">
+                    {loan < c.amount && <b className="block text-brick">소득으로 보면(DTI {POLICY_DTI_PCT}%) 약 {won(loan)}까지라 그만큼 빌린다고 봤어요.</b>}
                     이 대출로 사면 필요한 현금 <b>{won(cash)}</b>
                     {Math.abs(dCash) >= 1 && <span className={dCash > 0 ? 'text-brick' : 'text-ok'}> ({dCash > 0 ? '+' : '−'}{won(Math.abs(dCash))})</span>}
                     , 월 상환 <b>{won(monthly)}</b>
@@ -315,7 +320,9 @@ export function SalePanel({ sale, result, onChange }: { sale: SaleState; result:
         </p>
         ) : (
         <p className={`mt-2 border-l-[3px] px-3 py-1.5 text-sm ${result.totalTax === 0 ? 'border-ok bg-ok/10' : 'border-brick bg-brick-soft'}`}>
-          {result.exempt
+          {result.gain <= 0
+            ? '양도차익이 없어 양도세가 없어요.'
+            : result.exempt
             ? `1세대 1주택 비과세예요. 양도가액 ${won(cg.exemptPriceLimit)} 이하라 양도세가 없어요.`
             : result.exemptFailReason
               ? `${result.exemptFailReason}. 양도세 ${won(result.totalTax)}을 내요.`
@@ -356,6 +363,17 @@ export function SalePanel({ sale, result, onChange }: { sale: SaleState; result:
 export const HOLDING_KEY = 'homeready.holding.v1';
 /** 공시가격 ÷ 시세 (%): 보유 비용·한 달 살림·살까 말까가 같은 값을 쓴다 */
 export const useAssessedRatio = () => useKept<number>('holding.ratio', TAX_2026.assessedRatioPct);
+/** 저장해 둔 나이. 넣은 적이 없으면 청약 가점에 넣은 나이, 일부러 비웠으면 null (보유 비용·한 달 살림이 같이 쓴다) */
+export function savedHoldingAge(): number | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HOLDING_KEY) ?? 'null') as { age?: unknown } | null;
+    const sub = JSON.parse(localStorage.getItem('homeready.subscription.v1') ?? 'null') as { age?: unknown } | null;
+    const a = saved && 'age' in saved ? saved.age : sub?.age;
+    return typeof a === 'number' ? a : null;
+  } catch {
+    return null;
+  }
+}
 export function HoldingPanel({ input, result }: { input: PurchaseInput; result: PurchaseResult }) {
   const [ratio, setRatio] = useAssessedRatio();
   const [mgmt, setMgmtRaw] = useState(25);
@@ -366,10 +384,7 @@ export function HoldingPanel({ input, result }: { input: PurchaseInput; result: 
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(HOLDING_KEY) ?? 'null') as { age?: number; hold?: number; mgmt?: number } | null;
-      const sub = JSON.parse(localStorage.getItem('homeready.subscription.v1') ?? 'null') as { age?: number } | null;
-      // 일부러 비운 나이(null)는 청약 나이로 채우지 않는다
-      const a = saved && 'age' in saved ? saved.age : sub?.age;
-      if (typeof a === 'number') setAgeRaw(a);
+      setAgeRaw(savedHoldingAge());
       if (typeof saved?.hold === 'number') setHoldRaw(saved.hold);
       // 관리비는 '한 달 살림'과 같이 쓴다
       if (typeof saved?.mgmt === 'number' && saved.mgmt >= 0) setMgmtRaw(saved.mgmt);
@@ -526,22 +541,16 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
   const conversionPct = market?.jeonse && (market.jeonse.conversionPairs ?? 0) >= 5 ? (market.jeonse.conversionPct ?? 0) : 0;
   // 보증금·월세·전세대출 금리·집값 상승률은 아래 '매수 vs 주식'과 같이 쓴다 (기기에 기억)
   const shared = useDecideShared();
-  // 지도에서 고른 전월세로 왔으면 그 값으로 (prefill이 바뀌면 key로 다시 그린다)
-  // 넣기 전 첫 화면에서도 그 값으로 보이게, 넣을 때까지는 prefill을 쓴다
-  const [applied, setApplied] = useState(!prefill);
-  useEffect(() => {
-    if (prefill) setDecideShared({ deposit: prefill.deposit, monthlyRent: prefill.monthlyRent });
-    setApplied(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const monthlyRent = !applied && prefill ? prefill.monthlyRent : shared.monthlyRent;
+  // 지도에서 고른 전월세는 받을 때 한 번만 넣는다 (여기서 넣으면 다시 그릴 때마다 고친 값을 덮는다)
+  const monthlyRent = shared.monthlyRent;
   const setMonthlyRent = (n: number) => setDecideShared({ monthlyRent: Math.max(0, n) });
   const wolse = monthlyRent > 0;
   const [years, setYears] = useKept('rent.years', 5);
   const growth = shared.growth;
   const setGrowth = (n: number) => setDecideShared({ growth: n });
   const [opp, setOpp] = useKept('rent.opportunity', 3);
-  const deposit = (!applied && prefill ? prefill.deposit : shared.deposit) ?? Math.round((result.price * 0.55) / 1000) * 1000;
+  const autoDeposit = Math.round((result.price * 0.55) / 1000) * 1000;
+  const deposit = shared.deposit ?? autoDeposit;
   const setDeposit = (n: number) => setDecideShared({ deposit: n });
   const jeonseRate = shared.jeonseRate;
   const setJeonseRate = (n: number) => setDecideShared({ jeonseRate: n });
@@ -607,7 +616,7 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
       <div className="grid content-start gap-3">
         {prefill && <p className="text-sm text-mute">실거래로 채웠어요: {prefill.label}</p>}
         <div>
-          <MoneyInput id="rvb-deposit" label={wolse ? '같은 집 월세 보증금' : '같은 집 전세 보증금'} value={deposit} onChange={setDeposit} steps={[1000, 5000]} />
+          <MoneyInput id="rvb-deposit" label={wolse ? '같은 집 월세 보증금' : '같은 집 전세 보증금'} value={deposit} placeholder={`비우면 집값의 55%, ${autoDeposit.toLocaleString('ko-KR')}`} onChange={setDeposit} onClear={() => setDecideShared({ deposit: null })} steps={[1000, 5000]} />
           {result.price > 0 && deposit / result.price >= 0.8 && (
             <p className="mt-1 rounded-md bg-brick-soft px-2.5 py-1.5 text-[13px] text-brick" role="note">
               보증금이 집값의 {Math.round((deposit / result.price) * 100)}%예요. 집값이 조금만 내려도 돌려받기 어려울 수 있어요. 선순위 대출(등기부)과 전세보증보험 가입 가능 여부를 먼저 확인하세요.

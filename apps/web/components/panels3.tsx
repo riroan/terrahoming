@@ -26,6 +26,9 @@ import { Help, LineChart, MoneyInput, NumberInput, focusNext, span } from './ui'
 
 export const RATE_TYPE_NAME = { variable: '변동형', mixed: '혼합형', periodic: '주기형', fixed: '고정형' } as const;
 
+/** 중도상환수수료율 기본값 (%, 2025년부터 은행권 주담대는 대체로 0.5~0.7%대) */
+export const PREPAY_FEE_PCT = 0.6;
+
 /* ───────── 자산 준비 단계 ───────── */
 export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onForward, saveHint }: { /** 현금이 모자랄 때: n년 안에 모으려면 매달 얼마 */ saveHint?: { years: number; monthly: number; pctOfIncome: number | null } | null; r: Readiness; onGo: (tab: 'savings' | 'levers' | 'checklist' | 'policy') => void; /** 정책대출이 의미 있는 조건(무주택, 9억 이하)인지 */ policyRelevant?: boolean; /** '얼마짜리까지' 모드면 그 최대 매매가 (이 단계는 그 집값 기준이라 늘 살 수 있음으로 나온다) */ maxPrice?: number; onForward?: () => void }) {
   const stages = [1, 2, 3, 4, 5] as ReadinessStage[];
@@ -158,7 +161,7 @@ export function PrepayPanel({ input, result }: { input: PurchaseInput; result: P
   const [extra, setExtra] = useKept('prepay.extra', 50);
   const [lump, setLump] = useKept('prepay.lump', 0);
   const [lumpYear, setLumpYear] = useKept('prepay.lumpYear', 3);
-  const [fee, setFee] = useKept('prepay.fee', 0.6);
+  const [fee, setFee] = useKept('prepay.fee', PREPAY_FEE_PCT);
   const [free, setFree] = useKept('prepay.free', 0);
   const x = useMemo(
     () =>

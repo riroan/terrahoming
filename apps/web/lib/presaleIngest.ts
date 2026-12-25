@@ -59,16 +59,21 @@ export async function ingestPresales(opts: Partial<typeof PRESALE_DEFAULTS> & { 
     }
   }
 
-  // 주택형별 분양가: 아직 없는 공고만, 최근 공고부터. 공고보다 늦게 올라오기도 해서 분양가가 빈 공고는 공고일부터 14일까지 다시 받는다
+  // 주택형별 분양가: 아직 없는 공고만, 최근 공고부터. 공고보다 늦게 올라오기도 해서 분양가가 빈 공고는 공고일부터 14일까지 다시 받는다.
+  // 접수가 끝나지 않은 공고는 정정될 수 있어 사흘에 한 번 다시 받는다 (빈 공고를 먼저)
   const needModels = await query<RowDataPacket>(
-    'SELECT id, pblanc_no, kind FROM presales WHERE models_json IS NULL OR (min_price IS NULL AND notice_date >= ?) ORDER BY notice_date DESC LIMIT ?',
-    [ymd(new Date(now.getTime() - 14 * 86_400_000)), o.maxModelCalls],
+    `SELECT id, pblanc_no, kind, min_price FROM presales
+     WHERE models_json IS NULL OR (min_price IS NULL AND notice_date >= ?) OR (receipt_end >= ? AND MOD(DATEDIFF(?, notice_date), 3) = 0)
+     ORDER BY min_price IS NULL DESC, notice_date DESC LIMIT ?`,
+    [ymd(new Date(now.getTime() - 14 * 86_400_000)), ymd(now), ymd(now), o.maxModelCalls],
   );
   for (const r of needModels) {
     if (res.refused.includes(r.kind as PresaleKind)) continue;
     try {
       const models = await fetchModels(r.kind as PresaleKind, r.id as string, r.pblanc_no as string);
       const prices = models.map((m) => m.price).filter((v): v is number => v !== null);
+      // 다시 받은 것이 비었으면 전에 받은 분양가를 지우지 않는다
+      if (prices.length === 0 && r.min_price != null) continue;
       await exec('UPDATE presales SET models_json = ?, min_price = ?, max_price = ? WHERE id = ?', [
         JSON.stringify(models),
         prices.length ? Math.min(...prices) : null,

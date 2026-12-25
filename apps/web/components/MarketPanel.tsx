@@ -707,7 +707,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
     if (w.lawd) onGu(w.lawd);
     if (kakaoJsKey && !sdkFailed) {
       setView('kakao');
-      setMapFocus({ item: w, seq: (mapFocus?.seq ?? 0) + 1 });
+      setMapFocus({ item: w, seq: Date.now() });
     } else if (w.lawd) {
       // 카카오 지도가 없으면 구 시세의 단지 카드로
       const p = placeOfCode(w.lawd);
@@ -769,6 +769,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
             watch={mapWatch}
             setWatch={setMapWatch}
             focus={mapFocus}
+            onFocusDone={() => setMapFocus(null)}
             onGu={onGu}
             corner={
               <button

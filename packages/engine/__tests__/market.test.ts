@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { complexAreaStats, LAWD_CODES, searchWords, PYEONG_M2, REGULATED_AREAS, affordableUnits, vsComplexMedian, isPeriodHigh, withLotInName, priceHistogram, pairedChange, highJeonseUnits, searchComplexes, complexAreas, basePrice, jeonseKey, parseRentsXml, summarizeJeonse, districtOverview, groupByComplex, matchComplex, parseTradesXml, quantiles, recentDealMonths, shareAtOrBelow, summarizeTrades } from '../src';
+import { regionOf, complexAreaStats, LAWD_CODES, searchWords, PYEONG_M2, REGULATED_AREAS, affordableUnits, vsComplexMedian, isPeriodHigh, withLotInName, priceHistogram, pairedChange, highJeonseUnits, searchComplexes, complexAreas, basePrice, jeonseKey, parseRentsXml, summarizeJeonse, districtOverview, groupByComplex, matchComplex, parseTradesXml, quantiles, recentDealMonths, shareAtOrBelow, summarizeTrades } from '../src';
 
 const xml = readFileSync(join(__dirname, 'fixtures/apt-trade.xml'), 'utf8');
 
@@ -336,4 +336,10 @@ describe('complexAreaStats: 단지 카드의 면적별 매매·전세 중앙값'
     ]);
   });
   it('거래가 없으면 빈 목록', () => expect(complexAreaStats([], [])).toEqual([]));
+});
+
+test('실거래 지도에 나오는 서울·경기 구는 모두 규제지역이다 (지도는 이 규제로 최대 매매가를 낸다)', () => {
+  const all = Object.entries(LAWD_CODES);
+  expect(all.length).toBeGreaterThan(30);
+  for (const [name, code] of all) expect([name, regionOf(code.startsWith('41') ? 'gyeonggi' : 'seoul', name)]).toEqual([name, 'regulated']);
 });

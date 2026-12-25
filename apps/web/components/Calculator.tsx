@@ -40,6 +40,7 @@ import {
 import { Help, MoneyInput, NumberInput, Select, districtOptions, panel, YEARLY_MAX, focusNext } from './ui';
 import { BuyVsInvestPanel } from './panelInvest';
 import { useKept } from '@/lib/kept';
+import { dropMapRent, setDecideShared } from '@/lib/decideShared';
 import type { SaleTimingValue } from './SaleTiming';
 import { TenantPurchasePanel } from './tenantPurchasePanel';
 import { ComparePanel, LeversPanel, RepaymentPanel, SAVINGS_ASSUME, SavingsPanel, SchedulePanel, type Scenario } from './panels';
@@ -297,6 +298,11 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     setUndoState(null);
   }, [state]);
   const [rentPrefill, setRentPrefill] = useState<{ deposit: number; monthlyRent: number; label: string; n: number; type?: 'apt' | 'villa' } | null>(null);
+  /** 지도에서 고른 전월세를 두 비교에 넣는다 (받을 때 한 번만) */
+  const prefillRent = (p: { deposit: number; monthlyRent: number; label: string; type?: 'apt' | 'villa' }) => {
+    setRentPrefill({ ...p, n: 1 });
+    setDecideShared({ deposit: p.deposit, monthlyRent: p.monthlyRent, fromMap: true });
+  };
   const resultRef = useRef<HTMLElement>(null);
   const toolsRef = useRef<HTMLElement>(null);
   const lastInGroup = useRef<Partial<Record<Group, Tab>>>({});
@@ -401,12 +407,19 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
         const withJeonse = jeonse > 0 && jeonse < price;
         if (withJeonse) {
           const pf = { deposit: jeonse, monthlyRent: 0, label: `${name ? `${name} ` : ''}${area > 0 ? `전용 ${Math.floor(area)}㎡ ` : ''}최근 12개월 전세 중앙값`, type: 'apt' as const };
-          setRentPrefill({ ...pf, n: 1 });
           try {
             sessionStorage.setItem(DECIDE_HANDOFF_KEY, JSON.stringify({ prefill: pf } satisfies DecideHandoff));
           } catch {
             /* 무시 */
           }
+        } else {
+          // 앞서 고른 다른 집의 전월세가 이 집 비교에 섞이지 않게
+          try {
+            sessionStorage.removeItem(DECIDE_HANDOFF_KEY);
+          } catch {
+            /* 무시 */
+          }
+          dropMapRent();
         }
         setToast(`${name ? `${name} ` : ''}${won(price)}짜리 집을 살 수 있는지 ${pl ? `${placeName(next.province, next.district)} 기준으로 ` : ''}계산했어요.${withJeonse ? ` '살까 말까' 탭의 전월세 vs 매수에 이 단지 전세 ${won(jeonse)}을 넣어 뒀어요.` : ''}`, first ? undefined : before, undefined, blankBefore);
       }
@@ -416,7 +429,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
       try {
         const h = JSON.parse(sessionStorage.getItem(DECIDE_HANDOFF_KEY) ?? 'null') as DecideHandoff | null;
         sessionStorage.removeItem(DECIDE_HANDOFF_KEY);
-        if (h?.prefill && typeof h.prefill.deposit === 'number') setRentPrefill({ ...h.prefill, monthlyRent: Number(h.prefill.monthlyRent) || 0, n: 1 });
+        if (h?.prefill && typeof h.prefill.deposit === 'number') prefillRent({ ...h.prefill, monthlyRent: Number(h.prefill.monthlyRent) || 0 });
         const r = h?.rent;
         if (r && typeof r.deposit === 'number' && r.deposit > 0) {
           // 시세 지도 구 시세의 '매수와 비교': 같은 단지·면적 매매가가 있으면 그 가격으로 사는 경우와 비교한다
@@ -437,7 +450,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               ? `${rent}, 같은 단지 매매가가 없어 구 전세가율 ${Math.round(r.estimatedFromRatio * 100)}%로 어림한 매매가 ${won(sale)}`
               : `${rent}, 같은 단지 매매 중앙값 ${won(sale)}`
             : `${rent} (같은 단지 매매가 없어 위 매매가 기준)`;
-          setRentPrefill({ deposit: r.deposit, monthlyRent: monthly, label, type: r.type === 'villa' ? 'villa' : 'apt', n: 1 });
+          prefillRent({ deposit: r.deposit, monthlyRent: monthly, label, type: r.type === 'villa' ? 'villa' : 'apt' });
           // 매매가·모드·지역이 바뀌었으면 알리고 되돌릴 수 있게 한다
           const changed = JSON.stringify(before.input) !== JSON.stringify(next.input) || before.mode !== next.mode || before.district !== next.district;
           setToast(
@@ -609,8 +622,8 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   // 매 렌더마다 새 객체면 아래 탭들의 계산(useMemo)이 매번 다시 돈다
   const effectiveInput = useMemo<PurchaseInput>(() => (mode === 'reverse' ? { ...input, price: result.price } : input), [mode, input, result.price]);
   const maxPrice = useMemo(() => {
-    if (mode === 'reverse') return result.price;
     // 실거래가·임장 노트는 기존 집(중개보수 있음)을 보므로 분양 여부는 뺀다
+    if (mode === 'reverse' && !input.presale) return result.price;
     const { price: _ignored, presale: _presale, ...rest } = input;
     return maxAffordablePrice(rest, rules).price;
   }, [input, mode, rules, result.price]);
@@ -1620,6 +1633,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             <FundingPanel
               input={input}
               result={result}
+              maxWith={mode === 'reverse' ? (add) => { const { price: _p, ...rest } = input; return maxAffordablePrice({ ...rest, cash: input.cash + add }, rules).price; } : undefined}
               onApply={(add) => {
                 set('cash', (blank.cash ? 0 : rawInput.cash) + Math.round(add));
                 setToast(`보유 현금에 ${won(add)}원을 더했어요.`, state);
@@ -1645,7 +1659,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             <>
               {/* 진행 기록의 필요 현금은 위 저축 목표와 같은 집값 기준 ('얼마짜리까지 되나'의 최대 매매가는 늘 지금 현금에 맞는 값이라 견줄 게 없다) */}
               <SavingsPanel key={mode} input={effectiveInput} rules={rules} reverse={mode === 'reverse'}>
-                {(needed) => <ProgressLog cash={input.cash} needed={needed} stage={ready.stage} />}
+                {(needed, stage) => <ProgressLog cash={input.cash} needed={needed} stage={stage} />}
               </SavingsPanel>
             </>
           )}

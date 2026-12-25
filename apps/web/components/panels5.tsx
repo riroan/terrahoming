@@ -25,7 +25,8 @@ import {
   type PurchaseResult,
   type RuleSet,
 } from '@terrahoming/engine';
-import { HOLDING_KEY, useAssessedRatio } from './panels2';
+import { PREPAY_FEE_PCT } from './panels3';
+import { HOLDING_KEY, savedHoldingAge, useAssessedRatio } from './panels2';
 import { yearEndProfile } from '@/lib/yearEndProfile';
 import { Help, MoneyInput, NumberInput, field, YEARLY_MAX, focusNext } from './ui';
 
@@ -52,9 +53,9 @@ export function BudgetPanel({ input, result, rules, dualIncome = false }: { inpu
     try {
       const b = JSON.parse(localStorage.getItem(BUDGET_KEY) ?? 'null') as BudgetSaved | null;
       if (b && typeof b === 'object') setSaved({ takeHome: typeof b.takeHome === 'number' && b.takeHome > 0 ? b.takeHome : null, living: typeof b.living === 'number' && b.living >= 0 ? b.living : null });
-      const h = JSON.parse(localStorage.getItem(HOLDING_KEY) ?? 'null') as { mgmt?: number; age?: number | null; hold?: number } | null;
+      const h = JSON.parse(localStorage.getItem(HOLDING_KEY) ?? 'null') as { mgmt?: number; hold?: number } | null;
       if (typeof h?.mgmt === 'number' && h.mgmt >= 0) setMgmtRaw(h.mgmt);
-      setHoldOpts({ age: typeof h?.age === 'number' ? h.age : 0, holdYears: typeof h?.hold === 'number' ? h.hold : 0 });
+      setHoldOpts({ age: savedHoldingAge() ?? 0, holdYears: typeof h?.hold === 'number' ? h.hold : 0 });
     } catch {
       /* 무시 */
     }
@@ -598,7 +599,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
   const blank = (i: number, taken: OfferDraft[] = []): OfferDraft => {
     let n = i;
     while (taken.some((o) => o.name === `은행 ${String.fromCharCode(65 + n)}`)) n++;
-    return { id: `${Date.now()}-${i}`, name: `은행 ${String.fromCharCode(65 + n)}`, amount: null, ratePct: null, prepayFeePct: 1.2, upfront: 15 };
+    return { id: `${Date.now()}-${i}`, name: `은행 ${String.fromCharCode(65 + n)}`, amount: null, ratePct: null, prepayFeePct: PREPAY_FEE_PCT, upfront: 15 };
   };
   const [offers, setOffers] = useState<OfferDraft[]>([]);
   const [years, setYears] = useState(5);
@@ -615,7 +616,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
             name: String(o.name ?? `은행 ${i + 1}`).slice(0, 20),
             amount: typeof o.amount === 'number' && o.amount > 0 ? o.amount : null,
             ratePct: typeof o.ratePct === 'number' && o.ratePct > 0 && o.ratePct <= YEARLY_MAX ? o.ratePct : null,
-            prepayFeePct: typeof o.prepayFeePct === 'number' && o.prepayFeePct >= 0 ? o.prepayFeePct : 1.2,
+            prepayFeePct: typeof o.prepayFeePct === 'number' && o.prepayFeePct >= 0 ? o.prepayFeePct : PREPAY_FEE_PCT,
             upfront: typeof o.upfront === 'number' && o.upfront >= 0 ? o.upfront : 0,
           }));
       if (raw && typeof raw.years === 'number' && raw.years >= 1 && raw.years <= 30) setYears(raw.years);
@@ -638,7 +639,8 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
   const patch = (id: string, p: Partial<OfferDraft>) => persist(offers.map((o) => (o.id === id ? { ...o, ...p } : o)));
   const ready = offers.filter((o) => o.ratePct !== null);
   const rows = compareLoanOffers(
-    ready.map((o) => ({ name: o.name, amount: o.amount ?? result.loan, ratePct: o.ratePct!, termYears: result.termYears, prepayFeePct: o.prepayFeePct, upfront: o.upfront })),
+    // 한도가 넉넉해도 빌리는 돈은 지금 대출만큼이다 (한도를 다 빌린다고 보면 한도 큰 은행이 비싸 보인다)
+    ready.map((o) => ({ name: o.name, amount: Math.min(o.amount ?? result.loan, result.loan), ratePct: o.ratePct!, termYears: result.termYears, prepayFeePct: o.prepayFeePct, upfront: o.upfront })),
     years,
   );
   // 한도가 모자라는 견적은 빌리는 돈이 적어 이자가 적게 보이니 '가장 적어요'에서 뺀다

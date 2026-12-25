@@ -358,3 +358,91 @@ test('분양 대금 나눠 내기: 이미 판 집 돈은 계약금에 쓸 수 �
   await expect(box).toContainText('지금 현금으로 낼 수 있어요');
   await expect(box).not.toContainText('나중에 들어와서');
 });
+
+test('은행 견적: 한도가 큰 은행도 지금 대출만큼 빌린다고 보고 비교한다', async ({ page }) => {
+  const o = (id: string, name: string, amount: number | null, ratePct: number) => ({ id, name, amount, ratePct, prepayFeePct: 0.6, upfront: 15 });
+  await open(page, { 'homeready.calculator.v2': saved(), 'homeready.offers.v1': JSON.stringify({ offers: [o('1', '가은행', 90000, 4), o('2', '나은행', null, 4.3)], years: 5 }) }, 'offers');
+  const row = page.getByRole('row').filter({ hasText: '가은행' });
+  await expect(row).toContainText('가장 적어요');
+  await expect(page.getByRole('row').filter({ hasText: '나은행' })).not.toContainText('가장 적어요');
+});
+
+test('살까 말까: 지도에서 가져온 보증금을 고치면 다른 칸을 비웠다 채워도 남고, 비우면 자동값, 다른 집을 고르면 비워진다', async ({ page }) => {
+  await open(page, { 'homeready.calculator.v2': saved() });
+  await page.evaluate(() => sessionStorage.setItem('homeready.decide.handoff.v1', JSON.stringify({ prefill: { deposit: 50000, monthlyRent: 0, label: '가단지', type: 'apt' } })));
+  await page.goto('/decide');
+  const dep = page.locator('#rvb-deposit');
+  await expect(dep).toHaveValue('50,000');
+  await dep.fill('40000');
+  await page.locator('#cash').fill('');
+  await expect(dep).toHaveCount(0);
+  await page.locator('#cash').fill('35000');
+  await expect(dep).toHaveValue('40,000');
+  const saving = () => page.evaluate(() => JSON.parse(localStorage.getItem('homeready.decide.shared.v1')!).deposit);
+  await dep.fill('');
+  expect(await saving()).toBeNull();
+  // 지도에서 가져온 그대로면 전세 자료가 없는 다른 집을 고를 때 비운다. 직접 넣은 값은 둔다
+  for (const [fromMap, want] of [[true, null], [false, 61000]] as const) {
+    await page.evaluate((m) => {
+      localStorage.setItem('homeready.decide.shared.v1', JSON.stringify({ deposit: 61000, monthlyRent: 0, jeonseRate: 4, growth: 2, yearEnd: true, fromMap: m }));
+      sessionStorage.setItem('homeready.decide.handoff.v1', JSON.stringify({ prefill: { deposit: 61000, monthlyRent: 0, label: '가단지', type: 'apt' } }));
+    }, fromMap);
+    await page.goto('about:blank');
+    await page.goto('/#price=50000&area=59&name=%EB%82%98%EB%8B%A8%EC%A7%80');
+    await expect(page.locator('#price')).toHaveValue('50,000');
+    await expect.poll(saving).toBe(want);
+    expect(await page.evaluate(() => sessionStorage.getItem('homeready.decide.handoff.v1'))).toBeNull();
+  }
+});
+
+test('정책대출: 소득으로 줄어드는 한도로 필요한 현금을 계산한다', async ({ page }) => {
+  await open(page, { 'homeready.calculator.v2': saved({ price: 60000, annualIncome: 3000, region: 'metro', creditBalance: 0 }, { province: 'incheon', district: '' }) }, 'policy');
+  const card = page.getByRole('listitem').filter({ hasText: '보금자리론' }).first();
+  await expect(card).toContainText('소득으로 보면(DTI 60%) 약 2억 7,900만까지라 그만큼 빌린다고 봤어요');
+  await expect(card).toContainText('필요한 현금 3억 2,994만');
+});
+
+test('저축 로드맵: 소득보다 많이 모아야 하는 시점을 누르면 비율 대신 그 금액을 넣는다', async ({ page }) => {
+  await open(page, { 'homeready.calculator.v2': saved({ price: 120000, annualIncome: 6000 }), 'homeready.savingsMode.v1': JSON.stringify({ byPct: true, pct: 30, net: false }) }, 'savings');
+  const row = page.getByRole('list', { name: '목표 시점별 필요한 월 저축' }).getByRole('button', { name: /^3년 안에/ });
+  const need = (await row.innerText()).match(/월\s+([\d,]+)만/)![1]!;
+  await row.click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.savingsMode.v1')!).byPct)).toBe(false);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.tools.v1')!)['savings.monthly'])).toBe(Number(need.replace(',', '')));
+});
+
+test('한 달 살림: 보유 비용처럼 청약 가점에 넣은 나이로 보유세를 낸다', async ({ page }) => {
+  const calc = saved({ price: 400000, cash: 400000 });
+  await open(page, { 'homeready.calculator.v2': calc, 'homeready.subscription.v1': JSON.stringify({ age: 65 }) }, 'budget');
+  const text = () => page.getByRole('tabpanel').innerText();
+  const withAge = await text();
+  await page.evaluate(() => localStorage.setItem('homeready.holding.v1', JSON.stringify({ age: null })));
+  await page.reload();
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  expect(await text()).not.toBe(withAge);
+});
+
+test("'얼마짜리까지': 부모님 지원은 늘어나는 최대 매매가를, 진행 기록은 목표 집값의 단계를 쓴다", async ({ page }) => {
+  await open(page, { 'homeready.calculator.v2': saved({ creditBalance: 0 }, { mode: 'reverse' }) }, 'funding');
+  const panel = page.getByRole('tabpanel');
+  await expect(panel).toContainText(/반영하면 최대 매매가 .+ → .+/);
+  await expect(panel).not.toContainText('반영하면 현금');
+  await page.evaluate(() => sessionStorage.setItem('homeready.tab', 'savings'));
+  await page.reload();
+  await page.getByRole('button', { name: /기록하기/ }).click();
+  await page.getByText(/^기록 1개/).click();
+  await expect(page.getByRole('tabpanel')).toContainText('3단계');
+});
+
+test('조건 비교: 생애최초와 무주택처럼 결과를 가른 조건을 줄로 보여 준다', async ({ page }) => {
+  const input = (owner: string) => ({ ...(JSON.parse(saved({ price: 80000, annualIncome: 15000 })) as { input: object }).input, owner });
+  const sc = ['firstTime', 'noHome'].map((o) => ({ id: o, name: o, place: '서울 노원구', input: input(o), scenario2027: false }));
+  await open(page, { 'homeready.calculator.v2': saved(), 'homeready.scenarios.v1': JSON.stringify(sc) }, 'compare');
+  await expect(page.getByRole('row', { name: /보유 상태 생애최초 무주택/ })).toBeVisible();
+});
+
+test('기존 집 팔기: 차익이 없으면 15억 집이어도 차익이 없다고 말한다', async ({ page }) => {
+  const sale = { salePrice: 150000, acquisitionCost: 150000, holdYears: 5, resideYears: 5, adjustedAtPurchase: false, loanBalance: 0, include: true };
+  await open(page, { 'homeready.calculator.v2': saved({ owner: 'oneHomeDispose' }, { sale }) }, 'sale');
+  await expect(page.getByRole('tabpanel')).toContainText('양도차익이 없어 양도세가 없어요.');
+});

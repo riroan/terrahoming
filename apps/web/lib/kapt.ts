@@ -178,9 +178,15 @@ export async function ingestKapt(lawds: string[], max: number, key = plainKey(pr
     if (!(e instanceof KaptStop)) throw e;
     res.refused = e.message.startsWith('K-apt 거절') ? e.message : `K-apt 거절: ${e.message}`;
   }
+  // 한 지번에 K-apt 단지가 여럿이면(분양동과 임대동, 재건축 전후) 이름이 같은 것, 없으면 세대수가 가장 많은 것 하나만
   // 실거래 단지에 옮겨 적기: 같은 시군구·지번이고 동이 같거나 ('봉담읍 동화리'처럼) 그 동으로 끝나면 같은 단지로 본다
   await exec(
-    `UPDATE complexes c JOIN kapt k ON k.lawd = c.lawd AND k.jibun = c.jibun AND (c.dong = k.dong OR c.dong LIKE CONCAT('% ', k.dong))
+    `UPDATE complexes c JOIN (
+       SELECT x.lawd AS c_lawd, x.dong AS c_dong, x.jibun AS c_jibun, x.name AS c_name, k.*,
+         ROW_NUMBER() OVER (PARTITION BY x.lawd, x.dong, x.jibun, x.name
+           ORDER BY REPLACE(k.name, ' ', '') = REPLACE(x.name, ' ', '') DESC, COALESCE(k.households, 0) DESC, k.kapt_code) AS nth
+       FROM complexes x JOIN kapt k ON k.lawd = x.lawd AND k.jibun = x.jibun AND (x.dong = k.dong OR x.dong LIKE CONCAT('% ', k.dong))
+     ) k ON k.nth = 1 AND k.c_lawd = c.lawd AND k.c_dong = c.dong AND k.c_jibun = c.jibun AND k.c_name = c.name
      SET c.kapt_code = k.kapt_code, c.households = k.households, c.buildings = k.buildings, c.hall = k.hall, c.heat = k.heat, c.parking = k.parking, c.subway = k.subway, c.subway_min = k.subway_min, c.builder = k.builder`,
   );
   const [m] = await query<RowDataPacket>('SELECT COUNT(*) AS n FROM complexes WHERE kapt_code IS NOT NULL');

@@ -19,6 +19,7 @@ import {
   maxAffordablePrice,
   purchaseSchedule,
   readiness,
+  type ReadinessStage,
   savingsPlan, requiredMonthlySaving, takeHomePay, payrollRulesOn,
   type Province,
   type PurchaseInput,
@@ -507,6 +508,8 @@ export function RepaymentPanel({ input, result }: { input: PurchaseInput; result
 }
 
 /* ───────── 저축 로드맵 ───────── */
+/** 조건 비교 표에 쓰는 짧은 이름 */
+const OWNER_NAME: Record<PurchaseInput['owner'], string> = { firstTime: '생애최초', noHome: '무주택', oneHomeDispose: '갈아타기', oneHomeKeep: '1주택', multiHome: '다주택' };
 const SAVINGS_TARGET_KEY = 'homeready.savingsTarget.v1';
 /** 저축 로드맵 처음 가정 (연 %): 모은 돈 수익률, 집값 상승, 소득 증가. 결과 안내의 '5년 안에 월 얼마'도 같은 가정 */
 export const SAVINGS_ASSUME = { annualReturnPct: 3, priceGrowthPct: 2, incomeGrowthPct: 3 } as const;
@@ -515,7 +518,7 @@ const SAVINGS_PCTS = [20, 30, 40, 50];
 /** 목표 시점(년)별로 매달 얼마가 필요한가 */
 const SAVINGS_YEARS = [3, 5, 7, 10];
 /** reverse: '얼마짜리까지 되나' 결과라 집값이 곧 지금 살 수 있는 값이다 → 목표 집값을 따로 받는다 */
-export function SavingsPanel({ input: base, rules, reverse = false, children }: { input: PurchaseInput; rules: RuleSet; reverse?: boolean; /** 목표 집값에 지금 필요한 현금을 받아 아래에 그릴 것 (진행 기록) */ children?: (cashNeeded: number) => ReactNode }) {
+export function SavingsPanel({ input: base, rules, reverse = false, children }: { input: PurchaseInput; rules: RuleSet; reverse?: boolean; /** 목표 집값에 지금 필요한 현금을 받아 아래에 그릴 것 (진행 기록) */ children?: (cashNeeded: number, stage: ReadinessStage) => ReactNode }) {
   // 기본 목표: 지금 최대 매매가보다 30% 비싼 집 (1,000만 단위 올림)
   const defaultTarget = Math.max(1000, Math.ceil((base.price * 1.3) / 1000) * 1000);
   // 직접 바꾸기 전까지는 최대 매매가를 따라간다 (현금·소득을 바꿔도 목표가 뒤처지지 않게)
@@ -806,9 +809,11 @@ export function SavingsPanel({ input: base, rules, reverse = false, children }: 
                     <button
                       type="button"
                       onClick={() => {
-                        // 그 금액으로 맞춘다 (% 모드면 올림한 비율로)
-                        if (pctMode) saveMode({ byPct: true, pct: Math.min(100, Math.max(0, Math.ceil((r.need / monthlyIncome) * 100))) });
-                        else setAmount(r.need);
+                        // 그 금액으로 맞춘다 (% 모드면 올림한 비율로, 소득보다 많아 비율로 못 넣으면 금액으로)
+                        const share = monthlyIncome > 0 ? Math.max(0, Math.ceil((r.need / monthlyIncome) * 100)) : Infinity;
+                        if (pctMode && share <= 100) return saveMode({ byPct: true, pct: share });
+                        if (pctMode) saveMode({ byPct: false });
+                        setAmount(r.need);
                       }}
                       className="flex min-h-10 w-full flex-wrap items-center justify-between gap-x-3 rounded-md px-2 py-1 text-left hover:bg-stone"
                     >
@@ -826,7 +831,7 @@ export function SavingsPanel({ input: base, rules, reverse = false, children }: 
         )}
       </div>
     </div>
-      {children?.(pts[0]?.cashNeeded ?? 0)}
+      {children?.(pts[0]?.cashNeeded ?? 0, readiness(input, calcPurchase(input, rules)).stage)}
     </>
   );
 }
@@ -875,7 +880,11 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
   ];
   // 조건끼리 다른 입력값은 줄로 보여 준다 (이름이 같아도 왜 결과가 다른지 보이게)
   const inputRows: Array<[string, (x: (typeof rows)[number]) => string]> = [
+    ['보유 상태', (x) => OWNER_NAME[x.s.input.owner]],
+    ['분양', (x) => (x.s.input.presale ? '예' : '아니요')],
     ['연소득', (x) => won(x.s.input.annualIncome)],
+    ['1년 전 소득', (x) => ((x.s.input.incomeBefore ?? 0) > 0 ? won(x.s.input.incomeBefore!) : '안 넣음')],
+    ['2년 전 소득', (x) => ((x.s.input.incomeBefore2 ?? 0) > 0 ? won(x.s.input.incomeBefore2!) : '안 넣음')],
     ['금리', (x) => `${x.s.input.ratePct}%`],
     ['만기', (x) => `${x.s.input.termYears}년`],
     ['기타 대출 연 원리금', (x) => won(x.s.input.otherAnnualDebt)],
@@ -884,6 +893,9 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
     ['신용대출 잔액', (x) => won(x.s.input.creditBalance)],
     ['전용 85㎡ 초과', (x) => (x.s.input.over85 ? '예' : '아니요')],
     ['이사·수리비', (x) => won(x.s.input.movingCost ?? 0)],
+    ['인테리어', (x) => (x.s.input.interior === 'full' ? '전체 수리' : x.s.input.interior === 'partial' ? '부분 수리' : '안 함')],
+    ['월 상환 상한', (x) => ((x.s.input.maxMonthlyPayment ?? 0) > 0 ? won(x.s.input.maxMonthlyPayment!) : '없음')],
+    ['지방 유예 종료 가정', (x) => (x.s.scenario2027 ? '예' : '아니요')],
   ];
   if (rows.length > 1) metrics.splice(2, 0, ...inputRows.filter(([, get]) => new Set(rows.map(get)).size > 1));
   return (

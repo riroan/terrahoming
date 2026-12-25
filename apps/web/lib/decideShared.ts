@@ -10,6 +10,8 @@ import { sharedStore } from './sharedStore';
 export interface DecideShared {
   /** 비우면(null) 집값의 55% */
   deposit: number | null;
+  /** 보증금이 지도에서 고른 집의 값이고 아직 고치지 않았다. 다른 집을 고르면 비운다 */
+  fromMap: boolean;
   monthlyRent: number;
   jeonseRate: number;
   growth: number;
@@ -17,7 +19,7 @@ export interface DecideShared {
   yearEnd: boolean;
 }
 const KEY = 'homeready.decide.shared.v1';
-const DEFAULTS: DecideShared = { deposit: null, monthlyRent: 0, jeonseRate: 4, growth: 2, yearEnd: true };
+const DEFAULTS: DecideShared = { deposit: null, fromMap: false, monthlyRent: 0, jeonseRate: 4, growth: 2, yearEnd: true };
 
 let cur: DecideShared = DEFAULTS;
 let loaded = false;
@@ -37,6 +39,7 @@ function load() {
     if (s && typeof s === 'object')
       next = {
         deposit: typeof s.deposit === 'number' && s.deposit >= 0 ? s.deposit : null,
+        fromMap: s.fromMap === true,
         monthlyRent: Math.max(0, num(s.monthlyRent, 0)),
         jeonseRate: num(s.jeonseRate, DEFAULTS.jeonseRate),
         growth: num(s.growth, DEFAULTS.growth),
@@ -49,7 +52,8 @@ function load() {
   if (JSON.stringify(next) !== JSON.stringify(cur)) cur = next;
 }
 
-export function setDecideShared(patch: Partial<DecideShared>) {
+export function setDecideShared(p: Partial<DecideShared>) {
+  const patch = 'deposit' in p || 'monthlyRent' in p ? { fromMap: false, ...p } : p;
   if (!blocked) loaded = false; // 다른 창에서 바꾼 값을 덮어쓰지 않게 다시 읽어 합친다
   load();
   cur = { ...cur, ...patch };
@@ -60,6 +64,13 @@ export function setDecideShared(patch: Partial<DecideShared>) {
     blocked = true; // 이 화면에서만 기억한다
   }
   notify();
+}
+
+/** 전월세 자료가 없는 다른 집을 골랐을 때: 앞 집에서 가져온 보증금·월세를 비운다 (직접 넣은 값은 둔다) */
+export function dropMapRent() {
+  if (!blocked) loaded = false;
+  load();
+  if (cur.fromMap) setDecideShared({ deposit: null, monthlyRent: 0 });
 }
 
 export function useDecideShared(): DecideShared {

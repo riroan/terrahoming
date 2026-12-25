@@ -1038,3 +1038,74 @@ test('시세 지도: 320px에서 금액이 긴 단지도 카드의 표와 거래
   });
   expect(bad).toEqual([]);
 });
+
+test('시세 지도: 검색어를 고치고 바로 Enter를 쳐도 앞 검색의 단지로 가지 않는다', async ({ page }) => {
+  await mockMap(page);
+  const it = (id: string, name: string) => ({ id, lawd: '11680', jibun: '1', name, gu: '강남구', place: '서울특별시 강남구', dong: '역삼동', lat: 37.5, lng: 127.04, deals: 12, lastPrice: 95000, lastArea: 84.9, lastDate: '2026-11-07' });
+  await page.route('**/api/market/complexes?**', async (r) => {
+    const second = new URL(r.request().url()).searchParams.get('q') === '나단지';
+    if (second) await new Promise((ok) => setTimeout(ok, 500));
+    return r.fulfill({ json: { items: [second ? it('n1', '나단지') : it('c1', '가단지')] } });
+  });
+  await page.goto('/map');
+  const box = page.getByRole('searchbox', { name: '단지 이름으로 찾기' });
+  await box.fill('가단지');
+  await expect(page.getByRole('list', { name: '찾은 단지' })).toContainText('가단지');
+  await box.fill('나단지');
+  await box.press('Enter');
+  await expect(page.getByRole('dialog', { name: '나단지 최근 거래' })).toBeVisible();
+});
+
+test('시세 지도: 계산기 지역이 지방이어도 최대 매매가는 규제지역으로, 분양은 공고가 있는 곳으로 본다', async ({ page }) => {
+  await mockMap(page);
+  const base = { kind: 'apt', units: 100, url: null, moveIn: null, lat: 37.5, lng: 127.04, noticeDate: null, receiptBegin: null, receiptEnd: '2099-01-01', winnerDate: null, contractBegin: null, contractEnd: null, models: [{ type: '084.9800A', areaM2: 84.98, units: 100, price: 70000 }], minPrice: 70000, maxPrice: 70000 };
+  await page.route('**/api/market/presales', (r) => r.fulfill({ json: { items: [{ ...base, id: 's', name: '서울단지', region: '서울', address: '서울특별시 강남구 역삼동 1' }, { ...base, id: 'b', name: '부산단지', region: '부산', address: '부산광역시 해운대구 우동 1' }] } }));
+  await page.addInitScript(() => {
+    const input = { region: 'local', owner: 'noHome', cash: 35000, annualIncome: 9000, ratePct: 4, termYears: 30, rateType: 'mixed', lender: 'bank', creditBalance: 0, creditRatePct: 5.5, otherAnnualDebt: 0, over85: false };
+    localStorage.setItem('homeready.calculator.v2', JSON.stringify({ province: 'busan', district: '', input: { ...input, price: 90000 } }));
+    localStorage.setItem('homeready.map.type.v1', JSON.stringify('presale'));
+    localStorage.setItem('homeready.presale.filter.v1', JSON.stringify({ band: 'all', price: 'fits', units: '0', moveIn: 'all' }));
+  });
+  await page.goto('/map');
+  const list = page.getByRole('region', { name: /공고 목록/ });
+  await expect(list).toContainText('부산단지');
+  await expect(list).not.toContainText('서울단지');
+});
+
+test('시세 지도: 해제된 거래 값은 관심 단지에서 고치고, 다른 탭에서 모두 지우면 목록도 비운다', async ({ page, context }) => {
+  await mockMap(page);
+  const day = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+  const w = { id: 'c1', lawd: '11680', jibun: '1', name: '가단지', gu: '강남구', dong: '역삼동', lat: 37.5, lng: 127.04, deals: 3, lastPrice: 120000, lastArea: 84.9, lastDate: day(-5), seen: day(-5) };
+  await page.addInitScript((x) => { if (!sessionStorage.getItem('t')) { sessionStorage.setItem('t', '1'); localStorage.setItem('homeready.apt.watch.v1', JSON.stringify([x])); } }, w);
+  await page.goto('/map');
+  const row = page.getByRole('region', { name: '관심 단지 1곳' }).getByRole('button', { name: /^가단지/ });
+  await row.click();
+  const last = () => page.evaluate(() => { const x = JSON.parse(localStorage.getItem('homeready.apt.watch.v1')!)[0]; return [x.lastPrice, x.lastDate]; });
+  await expect.poll(last).toEqual([95000, '2026-11-07']);
+  // 거래가 하나도 남지 않으면 값을 비운다
+  await page.route('**/api/market/complex-trades?**', (r) => r.fulfill({ json: { trades: [], areas: [], count: 0 } }));
+  await page.evaluate((x) => localStorage.setItem('homeready.apt.watch.v1', JSON.stringify([x])), w);
+  await page.reload();
+  await row.click();
+  await expect.poll(last).toEqual([null, null]);
+  const other = await context.newPage();
+  await other.goto('/login');
+  await other.evaluate(() => localStorage.clear());
+  await expect(page.getByRole('region', { name: /^관심 단지/ })).toHaveCount(0);
+});
+
+test('시세 지도: 관심 단지를 본 뒤 구별 색칠에 다녀와도 닫은 카드가 다시 열리지 않는다', async ({ page }) => {
+  await mockMap(page);
+  await page.addInitScript(() => localStorage.setItem('homeready.apt.watch.v1', JSON.stringify([{ id: 'c1', lawd: '11680', jibun: '1', name: '가단지', gu: '강남구', dong: '역삼동', lat: 37.5, lng: 127.04, deals: 3, lastPrice: 95000, lastArea: 84.9, lastDate: '2026-11-07', seen: '2026-11-07' }])));
+  await page.goto('/map');
+  await page.getByRole('region', { name: '관심 단지 1곳' }).getByRole('button', { name: /^가단지/ }).click();
+  const card = page.getByRole('dialog', { name: '가단지 최근 거래' });
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await page.getByRole('button', { name: '구별 색칠' }).click();
+  await page.getByRole('button', { name: '지도', exact: true }).click();
+  await expect(page.getByRole('button', { name: '지도', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(700);
+  await expect(card).toHaveCount(0);
+});

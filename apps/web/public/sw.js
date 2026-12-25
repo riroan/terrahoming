@@ -12,6 +12,8 @@ const STATIC_MAX = 300;
 // 지도를 옮길 때마다 주소가 달라 끝없이 쌓인다: 오래 안 쓴 것부터 지운다
 const DATA_MAX = 200;
 const NAV_TIMEOUT = 3000;
+// 단지 페이지는 가격을 그려 넣은 화면이라 예전 저장본을 서둘러 주지 않는다
+const PRICE_TIMEOUT = 12000;
 
 self.addEventListener('install', (e) => {
   // 로그인 전이면 '/'가 로그인 화면으로 넘어간다: 그 화면을 계산기 자리에 저장하지 않는다
@@ -131,7 +133,7 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     // 주소의 ?gu= 같은 조건은 화면이 브라우저에서 읽으므로 화면마다 하나로 저장한다 (받아 둔 /map 이면 /map?gu=… 도 오프라인에서 열린다).
     // 단지 페이지만 서버가 조건마다 다른 내용을 그리므로 주소 그대로, 끝없이 쌓이지 않게 개수를 제한하는 쪽에 저장한다
-    e.respondWith(url.pathname === '/complex' ? networkFirst(e, DATA, req, NAV_TIMEOUT) : networkFirst(e, SHELL, url.pathname, NAV_TIMEOUT));
+    e.respondWith(url.pathname === '/complex' ? networkFirst(e, DATA, req, PRICE_TIMEOUT) : networkFirst(e, SHELL, url.pathname, NAV_TIMEOUT));
     return;
   }
   if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/fonts/')) {
