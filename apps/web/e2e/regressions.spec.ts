@@ -58,6 +58,7 @@ test("진행 기록: '얼마짜리까지 되나'에서는 저축 목표에 필�
 });
 
 test('금리가 바뀌면: 이미 월소득의 40%를 넘으면 오르면 넘는다고 하지 않는다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00+09:00')); // 가짜 자료·그해 규칙과 같은 때로
   await open(page, { 'homeready.calculator.v2': saved({ price: 120000, cash: 90000, annualIncome: 9000, lender: 'nonBank', rateType: 'periodic', termYears: 20 }, { province: 'other', district: '' }) }, 'repay');
   await expect(page.getByText(/지금 금리로도 월 상환액이 월소득의 40%를 넘어요/)).toBeVisible();
   await expect(page.getByText(/까지 오르면 월 상환액이/)).toHaveCount(0);

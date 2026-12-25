@@ -53,6 +53,9 @@ export function findLevers(input: Input, rules: RuleSet): Lever[] {
   }
   tryLever('incomeUp', '소득 10% 늘리기 (부부 합산, 연봉 인상)', '부부 합산 소득을 인정받으려면 공동 차주가 되어야 할 수 있어요.', {
     annualIncome: Math.round(input.annualIncome * 1.1),
+    // 부부 소득을 합치는 경우처럼 지난 소득도 같이 는 것으로 본다 (소득이 급히 오른 것으로 보여 한도가 줄지 않게)
+    incomeBefore: Math.round((input.incomeBefore ?? 0) * 1.1),
+    incomeBefore2: Math.round((input.incomeBefore2 ?? 0) * 1.1),
   });
 
   // 2금융권은 금리 부담이 커서 늘어나는 금액과 관계없이 마지막에 보여준다.

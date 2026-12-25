@@ -35,6 +35,7 @@ import {
   COST_RULES,
   DEAL_RULES,
   pctBeside,
+  dsrIncome,
 } from '@terrahoming/engine';
 import { Help, MoneyInput, NumberInput, Select, districtOptions, panel, YEARLY_MAX, focusNext } from './ui';
 import { BuyVsInvestPanel } from './panelInvest';
@@ -653,7 +654,10 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     // 월급의 열 배를 넘는 비율은 알려 줘도 쓸 데가 없다
     return { years: 5, monthly, pctOfIncome: pct !== null && pct < 1_000 ? pct : null };
   }, [mode, ready.stage, effectiveInput, rules]);
-  const extraCount = [input.creditBalance > 0, input.otherAnnualDebt > 0, input.lender !== 'bank', (input.maxMonthlyPayment ?? 0) > 0, (input.movingCost ?? 0) > 0, Boolean(input.interior)].filter(Boolean).length;
+  const extraCount = [input.creditBalance > 0, input.otherAnnualDebt > 0, input.lender !== 'bank', (input.maxMonthlyPayment ?? 0) > 0, (input.movingCost ?? 0) > 0, Boolean(input.interior), (input.incomeBefore ?? 0) > 0].filter(Boolean).length;
+  // 1년 새 소득이 크게 오른 사람: 몇 년 평균으로 심사하는지 (2년 전 소득은 3년 평균일 때만 묻는다)
+  const averaged = dsrIncome(input, { incomeAveraging: INCOME_AVERAGING });
+  const pastYears = dsrIncome({ ...input, incomeBefore2: input.incomeBefore }, { incomeAveraging: INCOME_AVERAGING }).years;
   // 불러올 때와 폼을 새로 채울 때(빠른 시작 등)만 값 유무로 펼친다 (입력하다 0이 돼도 접히지 않게)
   const extraBox = useRef<HTMLDetailsElement>(null);
   const extraRef = useRef(extraCount);
@@ -933,7 +937,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               province: v.province,
               district: v.district,
               // 지방은 만기를 40년까지 인정하니 최대 매매가를 볼 때 그 만기로 시작한다
-              input: { ...s.input, region: regionOf(v.province, v.district), owner: v.owner, cash: v.cash, annualIncome: v.annualIncome, creditBalance: 0, otherAnnualDebt: 0, termYears: rules.maxTermYears[regionOf(v.province, v.district)] },
+              input: { ...s.input, region: regionOf(v.province, v.district), owner: v.owner, cash: v.cash, annualIncome: v.annualIncome, creditBalance: 0, otherAnnualDebt: 0, incomeBefore: 0, incomeBefore2: 0, termYears: rules.maxTermYears[regionOf(v.province, v.district)] },
             }));
             setFirstVisit(false);
             // 집값은 묻지 않았으니 예시값(9억)을 남기지 않고 비워 둔다 ('이 집 살 수 있나'로 바꾸면 채우라고 알린다)
@@ -1086,7 +1090,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             onChange={(v) => set('annualIncome', v)}
             {...req('annualIncome')}
             steps={[100, 1_000]}
-            help={<Help term="DSR">모든 대출의 1년 원리금 ÷ 연소득. 은행은 40%까지 허용해요. 부부가 공동 차주면 합산 소득을 쓸 수 있어요. 모든 대출을 합쳐 1억 이하면 DSR 규제는 받지 않지만 은행이 소득을 따로 심사해요.{INCOME_AVERAGING && ` 2027년부터는 1년 새 소득이 ${INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 오르면 최근 ${x.years}년 평균`).join(', ')} 소득으로 심사하기로 했어요. 크게 올랐다면 평균 소득도 넣어 보세요.`}</Help>}
+            help={<Help term="DSR">모든 대출의 1년 원리금 ÷ 연소득. 은행은 40%까지 허용해요. 부부가 공동 차주면 합산 소득을 쓸 수 있어요. 모든 대출을 합쳐 1억 이하면 DSR 규제는 받지 않지만 은행이 소득을 따로 심사해요.{INCOME_AVERAGING && ` 2027년부터는 1년 새 소득이 ${INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 오르면 최근 ${x.years}년 평균`).join(', ')} 소득으로 심사해요. 크게 올랐다면 '다른 대출·추가 조건'에 1년 전 연소득을 넣으세요.`}</Help>}
           />
           {/* 휴대폰에서는 금리와 만기를 한 줄에 */}
           <div className="grid grid-cols-2 items-start gap-x-3.5 sm:contents">
@@ -1130,6 +1134,19 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               options={[['bank', `은행 (DSR ${rules.dsrLimitPct.bank}%)`], ['nonBank', `2금융권 (DSR ${rules.dsrLimitPct.nonBank}%)`]] as const}
               onChange={(v) => set('lender', v)}
             />
+            {INCOME_AVERAGING && (
+              <div className="grid content-start gap-3">
+                <MoneyInput id="incomeBefore" label="1년 전 연소득" value={input.incomeBefore ?? 0} onChange={(v) => set('incomeBefore', v)} steps={[100, 1_000]} help={<Help term="1년 전 연소득">선택 사항. 승진·이직으로 소득이 크게 올랐을 때만 넣으세요. {INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 올랐으면 최근 ${x.years}년 평균`).join(', ')} 소득으로 대출 한도를 정해요(2027년부터). 부부 합산이면 은행이 각자 따로 따져서 실제와 다를 수 있어요.</Help>} />
+                {pastYears > 2 && <MoneyInput id="incomeBefore2" label="2년 전 연소득" value={input.incomeBefore2 ?? 0} onChange={(v) => set('incomeBefore2', v)} steps={[100, 1_000]} />}
+                {(input.incomeBefore ?? 0) > 0 && (
+                  <p className="text-[13px] text-mute" role="status">
+                    {averaged.years > 1
+                      ? `${rules.incomeAveraging ? '' : '2027년부터 '}DSR 심사 소득 ${won(averaged.amount)} (최근 ${averaged.years}년 평균)`
+                      : '크게 오르지 않아 연소득 그대로 심사해요.'}
+                  </p>
+                )}
+              </div>
+            )}
             <MoneyInput id="maxMonthly" label="월 상환 상한" value={input.maxMonthlyPayment ?? 0} onChange={(v) => set('maxMonthlyPayment', v)} steps={[10, 50]} help={<Help term="월 상환 상한">선택 사항. 매달 이만큼까지만 갚겠다는 내 기준이에요. 넣으면 규제 한도보다 적게 빌리도록 대출과 최대 매매가를 계산해요. 0이면 따지지 않아요.</Help>} />
             <MoneyInput id="moving" label="이사·입주 비용" value={input.movingCost ?? 0} onChange={(v) => set('movingCost', v)} steps={[100, 500]} help={<Help term="이사·입주 비용">선택 사항. 이삿짐센터, 입주 청소, 도배·간단한 수리처럼 잔금 무렵 현금으로 나가는 돈이에요. 넣으면 필요한 현금과 살 수 있는 최대 매매가에 반영돼요.</Help>} />
             <Select
@@ -1396,7 +1413,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               <p>① LTV: {won(result.price)} × {result.ltvPct}% = <b className="text-ink">{won(result.limits.ltv)}</b></p>
               <p>② 총액 한도: {Number.isFinite(result.limits.cap) ? <b className="text-ink">{won(result.limits.cap)}</b> : '지방은 없음'}</p>
               <p>
-                ③ DSR: 연소득 {won(input.annualIncome)} × {result.dsrLimitPct}% − 기존 대출 연 원리금 {won(result.existingAnnualDebt)} = 상환 여력 {won(result.annualRoom)}.
+                ③ DSR: {result.dsrIncome.years > 1 ? `심사 소득 ${won(result.dsrIncome.amount)}(최근 ${result.dsrIncome.years}년 평균)` : `연소득 ${won(input.annualIncome)}`} × {result.dsrLimitPct}% − 기존 대출 연 원리금 {won(result.existingAnnualDebt)} = 상환 여력 {won(result.annualRoom)}.
                 심사 금리 {result.dsrRatePct.toFixed(2)}%(대출금리 + 스트레스 {result.stressAddPct.toFixed(2)}%p), {result.termYears}년 원리금균등 →{' '}
                 <b className="text-ink">{won(result.limits.dsr)}</b>
               </p>

@@ -44,6 +44,27 @@ export function existingAnnualDebt(input: BorrowerInput, rules: RuleSet): { annu
   return { annual: credit + Math.max(0, input.otherAnnualDebt), creditStress };
 }
 
+/**
+ * DSR 심사 소득. 1년 새 정해진 비율 넘게 올랐으면 최근 2년·3년 평균으로 본다 (규칙에 있을 때만).
+ * 3년 평균이어야 하는데 2년 전 소득을 모르면 2년 평균으로 본다. 평균이 최근 소득보다 클 수는 없다 (소득이 줄면 최근 1년으로 심사)
+ */
+export function dsrIncome(input: Pick<BorrowerInput, 'annualIncome' | 'incomeBefore' | 'incomeBefore2'>, rules: Pick<RuleSet, 'incomeAveraging'>): { amount: number; years: number } {
+  const now = input.annualIncome;
+  const past = [input.incomeBefore ?? 0, input.incomeBefore2 ?? 0];
+  const asIs = { amount: now, years: 1 };
+  if (!(past[0]! > 0)) return asIs;
+  // 넘은 기준 중 가장 높은 것
+  const rule = (rules.incomeAveraging ?? []).filter((x) => (now - past[0]!) * 100 > past[0]! * x.overPct).at(-1);
+  if (!rule) return asIs;
+  const used = [now];
+  for (const x of past.slice(0, rule.years - 1)) {
+    if (!(x > 0)) break;
+    used.push(x);
+  }
+  const amount = used.reduce((a, b) => a + b, 0) / used.length;
+  return amount < now ? { amount, years: used.length } : asIs;
+}
+
 const ORDER: LimitKind[] = ['ltv', 'cap', 'dsr', 'budget'];
 
 /**
@@ -57,7 +78,8 @@ export function calcLoanLimit(input: BorrowerInput & { price: number }, rules: R
   const dsrRatePct = input.ratePct + stressAddPct;
   const dsrLimitPct = rules.dsrLimitPct[input.lender];
   const debt = existingAnnualDebt(input, rules);
-  const annualRoom = (input.annualIncome * dsrLimitPct) / 100 - debt.annual;
+  const income = dsrIncome(input, rules);
+  const annualRoom = (income.amount * dsrLimitPct) / 100 - debt.annual;
 
   const limits: Record<LimitKind, number> = {
     ltv: (input.price * ltvPct) / 100,
@@ -73,8 +95,8 @@ export function calcLoanLimit(input: BorrowerInput & { price: number }, rules: R
   const raw = Math.max(0, Math.min(limits.ltv, limits.cap, limits.dsr, limits.budget));
   const loan = Math.floor(raw / 100) * 100;
   const dsrAfterPct =
-    input.annualIncome > 0
-      ? ((annualPayment(loan, dsrRatePct, termYears) + debt.annual) / input.annualIncome) * 100
+    income.amount > 0
+      ? ((annualPayment(loan, dsrRatePct, termYears) + debt.annual) / income.amount) * 100
       : 0;
 
   return {
@@ -87,6 +109,7 @@ export function calcLoanLimit(input: BorrowerInput & { price: number }, rules: R
     stressAddPct,
     dsrRatePct,
     dsrLimitPct,
+    dsrIncome: income,
     existingAnnualDebt: debt.annual,
     annualRoom,
     dsrAfterPct,

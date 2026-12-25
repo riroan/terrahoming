@@ -1534,7 +1534,10 @@ function ComplexFinder({ unit = '단지', complexes, jeonse, maxPrice, onUsePric
                       })()}
                       {(() => {
                         const w = jeonse?.wolse?.byComplexArea[jeonseKey({ dong: picked.dong, aptName: picked.aptName, areaM2: a.areaM2 })];
-                        return w ? <span className="block text-[12px] text-mute">월세 {won(w.deposit)}/{won(w.monthly)}</span> : null;
+                        return w ? (
+                          // 폭이 모자라면 보증금 뒤에서 줄을 바꾼다 (금액 가운데서 끊기지 않게)
+                          <span className="block whitespace-normal text-[12px] text-mute"><span className="whitespace-nowrap">월세 {won(w.deposit)}/</span><wbr /><span className="whitespace-nowrap">{won(w.monthly)}</span></span>
+                        ) : null;
                       })()}
                     </td>
                     <td className="num hidden py-2 pl-3 text-right text-[13px] text-mute sm:table-cell">{won(price)}<br />{date.slice(2).replace(/-/g, '.')} · {floor}층</td>

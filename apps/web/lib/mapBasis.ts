@@ -15,6 +15,11 @@ export const DEFAULT_INPUT: PurchaseInput = {
   creditRatePct: 5.5,
   otherAnnualDebt: 0,
   over85: false,
+  // 선택 칸도 여기 있어야 저장값이 깨졌을 때 걸러진다
+  incomeBefore: 0,
+  incomeBefore2: 0,
+  maxMonthlyPayment: 0,
+  movingCost: 0,
 };
 
 // 값이 늘거나 줄면 타입 검사에서 걸리게 Record로 적는다

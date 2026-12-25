@@ -92,8 +92,12 @@ export interface RuleSet {
 export interface BorrowerInput {
   region: Region;
   owner: OwnerStatus;
-  /** 연소득 (세전, 만원) */
+  /** 연소득 (세전, 만원). 최근 1년 */
   annualIncome: number;
+  /** 그 전 1년의 연소득 (만원). 0이거나 없으면 크게 오르지 않은 것으로 본다 (DSR 심사 소득을 평균으로 보는 규칙용) */
+  incomeBefore?: number;
+  /** 2년 전 1년의 연소득 (만원). 3년 평균을 낼 때 쓴다 */
+  incomeBefore2?: number;
   /** 주담대 금리 (%) */
   ratePct: number;
   /** 희망 만기 (년) */
@@ -152,6 +156,8 @@ export interface LoanLimitResult {
   /** DSR 심사 금리 = 대출금리 + 가산금리 */
   dsrRatePct: number;
   dsrLimitPct: number;
+  /** DSR 심사 소득: 보통 연소득 그대로, 크게 올랐으면 최근 years년 평균 */
+  dsrIncome: { amount: number; years: number };
   /** 기존 대출 연 원리금 (신용대출 포함) */
   existingAnnualDebt: number;
   /** 새 주담대에 쓸 수 있는 연 원리금 여력 */

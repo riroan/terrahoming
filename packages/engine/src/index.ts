@@ -7,6 +7,7 @@ export {
   mortgageStressAdd,
   existingAnnualDebt,
   calcLoanLimit,
+  dsrIncome,
 } from './loan';
 export {
   homesAfterPurchase,

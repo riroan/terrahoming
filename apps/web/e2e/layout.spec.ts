@@ -28,10 +28,12 @@ const findOverflow = (page: import('@playwright/test').Page) =>
 // 홈 화면에 추가한 PWA에서 본문 폭이 300px 안팎까지 좁아진다. 모든 탭이 가로로 넘치지 않아야 한다
 // 긴 금액(28억 7,650만)이 들어가면 두 칸짜리 숫자 칸이 좁다
 const BIG = { province: 'seoul', district: '강남구', mode: 'forward', input: { region: 'regulated', owner: 'firstTime', price: 287650, cash: 238760, annualIncome: 38760, ratePct: 4.35, termYears: 30, rateType: 'mixed', lender: 'bank', creditBalance: 12340, creditRatePct: 5.5, otherAnnualDebt: 1230, over85: true } };
-for (const [label, saved] of [['예시 금액', {}], ['20억대 금액', BIG]] as const)
+// 마지막은 거래가 드물어 기준가 기간이 두 자리 달('최근 11개월')로 넓어진 때 (가짜 자료는 2026년 가을 거래)
+for (const [label, saved, now] of [['예시 금액', {}, null], ['20억대 금액', BIG, null], ['20억대 금액·드문 거래', BIG, '2027-07-01T12:00:00+09:00']] as const)
 test(`좁은 화면(320px)에서 모든 탭이 가로로 넘치지 않는다: ${label}`, async ({ page }, info) => {
   test.skip(info.project.name !== 'phone');
   test.setTimeout(90_000);
+  if (now) await page.clock.setFixedTime(new Date(now));
   await page.setViewportSize({ width: 320, height: 800 });
   await mockMarket(page);
   await page.addInitScript((v) => localStorage.setItem('homeready.calculator.v2', v), JSON.stringify(saved));

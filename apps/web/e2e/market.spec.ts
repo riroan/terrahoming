@@ -131,6 +131,7 @@ test('실거래가: 경기 규제지역 순위에서 고르기', async ({ page }
 });
 
 test('실거래가: 관심 단지 저장, 다시 열기, 빼기', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00+09:00')); // 가짜 자료·그해 규칙과 같은 때로
   await mockMarket(page);
   await openMarket(page);
   await page.getByRole('searchbox', { name: '단지 찾기', exact: true }).fill('푸른숲');
@@ -226,6 +227,7 @@ test('단지 중앙값보다 크게 낮은 거래에 표시', async ({ page }) =
 });
 
 test('관심 단지: 스무 곳이 차면 오래된 단지를 지우지 않고 더 담지 못한다고 알리고, ★로 뺄 때도 묻는다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00+09:00')); // 가짜 자료·그해 규칙과 같은 때로
   await mockMarket(page);
   await page.addInitScript(() => {
     if (localStorage.getItem('homeready.watch.v1')) return;

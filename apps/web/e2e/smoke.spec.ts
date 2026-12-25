@@ -650,6 +650,7 @@ test('키보드: Ctrl+Z로 되돌리고 포커스는 누른 버튼으로', async
 });
 
 test('보유 비용: 2027년 기준이면 비거주라도 공시 14억 이하 1주택은 종부세가 없다고 알린다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00+09:00')); // 가짜 자료·그해 규칙과 같은 때로
   await openWithExample(page);
   // 시세 19억 → 추정 공시가격 약 13억 1,100만 (12억 공제는 넘지만 14억 기준선 아래)
   await page.locator('#price').fill('190000');
@@ -1008,6 +1009,28 @@ test('결과 안내의 바로 가기: 현금이 부족하면 저축 로드맵을
   await expect(page.getByText(/현금이 .+ 부족해요\./)).toBeVisible();
   await page.getByRole('button', { name: '언제 살 수 있는지 보기' }).click();
   await expect(page.getByRole('tab', { name: '저축 로드맵' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('소득이 크게 올랐으면 1년 전 소득을 넣어 평균 소득으로 한도를 본다 (2027년부터)', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-05T10:00:00+09:00'));
+  await openWithExample(page);
+  const fill = async (id: string, v: string) => { await page.locator(id).fill(v); await page.locator(id).blur(); };
+  await fill('#income', '6,500');
+  const status = page.getByRole('status').filter({ hasText: '심사' });
+  await fill('#incomeBefore', '6,000');
+  await expect(status).toHaveText('크게 오르지 않아 연소득 그대로 심사해요.');
+  await expect(page.locator('#incomeBefore2')).toHaveCount(0);
+  await fill('#incomeBefore', '4,500');
+  await fill('#incomeBefore2', '4,000');
+  await expect(status).toHaveText('DSR 심사 소득 5,000만 (최근 3년 평균)');
+  await page.locator('summary', { hasText: '계산 과정 보기' }).click();
+  await expect(page.getByText(/③ DSR: 심사 소득 5,000만\(최근 3년 평균\) × 40%/)).toBeVisible();
+  // 2026년에는 아직 연소득 그대로지만 내년부터 달라진다고 알린다
+  await page.clock.setFixedTime(new Date('2026-12-28T10:00:00+09:00'));
+  await page.reload();
+  await expect(status).toHaveText('2027년부터 DSR 심사 소득 5,000만 (최근 3년 평균)');
+  await page.locator('summary', { hasText: '계산 과정 보기' }).click();
+  await expect(page.getByText(/③ DSR: 연소득 6,500만 × 40%/)).toBeVisible();
 });
 
 test('다른 대출·추가 조건: 값이 없으면 접혀 있고, 입력하다 0이 돼도 접히지 않는다', async ({ page }) => {
@@ -1599,6 +1622,7 @@ test('은행 견적: 값을 적은 견적은 빼기 전에 묻고, 빈 견적은
 });
 
 test('갈아타기: 거주 기간이 짧으면 2028·2029년에 팔 때 늘어나는 양도세를 알린다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00+09:00')); // 가짜 자료·그해 규칙과 같은 때로
   await page.addInitScript(() => {
     const sale = { salePrice: 200000, acquisitionCost: 100000, holdYears: 10, resideYears: 2, adjustedAtPurchase: false, loanBalance: 0, include: true };
     localStorage.setItem('homeready.calculator.v2', JSON.stringify({ input: { price: 200000, cash: 30000, annualIncome: 15000, ratePct: 4, owner: 'oneHomeDispose' }, sale }));

@@ -43,8 +43,12 @@ export function savingsPlan(input: PurchaseInput, plan: SavingsPlanInput, rules:
   for (let m = 0; m <= maxMonths; m++) {
     const t = m / 12;
     const price = input.price * Math.pow(1 + plan.priceGrowthPct / 100, t);
-    const growth = Math.pow(1 + plan.incomeGrowthPct / 100, Math.floor(t));
-    const r = calcPurchase({ ...input, price, cash, annualIncome: input.annualIncome * growth }, rules);
+    const y = Math.floor(t);
+    const incomeAt = (k: number) => input.annualIncome * Math.pow(1 + plan.incomeGrowthPct / 100, k);
+    const growth = Math.pow(1 + plan.incomeGrowthPct / 100, y);
+    // 해가 지나면 지난 소득도 한 해씩 밀린다 (올해 오른 소득이 내년에는 작년 소득)
+    const past = [y >= 1 ? incomeAt(y - 1) : input.incomeBefore, y >= 2 ? incomeAt(y - 2) : y === 1 ? input.incomeBefore : input.incomeBefore2];
+    const r = calcPurchase({ ...input, price, cash, annualIncome: incomeAt(y), incomeBefore: past[0], incomeBefore2: past[1] }, rules);
     if (m % 12 === 0) points.push({ month: m, cash, cashNeeded: r.cashNeeded, price });
     if (r.cashGap >= 0) {
       if (m % 12 !== 0) points.push({ month: m, cash, cashNeeded: r.cashNeeded, price });

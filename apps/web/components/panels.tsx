@@ -321,7 +321,7 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
                 </div>
                 {contract && st.id !== 'tax' && isWeekend(addDealDays(contract, st.day)) && <p className="text-[13px] font-bold text-brick">주말이에요. 앞뒤 평일로 옮기세요.</p>}
                 {contract && st.id === 'balance' && nearJune1(addDealDays(contract, st.day)) && (
-                  <p className="text-[13px] text-warn">6월 1일까지 잔금을 치르면 올해 재산세·종부세를 내가 내요. 6월 2일 이후로 잡으면 매도인 몫이에요.</p>
+                  <p className="text-[13px] text-warn">6월 1일까지 잔금을 치르면 그해 재산세·종부세를 내가 내요. 6월 2일 이후로 잡으면 매도인 몫이에요.</p>
                 )}
                 <p className="mt-0.5 text-sm tabular-nums">
                   {paidWith(st)} · 누적 현금 {won(st.cashUsedToDate)}
