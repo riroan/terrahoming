@@ -121,8 +121,7 @@ export function RateShockPanel({ input, result }: { input: PurchaseInput; result
         {s.rows.map((r) => (
           <div key={r.deltaPct} className="grid grid-cols-[4.5em_minmax(0,1fr)_7.5em] items-center gap-3 text-sm">
             <span className={r.deltaPct === 0 ? 'font-bold' : ''}>
-              {r.deltaPct > 0 ? '+' : r.deltaPct < 0 ? '−' : ''}
-              {Math.abs(r.deltaPct)}%p
+              {r.deltaPct === 0 ? '지금' : `${r.deltaPct > 0 ? '+' : '−'}${Math.abs(r.deltaPct)}%p`}
             </span>
             <div className="h-5 overflow-hidden rounded bg-line/60">
               <div className={`h-full rounded ${r.burdenPct > 40 ? 'bg-brick' : r.deltaPct === 0 ? 'bg-ink' : 'bg-ink/35'}`} style={{ width: `${(r.monthly / maxBurden) * 100}%` }} />

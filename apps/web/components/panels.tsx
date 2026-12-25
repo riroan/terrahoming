@@ -311,7 +311,7 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
               <li key={st.id} className="relative pb-5 last:pb-0">
                 <span className={`absolute -left-[27px] top-1 h-3 w-3 rounded-full ${short ? 'bg-brick' : 'bg-ink'}`} />
                 {/* 날짜는 한 줄 따로, 그 아래 항목(왼쪽)과 금액(오른쪽) — 긴 항목 이름에 금액이 밀려 내려가지 않게 */}
-                <p className="text-sm text-mute tabular-nums">{dateOf(st.day)}{st.day > 0 ? ` (D+${st.day})` : ' (계약일)'}</p>
+                <p className="text-sm text-mute tabular-nums">{[dateOf(st.day), st.day > 0 ? `D+${st.day}` : '계약일'].filter(Boolean).join(' · ')}</p>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className="flex min-w-0 items-baseline gap-1">
                     <b className="text-lg">{st.label}</b>
@@ -326,19 +326,20 @@ export function SchedulePanel({ input, result, lateCash = 0, saleCash = 0, rules
                 <p className="mt-0.5 text-sm tabular-nums">
                   {paidWith(st)} · 누적 현금 {won(st.cashUsedToDate)}
                 </p>
-                {st.id === 'balance' && contract && rulesEnd && isoDate(addDealDays(contract, st.day)) > rulesEnd && (
-                  <p className="text-[13px] text-warn">
-                    잔금일은 새 규제 기간에 들어가요. 지금 계산은 {rulesLabel} 기준이고, 대출 심사는 잔금 무렵 규칙을 따라요.
-                    {(() => {
-                      const later = getRuleSet(addDealDays(contract, st.day), true);
-                      if (later.label === rulesLabel) return null;
-                      const diff = calcPurchase(input, later).loan - result.loan;
-                      return Math.abs(diff) < 100
-                        ? ` ${later.label} 기준으로 계산해도 대출 한도는 거의 같아요.`
-                        : ` ${later.label} 기준으로 계산하면 대출 한도가 ${won(Math.abs(diff))} ${diff > 0 ? '늘어요' : '줄어요'}.`;
-                    })()}
-                  </p>
-                )}
+                {st.id === 'balance' && contract && rulesEnd && isoDate(addDealDays(contract, st.day)) > rulesEnd && (() => {
+                  const later = getRuleSet(addDealDays(contract, st.day), true);
+                  if (later.label === rulesLabel)
+                    return <p className="text-[13px] text-warn">대출 심사는 잔금 무렵 규칙을 따라요. 지금 계산은 {rulesLabel} 기준이라 달라질 수 있어요.</p>;
+                  const diff = calcPurchase(input, later).loan - result.loan;
+                  // 한도가 그대로면 경고할 일이 아니다: 짧게 흐린 글로
+                  return Math.abs(diff) < 100 ? (
+                    <p className="text-[13px] text-mute">잔금 무렵인 {later.label} 기준으로 계산해도 대출 한도는 거의 같아요.</p>
+                  ) : (
+                    <p className="text-[13px] text-warn">
+                      대출 심사는 잔금 무렵 규칙을 따라요. {later.label} 기준으로 계산하면 대출 한도가 {won(Math.abs(diff))} {diff > 0 ? '늘어요' : '줄어요'}.
+                    </p>
+                  );
+                })()}
                 {st.id === 'balance' && usableLate > 0 && <p className="mt-0.5 text-sm text-ok">이날 돌려받는 보증금 {won(usableLate)}을 보태요.</p>}
                 {short && (
                   <p className="mt-1 border-l-[3px] border-brick bg-brick-soft px-3 py-1 text-sm">

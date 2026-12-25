@@ -384,8 +384,8 @@ test('매수 절차의 계약일을 돈 내는 일정도 쓰고, 주말이면 �
   await expect(page.getByText('주말이에요. 은행 영업일로 잡으세요')).toBeVisible();
   await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
   await page.getByRole('tab', { name: '돈 내는 일정' }).click();
-  await expect(page.getByText('1/9(토) (계약일)')).toBeVisible();
-  await expect(page.getByText('3/10(수) (D+60)').first()).toBeVisible();
+  await expect(page.getByText('1/9(토) · 계약일')).toBeVisible();
+  await expect(page.getByText('3/10(수) · D+60').first()).toBeVisible();
   await expect(page.getByText('주말이에요. 앞뒤 평일로 옮기세요.')).toHaveCount(1);
 });
 
