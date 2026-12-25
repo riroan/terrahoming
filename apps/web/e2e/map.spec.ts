@@ -230,6 +230,8 @@ test('분양 지도: 진행 중인 공고만 핀으로, 누르면 일정과 주�
   await expect(card).toContainText('분양가상한제 · 투기과열지구');
   await expect(page.getByRole('region', { name: /공고 목록/ }).getByRole('button', { name: /새단지/ })).toContainText('상한제·투기과열');
   await expect(card).toContainText('실거주 의무·전매 제한');
+  // 강남구는 규제지역: 최저 7.2억의 20%
+  await expect(card).toContainText('규제지역이라 중도금 중 1억 4,400만도 입주 전에 내 돈으로');
   // 최저 분양가 7.2억의 계약금 10%
   await expect(card).toContainText('계약금(10% 기준) 7,200만부터');
   // 띄어쓰기 없는 긴 이름이어도 제목 칸을 넘어 닫기 버튼에 겹치지 않는다

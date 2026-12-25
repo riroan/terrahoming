@@ -4,7 +4,7 @@ import { useToday } from '@/lib/useToday';
 import { fetchJson } from '@/lib/fetchJson';
 import { Retry } from './Retry';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AREA_BANDS, bandOf, comma, DEAL_RULES, formatManwon as won, median, PYEONG_M2, SUBSCRIPTION_SCORE, subscriptionScore, type AreaBand, type Trade } from '@terrahoming/engine';
+import { AREA_BANDS, bandOf, comma, DEAL_RULES, placeOf, regionOf, formatManwon as won, median, PYEONG_M2, SUBSCRIPTION_SCORE, subscriptionScore, type AreaBand, type Trade } from '@terrahoming/engine';
 import { getItems, loadSdk, useCardFocus, markPin, savedView, short, usePickedPin, useStored, VIEW_KEY, type KMap, type KOverlay } from './KakaoMarketMap';
 import { saveDealDates } from '@/lib/dealDates';
 import { downloadIcs, type DayEvent } from './ics';
@@ -404,10 +404,21 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
                 {picked.minPrice != null && (() => {
                   // 분양은 계약 때 계약금만 먼저 낸다 (중도금은 보통 집단대출)
                   const dep = Math.round((picked.minPrice * DEAL_RULES.presaleDepositPct) / 100);
+                  const pl = placeOf(picked.address);
+                  // 경기에서 구를 못 읽었으면 규제지역인지 모르니 말하지 않는다
+                  const ownMiddle =
+                    (pl.province !== 'gyeonggi' || pl.district) && regionOf(pl.province, pl.district ?? '') === 'regulated'
+                      ? Math.round((picked.minPrice * (DEAL_RULES.presaleMiddlePct - DEAL_RULES.presaleMiddleLoanPct.regulated)) / 100)
+                      : 0;
                   return (
                     <p className="mt-1.5 text-sm">
                       계약금({DEAL_RULES.presaleDepositPct}% 기준) <b className="num">{won(dep)}</b>부터
                       {cash > 0 && (cash >= dep ? <span className="text-ok"> · 지금 현금으로 낼 수 있어요</span> : <b className="text-brick"> · 지금 현금보다 {won(dep - cash)} 많아요</b>)}
+                      {ownMiddle > 0 && (
+                        <span className="block text-mute">
+                          규제지역이라 중도금 중 <b className="num">{won(ownMiddle)}</b>도 입주 전에 내 돈으로 내야 할 수 있어요 (대출은 보통 분양가의 {DEAL_RULES.presaleMiddleLoanPct.regulated}%까지)
+                        </span>
+                      )}
                     </p>
                   );
                 })()}

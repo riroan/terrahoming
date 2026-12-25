@@ -319,3 +319,16 @@ test('분양 대금 나눠 내기: 돌려받을 보증금은 계약금·중도�
   await expect(box).toContainText('지금 현금으로 낼 수 있어요');
   await expect(box).toContainText('지금 현금으로는 7,000만 모자라요');
 });
+
+test('돈 내는 일정: 분양 일정을 캘린더 파일로 (회차마다 하나, 이미 지난 날은 뺀다)', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-03-10T12:00:00+09:00'));
+  await open(page, { 'homeready.calculator.v2': saved({ presale: true }), 'homeready.checklist.v1': JSON.stringify({ presaleContract: '2027-02-01', moveIn: '2029-08-01' }) }, 'schedule');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '캘린더에 일정 넣기 (.ics)' }).click()]);
+  const ics = (await (await import('node:fs/promises')).readFile((await dl.path())!, 'utf8')).replace(/\r\n /g, '');
+  // 중도금 6 + 잔금 + 취득세·법무비 + 사전방문 + 취득세 기한 (계약금과 거래 신고 기한은 지났다)
+  expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(10);
+  expect(ics).not.toContain('SUMMARY:계약금');
+  expect(ics).toContain('SUMMARY:중도금 5회 9\\,000만');
+  expect(ics).toContain('DTSTART;VALUE=DATE:20290617'); // 입주 45일 전
+  expect(ics).toContain('DTSTART;VALUE=DATE:20290930'); // 잔금 후 60일
+});
