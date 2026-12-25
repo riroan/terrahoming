@@ -405,11 +405,11 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
                   // 분양은 계약 때 계약금만 먼저 낸다 (중도금은 보통 집단대출)
                   const dep = Math.round((picked.minPrice * DEAL_RULES.presaleDepositPct) / 100);
                   const pl = placeOf(picked.address);
-                  // 경기에서 구를 못 읽었으면 규제지역인지 모르니 말하지 않는다
-                  const ownMiddle =
-                    (pl.province !== 'gyeonggi' || pl.district) && regionOf(pl.province, pl.district ?? '') === 'regulated'
-                      ? Math.round((picked.minPrice * (DEAL_RULES.presaleMiddlePct - DEAL_RULES.presaleMiddleLoanPct.regulated)) / 100)
-                      : 0;
+                  // 공고에 적힌 규제를 먼저 본다. 없으면 주소로 (경기에서 구를 못 읽었으면 모르니 말하지 않는다)
+                  const regulated = picked.rules?.length
+                    ? picked.rules.some((r) => /투기과열|조정/.test(r))
+                    : (pl.province !== 'gyeonggi' || Boolean(pl.district)) && regionOf(pl.province, pl.district ?? '') === 'regulated';
+                  const ownMiddle = regulated ? Math.round((picked.minPrice * (DEAL_RULES.presaleMiddlePct - DEAL_RULES.presaleMiddleLoanPct.regulated)) / 100) : 0;
                   return (
                     <p className="mt-1.5 text-sm">
                       계약금({DEAL_RULES.presaleDepositPct}% 기준) <b className="num">{won(dep)}</b>부터
