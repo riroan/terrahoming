@@ -20,8 +20,8 @@ describe('정책대출 상한', () => {
     ['didimdol', {}, 'areaM2', 85],
     ['didimdol', { singleAge: 30 }, 'price', 30_000],
     ['didimdol', { singleAge: 30 }, 'areaM2', 60],
-    ['bogeumjari', {}, 'householdIncome', 7_000],
-    ['bogeumjari', { newlywed: true }, 'householdIncome', 8_500],
+    ['bogeumjari', { newborn: false }, 'householdIncome', 7_000],
+    ['bogeumjari', { newborn: false, newlywed: true }, 'householdIncome', 8_500],
     ['bogeumjari', {}, 'price', 60_000],
   ])('%s %j: %s %d까지', (id, h, key, limit) => {
     expect(check(id, { ...h, [key]: limit }).reasons).toEqual([]);

@@ -61,7 +61,7 @@ function savedEvaluate(): { evaluate: Evaluate; annualIncome: number | null } {
       annualIncome: input.annualIncome,
       evaluate: (price, areaM2) => {
         // 실거래(되파는 집)라 중개보수가 있다
-        const r = calcPurchase({ ...input, region: MARKET_REGION, price, over85: areaM2 > 85, presale: undefined, smallHome: undefined }, rules);
+        const r = calcPurchase({ ...input, region: MARKET_REGION, price, over85: areaM2 > 85, presale: undefined }, rules);
         const policy = checkPolicyLoans({
           owner: input.owner, region: MARKET_REGION, price, householdIncome: input.annualIncome,
           newlywed: Boolean(h.newlywed), newborn: Boolean(h.newborn), dualIncome: Boolean(h.dualIncome), lowerIncome: h.lowerIncome, children: h.children,

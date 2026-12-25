@@ -413,18 +413,18 @@ test('저축 로드맵: 소득보다 많이 모아야 하는 시점을 누르면
 
 test('한 달 살림: 보유 비용처럼 청약 가점에 넣은 나이로 보유세를 낸다', async ({ page }) => {
   const calc = saved({ price: 400000, cash: 400000 });
-  await open(page, { 'homeready.calculator.v2': calc, 'homeready.subscription.v1': JSON.stringify({ age: 65 }) }, 'budget');
+  await open(page, { 'homeready.calculator.v2': calc }, 'budget');
   // 도구는 결과보다 한 박자 늦게 그려지니 보유세 줄이 나온 뒤에 읽는다
   const text = async () => {
     await expect(page.getByRole('tabpanel')).toContainText('보유세');
     return page.getByRole('tabpanel').innerText();
   };
-  const withAge = await text();
-  await page.evaluate(() => localStorage.setItem('homeready.holding.v1', JSON.stringify({ age: null })));
+  // 나이는 그린 뒤에 읽히므로, 나이가 없어 처음부터 값이 같은 쪽을 먼저 읽는다
+  const noAge = await text();
+  await page.evaluate(() => localStorage.setItem('homeready.subscription.v1', JSON.stringify({ age: 65 })));
   await page.reload();
   await page.locator('[data-ready]').waitFor({ state: 'attached' });
-  // 저장한 나이는 그린 뒤에 읽는다
-  await expect.poll(text).not.toBe(withAge);
+  await expect.poll(text).not.toBe(noAge);
 });
 
 test("'얼마짜리까지': 부모님 지원은 늘어나는 최대 매매가를, 진행 기록은 목표 집값의 단계를 쓴다", async ({ page }) => {

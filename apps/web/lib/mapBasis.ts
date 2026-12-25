@@ -42,6 +42,8 @@ export function completeInput(saved: Partial<PurchaseInput>): PurchaseInput {
   const o = out as unknown as PurchaseInput;
   return {
     ...o,
+    // '소형 빌라'는 계산기에 넣은 그 집 이야기라 지도·단지 페이지의 다른 집에는 쓰지 않는다
+    smallHome: undefined,
     region: oneOf(REGIONS, o.region, DEFAULT_INPUT.region),
     owner: oneOf(OWNERS, o.owner, DEFAULT_INPUT.owner),
     rateType: oneOf(RATES, o.rateType, DEFAULT_INPUT.rateType),

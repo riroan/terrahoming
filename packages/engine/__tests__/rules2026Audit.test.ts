@@ -1,4 +1,4 @@
-import { acquisitionTax, assessedRatioOf, calcLoanLimit, calcPurchase, checkPolicyLoans, getRuleSet, holdingTax, jointHoldingTax, maxAffordablePrice, policyIncomeCap, priceCliffs, priceWall, TAX_2026, TAX_2027_PROVISIONAL, type HouseholdInput, type PurchaseInput } from '../src';
+import { acquisitionTax, findLevers, savingsPlan, assessedRatioOf, calcLoanLimit, calcPurchase, checkPolicyLoans, getRuleSet, holdingTax, jointHoldingTax, maxAffordablePrice, policyIncomeCap, priceCliffs, priceWall, TAX_2026, TAX_2027_PROVISIONAL, type HouseholdInput, type PurchaseInput } from '../src';
 
 const R = getRuleSet('2026-12-25');
 const buy: PurchaseInput = { region: 'regulated', owner: 'noHome', price: 80_000, cash: 60_000, annualIncome: 9_000, ratePct: 4, termYears: 30, rateType: 'fixed', lender: 'bank', creditBalance: 0, creditRatePct: 5, otherAnnualDebt: 0, over85: false };
@@ -26,6 +26,21 @@ describe('서민·실수요자 LTV 60%', () => {
     expect(w).toMatchObject({ kind: 'ltv', below: 60, above: 40 });
     expect(maxAffordablePrice({ ...rest, cash: w.cashToPass + 200 }, R).price).toBeGreaterThan(80_000);
     expect(priceWall({ ...rest, lowMid: false }, 80_000, R)).toBeNull();
+  });
+  test('안 켰으면 한도 늘리기에서 권하고, 소득이 기준을 넘거나 켰으면 권하지 않는다', () => {
+    const ids = (p: Partial<PurchaseInput>) => findLevers({ ...buy, price: 70_000, ...p }, R).map((l) => l.id);
+    expect(ids({})).toContain('lowMid');
+    expect(ids({ lowMid: true })).not.toContain('lowMid');
+    expect(ids({ annualIncome: 9_100 })).not.toContain('lowMid');
+    expect(ids({ price: 85_000 })).not.toContain('lowMid');
+  });
+  test('저축하는 사이 소득이나 집값이 기준을 넘으면 언제부터 빠지는지 알려 준다', () => {
+    const x = { ...buy, lowMid: true, price: 75_000, cash: 25_000 };
+    const p = { monthlySaving: 200, annualReturnPct: 3, priceGrowthPct: 0, incomeGrowthPct: 3 };
+    expect(savingsPlan(x, p, R).lowMidEnds).toBe(12);
+    expect(savingsPlan(x, { ...p, incomeGrowthPct: 0 }, R)).not.toHaveProperty('lowMidEnds');
+    expect(savingsPlan({ ...x, lowMid: undefined }, p, R)).not.toHaveProperty('lowMidEnds');
+    expect(savingsPlan({ ...x, price: 79_500 }, { ...p, incomeGrowthPct: 0, priceGrowthPct: 2 }, R).lowMidEnds).toBeGreaterThan(0);
   });
   test('8억을 조금 넘으면 협상 포인트로 나온다', () => {
     expect(priceCliffs({ ...buy, lowMid: true, price: 82_000 }, R).find((c) => c.price === 80_000)!.loanJump).toBeGreaterThan(10_000);
@@ -72,6 +87,12 @@ describe('정책대출', () => {
     expect(at('didimdol', { price: 45_000 }).roomDeduction).toBeUndefined();
     expect(at('newborn', { price: 40_000, newborn: true }).amount).toBe(28_000);
   });
+  test('디딤돌: 수도권 분양 아파트 잔금으로는 받기 어렵고, 지방과 다른 상품은 된다', () => {
+    expect(at('didimdol', { presale: true }).reasons).toEqual(['수도권 분양 아파트는 등기 전이라 잔금대출로 받기 어려워요']);
+    expect(at('didimdol', { presale: true, region: 'local' }).eligible).toBe(true);
+    expect(at('bogeumjari', { presale: true }).eligible).toBe(true);
+    expect(at('newborn', { presale: true, newborn: true }).eligible).toBe(true);
+  });
   test('디딤돌: 미성년 자녀가 둘이면 소득 7,000만·집값 6억·한도 3.2억', () => {
     expect(at('didimdol', { children: 2, householdIncome: 7_000, price: 60_000 })).toMatchObject({ eligible: true, amount: 32_000 });
     expect(at('didimdol', { children: 1, householdIncome: 7_000, price: 50_000 }).eligible).toBe(false);
@@ -86,6 +107,8 @@ describe('정책대출', () => {
   });
   test('보금자리론: 자녀 하나면 9,000만, 둘이면 1억까지. 셋이면 한도 4억', () => {
     expect([[0, 7_001], [1, 9_000], [1, 9_001], [2, 10_000], [2, 10_001]].map(([children, householdIncome]) => at('bogeumjari', { children, householdIncome }).eligible)).toEqual([false, true, false, true, false]);
+    // 2년 안에 낳았으면 자녀 수를 안 골라도 한 명으로 본다
+    expect(at('bogeumjari', { newborn: true, householdIncome: 9_000 }).eligible).toBe(true);
     expect(at('bogeumjari', { children: 3, region: 'metro', price: 60_000 }).amount).toBe(40_000);
   });
   test('신생아 특례: 맞벌이 합산 2억이어도 한 사람이 1.3억을 넘으면 안 된다', () => {

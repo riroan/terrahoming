@@ -30,6 +30,8 @@ export interface PolicyProduct {
   cap: { base: number; firstTime?: number; newlywed?: number; twoChildren?: number; threeChildren?: number };
   /** 수도권 아파트는 LTV로 나온 금액에서 최우선변제금을 뺀다. 소득과 집값이 exempt 이하면 빼지 않는다 */
   roomDeduction?: { exempt: { income: number; price: number } };
+  /** 수도권 분양 아파트의 잔금(등기 전 후취담보)에는 원칙적으로 내주지 않는다. 예외는 roomDeduction과 같다 */
+  noCapitalPresale?: boolean;
   /** 규제지역에서 낮아지는 LTV·DTI. 생애최초와, 부부합산 소득이 keepIncome 이하인 무주택자는 그대로다 */
   regulated?: { ltvPct: number; dtiPct: number; keepIncome: number };
   /** 순자산 상한 (없으면 심사 안 함). 해마다 가계금융복지조사 결과로 1월에 바뀐다: [신청하는 해, 상한], 빠른 해부터 */
@@ -88,6 +90,8 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     cap: { base: 20_000, firstTime: 24_000, newlywed: 32_000, twoChildren: 32_000 },
     // 2024.12.2 신청분부터 수도권 아파트는 '방공제' 면제를 없앴다. 신생아 특례·지방·비아파트와 소득 4,000만 이하가 3억 이하 집을 살 때는 빼지 않는다
     roomDeduction: { exempt: { income: 4_000, price: 30_000 } },
+    // 같은 관리방안(국토부 2024.11.6): 미등기 아파트 담보대출은 원칙적으로 새로 내주지 않는다 (유예는 2025년 상반기까지)
+    noCapitalPresale: true,
     netAssetLimit: PURCHASE_NET_ASSET,
     noHomeOnly: true,
     requiresNewborn: false,

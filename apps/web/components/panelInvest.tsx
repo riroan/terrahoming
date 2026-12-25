@@ -50,7 +50,7 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
 }) {
   const [own, setV] = useState<Saved>(DEFAULTS);
   const shared = useDecideShared();
-  const [ratio] = useAssessedRatio(result.price);
+  const [ratio, , ownRatio] = useAssessedRatio(result.price);
   const v: Saved = linked
     ? { ...own, growth: shared.growth, wolse: shared.monthlyRent > 0, rent: shared.monthlyRent, jeonseRate: shared.jeonseRate, deposit: shared.deposit }
     : own;
@@ -102,10 +102,10 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
       rentGrowthPct: v.rentGrowth,
       extraMonthlyCost: 0,
       adjustedAtPurchase: input.region === 'regulated',
-      assessedRatioPct: ratio,
+      assessedRatioPct: ownRatio,
       yearEnd: shared.yearEnd ? yearEndProfile(input, result, ratio, dualIncome) : undefined,
     }),
-    [v, input, result, ratio, shared.yearEnd, dualIncome, deposit],
+    [v, input, result, ratio, ownRatio, shared.yearEnd, dualIncome, deposit],
   );
   // 첫 달 주거비 (쓸 수 있는 돈 처음 값과 안내용)
   const first = useMemo(() => buyVsInvest(result, { ...basePlan, years: 1 }, lawAt).firstMonth, [result, basePlan]);

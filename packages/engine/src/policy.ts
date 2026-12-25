@@ -1,7 +1,8 @@
 import { formatManwon as won } from './format';
-import { principalFromAnnual } from './loan';
+import { purchaseCosts } from './costs';
+import { annualPayment, principalFromAnnual } from './loan';
 import { POLICY_DTI_PCT, POLICY_LTV, POLICY_PRODUCTS, ROOM_DEDUCTION, type PolicyProduct } from './rules/policy';
-import type { OwnerStatus, Region } from './types';
+import type { OwnerStatus, PurchaseInput, Region, RuleSet } from './types';
 
 export interface HouseholdInput {
   owner: OwnerStatus;
@@ -21,6 +22,8 @@ export interface HouseholdInput {
   children?: number;
   /** 빌라·단독처럼 아파트가 아니면 false (방공제가 없다) */
   apartment?: boolean;
+  /** 분양(청약)으로 사는지 */
+  presale?: boolean;
   /** 서울이 아닌 것을 알면 false (방공제가 적다). 규제지역은 모르면 서울로 본다 */
   seoul?: boolean;
   /** 가구 순자산 (부동산·금융자산 − 부채) */
@@ -48,6 +51,8 @@ export interface PolicyCheck {
   dtiPct: number;
   /** 수도권 아파트라 LTV 금액에서 뺀 최우선변제금 (이 때문에 줄었을 때만) */
   roomDeduction?: number;
+  /** roomDeduction이 있을 때, 아파트가 아니면 받는 한도 */
+  amountNotApartment?: number;
   /** 합산 소득은 넘지만 한 사람 소득으로 되는 경우: 신청하는 사람의 연소득 (상환 능력도 이 소득으로만 본다) */
   applicantIncome?: number;
   /** 계산에 쓸 가정 금리 */
@@ -68,7 +73,8 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
   const firstTime = h.owner === 'firstTime';
   const noHome = h.owner === 'firstTime' || h.owner === 'noHome';
   const baseLtv = firstTime && h.region === 'local' ? POLICY_LTV.firstTimeLocal : POLICY_LTV.default;
-  const children = Math.max(0, h.children ?? 0);
+  // 2년 안에 낳은(입양한) 아이가 있으면 자녀 수를 안 골랐어도 한 명은 있다
+  const children = Math.max(h.newborn ? 1 : 0, h.children ?? 0);
 
   return POLICY_PRODUCTS.map((p) => {
     const reasons: string[] = [];
@@ -114,6 +120,10 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
       if (higher > p.income.eachSpouse) reasons.push(`부부 중 한 사람 소득이 ${won(p.income.eachSpouse)}원을 넘어요`);
     }
     if (h.price > priceLimit) reasons.push(`집값이 ${won(priceLimit)}원을 넘어요`);
+    const free = p.roomDeduction?.exempt;
+    /** 수도권 아파트 관리방안(방공제, 분양 잔금 제한) 대상인지 */
+    const managed = free && h.apartment !== false && h.region !== 'local' && !(h.householdIncome <= free.income && h.price <= free.price);
+    if (p.noCapitalPresale && managed && h.presale) reasons.push('수도권 분양 아파트는 등기 전이라 잔금대출로 받기 어려워요');
     if (maxArea !== undefined && h.areaM2 !== undefined && h.areaM2 > maxArea) reasons.push(`전용 ${maxArea}㎡ 이하만 가능해요`);
     // 신청하는 해의 상한 (아직 모르는 해는 가장 가까운 앞 해 것으로)
     const assetLimit = p.netAssetLimit && (p.netAssetLimit.filter(([y]) => y <= on.getFullYear()).at(-1) ?? p.netAssetLimit[0])?.[1];
@@ -123,10 +133,48 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
     const strict = p.regulated && h.region === 'regulated' && !firstTime && !(noHome && h.householdIncome <= p.regulated.keepIncome) ? p.regulated : undefined;
     const ltvPct = strict?.ltvPct ?? baseLtv;
     const byLtv = (h.price * ltvPct) / 100;
-    const free = p.roomDeduction?.exempt;
-    const room = free && h.apartment !== false && h.region !== 'local' && !(h.householdIncome <= free.income && h.price <= free.price) ? (h.region === 'regulated' && h.seoul !== false ? ROOM_DEDUCTION.seoul : ROOM_DEDUCTION.capital) : 0;
+    const room = managed ? (h.region === 'regulated' && h.seoul !== false ? ROOM_DEDUCTION.seoul : ROOM_DEDUCTION.capital) : 0;
     const amount = eligible ? Math.floor(Math.max(0, Math.min(cap, byLtv - room)) / 100) * 100 : 0;
     const cut = eligible && room > 0 && byLtv - room < cap;
-    return { product: p, eligible, reasons, incomeLimit, priceLimit, maxAreaM2: maxArea, amount, ltvPct, dtiPct: strict?.dtiPct ?? POLICY_DTI_PCT, ...(cut ? { roomDeduction: room } : {}), applicantIncome: eligible ? applicantIncome : undefined, ratePct: (applicantIncome !== undefined && one?.ratePct) || p.typicalRatePct };
+    return { product: p, eligible, reasons, incomeLimit, priceLimit, maxAreaM2: maxArea, amount, ltvPct, dtiPct: strict?.dtiPct ?? POLICY_DTI_PCT, ...(cut ? { roomDeduction: room, amountNotApartment: Math.floor(Math.min(cap, byLtv) / 100) * 100 } : {}), applicantIncome: eligible ? applicantIncome : undefined, ratePct: (applicantIncome !== undefined && one?.ratePct) || p.typicalRatePct };
   });
+}
+
+export interface PolicyPlan {
+  check: PolicyCheck;
+  price: number;
+  /** 상품 한도와 소득(DTI)으로 본 한도 중 적은 쪽 */
+  loan: number;
+  years: number;
+  monthly: number;
+  /** 이 대출만 쓴다고 볼 때 필요한 현금 (정책대출은 은행 주담대와 함께 받을 수 없다) */
+  cashNeeded: number;
+}
+
+/** 정책대출 하나만 써서 이 집을 살 때 (아직 자격이 안 되면 대출 0) */
+export function policyPlan(check: PolicyCheck, input: PurchaseInput, rules: RuleSet): PolicyPlan {
+  const years = Math.min(input.termYears, 30);
+  const other = input.otherAnnualDebt + (input.creditBalance * input.creditRatePct) / 100;
+  const loan = Math.min(check.amount, policyIncomeCap(check.applicantIncome ?? input.annualIncome, other, check.ratePct, years, check.dtiPct));
+  return { check, price: input.price, loan, years, monthly: annualPayment(loan, check.ratePct, years) / 12, cashNeeded: Math.max(0, input.price - loan) + purchaseCosts(input.price, input, rules).total };
+}
+
+/**
+ * 상품마다 그 대출로 살 수 있는 가장 비싼 집 (100만원 단위, 비싼 순). 집값이 아닌 조건에서 걸리거나 대출이 나오지 않으면 빠진다.
+ * 필요 현금이 집값을 따라 늘기만 하지는 않아서(방공제·취득세 경계) 상한부터 내려오며 처음 맞는 값을 찾는다
+ */
+export function maxPolicyPrices(input: Omit<PurchaseInput, 'price'>, h: Omit<HouseholdInput, 'price'>, rules: RuleSet, on: Date = new Date()): PolicyPlan[] {
+  const at = (price: number) => checkPolicyLoans({ ...h, price }, on);
+  const out: PolicyPlan[] = [];
+  const limits = new Map(at(0).filter((c) => c.eligible).map((c) => [c.product.id, c.priceLimit]));
+  for (let price = Math.max(0, ...limits.values()); price > 0 && limits.size > 0; price -= 100) {
+    for (const c of at(price)) {
+      if (!c.eligible || !limits.has(c.product.id)) continue;
+      const plan = policyPlan(c, { ...input, price }, rules);
+      if (plan.cashNeeded > input.cash) continue;
+      if (plan.loan > 0) out.push(plan);
+      limits.delete(c.product.id);
+    }
+  }
+  return out;
 }

@@ -20,8 +20,9 @@ import {
   purchaseSchedule,
   readiness,
   type ReadinessStage,
-  savingsPlan, requiredMonthlySaving, takeHomePay, payrollRulesOn,
+  savingsPlan, policySavings, requiredMonthlySaving, takeHomePay, payrollRulesOn,
   type Province,
+  type HouseholdInput,
   type PurchaseInput,
   type PurchaseResult,
   type RepaymentMethod,
@@ -31,7 +32,7 @@ import { Help, LineChart, NumberInput, MoneyInput, Select, field, labelCls, YEAR
 import { downloadIcs, type DayEvent } from './ics';
 import { RATE_TYPE_NAME, addDealDays, fmtDealDate, isWeekend, loadDealDates, saveDealDates, type CurrentHome } from './panels3';
 import { PresaleSchedulePanel } from './presaleSchedulePanel';
-import type { SaleState } from './panels2';
+import { euroRo, type SaleState } from './panels2';
 import { SaleTiming, type SaleTimingValue } from './SaleTiming';
 import { useJson } from './marketData';
 
@@ -63,6 +64,7 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
     ...(ownCash >= Math.round(input.creditBalance / 2)
       ? { halfCredit: { creditBalance: input.creditBalance - Math.round(input.creditBalance / 2), cash: input.cash - Math.round(input.creditBalance / 2) } }
       : {}),
+    lowMid: { lowMid: true },
     longerTerm: { termYears: rules.maxTermYears[input.region] },
     nonBank: { lender: 'nonBank' },
     // 엔진과 똑같이 지난 소득도 같이 올린다 (올해 소득만 오르면 평균으로 심사해 한도가 되레 준다)
@@ -136,7 +138,7 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
                   {(priceGain[l.id] ?? 0) >= 1 ? (
                     <>살 수 있는 집 <b>+{won(priceGain[l.id]!)}</b></>
                   ) : (priceGain[l.id] ?? 0) <= -1 ? (
-                    <>살 수 있는 집 <b>−{won(-priceGain[l.id]!)}</b> (현금이 줄어서)</>
+                    <>살 수 있는 집 <b>−{won(-priceGain[l.id]!)}</b> ({l.cashCost > 0 ? '현금이 줄어서' : `소득이 ${won(rules.lowMidLtv.maxIncome)}을 넘어 LTV 우대가 빠져서`})</>
                   ) : (
                     <>살 수 있는 집은 그대로</>
                   )}
@@ -528,7 +530,7 @@ const SAVINGS_PCTS = [20, 30, 40, 50];
 /** 목표 시점(년)별로 매달 얼마가 필요한가 */
 const SAVINGS_YEARS = [3, 5, 7, 10];
 /** reverse: '얼마짜리까지 되나' 결과라 집값이 곧 지금 살 수 있는 값이다 → 목표 집값을 따로 받는다 */
-export function SavingsPanel({ input: base, rules, reverse = false, children }: { input: PurchaseInput; rules: RuleSet; reverse?: boolean; /** 목표 집값에 지금 필요한 현금을 받아 아래에 그릴 것 (진행 기록) */ children?: (cashNeeded: number, stage: ReadinessStage) => ReactNode }) {
+export function SavingsPanel({ input: base, rules, household, reverse = false, children }: { input: PurchaseInput; rules: RuleSet; /** 정책대출 자격 조건 (정책대출을 볼 수 없으면 비운다) */ household?: Omit<HouseholdInput, 'price' | 'householdIncome'>; reverse?: boolean; /** 목표 집값에 지금 필요한 현금을 받아 아래에 그릴 것 (진행 기록) */ children?: (cashNeeded: number, stage: ReadinessStage) => ReactNode }) {
   // 기본 목표: 지금 최대 매매가보다 30% 비싼 집 (1,000만 단위 올림)
   const defaultTarget = Math.max(1000, Math.ceil((base.price * 1.3) / 1000) * 1000);
   // 직접 바꾸기 전까지는 최대 매매가를 따라간다 (현금·소득을 바꿔도 목표가 뒤처지지 않게)
@@ -618,6 +620,13 @@ export function SavingsPanel({ input: base, rules, reverse = false, children }: 
     () => savingsPlan(input, { monthlySaving: monthly, annualReturnPct: ret, priceGrowthPct: growth, incomeGrowthPct: incomeGrowth, maxMonths: 360 }, rules),
     [input, monthly, ret, growth, incomeGrowth, rules],
   );
+  // 정책대출이면 더 빠른지 (household는 렌더마다 새 객체라 내용으로 비교한다)
+  const householdKey = household && JSON.stringify(household);
+  const policy = useMemo(() => {
+    if (!householdKey || plan.months === 0) return null;
+    const maxMonths = (plan.months ?? 361) - 1;
+    return policySavings(input, { monthlySaving: monthly, annualReturnPct: ret, priceGrowthPct: growth, incomeGrowthPct: incomeGrowth, maxMonths }, JSON.parse(householdKey) as NonNullable<typeof household>, rules);
+  }, [householdKey, plan.months, input, monthly, ret, growth, incomeGrowth, rules]);
   // 저축 비율별로 언제 되나 (소득을 알 때만)
   const byRate = useMemo(
     () =>
@@ -772,6 +781,17 @@ export function SavingsPanel({ input: base, rules, reverse = false, children }: 
             )}
           </div>
         )}
+        {plan.lowMidEnds !== undefined && (
+          <p className="mt-2 text-sm">{when(plan.lowMidEnds)}부터는 {input.price <= rules.lowMidLtv.maxPrice && input.annualIncome * (1 + incomeGrowth / 100) ** Math.floor(plan.lowMidEnds / 12) > rules.lowMidLtv.maxIncome ? `소득이 ${won(rules.lowMidLtv.maxIncome)}` : `집값이 ${won(rules.lowMidLtv.maxPrice)}`}을 넘어 LTV {rules.lowMidLtv.pct}% 우대가 빠진다고 봤어요.</p>
+        )}
+        {policy && (
+          <p className="mt-3 rounded-lg bg-stone px-3 py-2 text-[15px]">
+            <b>{policy.plan.check.product.name}</b>{euroRo(policy.plan.check.product.name)} 사면{' '}
+            {policy.months === 0 ? <b>지금 바로</b> : <><b className="whitespace-nowrap">{when(policy.months)}</b>에</>} 살 수 있어요
+            {plan.months !== null && policy.months > 0 && <> (<span className="whitespace-nowrap">{span(plan.months - policy.months)}</span> 빨라요)</>}.
+            <span className="block text-[13px] text-mute tabular-nums">대출 {won(policy.plan.loan)}&nbsp;· 월 상환 {won(policy.plan.monthly)}</span>
+          </p>
+        )}
         {pts.length > 1 && (
           <div className="mt-4">
             <LineChart
@@ -904,6 +924,9 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
     ['대출 기관', (x) => (x.s.input.lender === 'bank' ? '은행' : '2금융권')],
     ['신용대출 잔액', (x) => won(x.s.input.creditBalance)],
     ['전용 85㎡ 초과', (x) => (x.s.input.over85 ? '예' : '아니요')],
+    ['서민·실수요자 우대', (x) => (x.s.input.lowMid ? '예' : '아니요')],
+    ['소형 빌라 감면', (x) => (x.s.input.smallHome ? '예' : '아니요')],
+    ['인구감소지역', (x) => (x.s.input.depopulated ? '예' : '아니요')],
     ['이사·수리비', (x) => won(x.s.input.movingCost ?? 0)],
     ['인테리어', (x) => (x.s.input.interior === 'full' ? '전체 수리' : x.s.input.interior === 'partial' ? '부분 수리' : '안 함')],
     ['월 상환 상한', (x) => ((x.s.input.maxMonthlyPayment ?? 0) > 0 ? won(x.s.input.maxMonthlyPayment!) : '없음')],

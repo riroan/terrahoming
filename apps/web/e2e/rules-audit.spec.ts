@@ -26,6 +26,7 @@ test('서민·실수요자: 규제지역 무주택이면 물어보고, 켜면 LT
   await expect(page.getByText('서민·실수요자 우대 LTV 60%를 적용했어요.')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByText(/협상 포인트: 2,000만 낮춰 8억 이하로 맞추면 대출 한도가/)).toBeVisible();
+  await expect(page.getByText('집값이 8억을 넘어 적용되지 않았어요.')).toBeVisible();
   await page.locator('#income').fill('9100');
   await expect(box).toHaveCount(0);
 });
@@ -48,7 +49,7 @@ test('정책대출: 자녀 수를 고르면 기준이 넓어지고, 디딤돌은
   await expect(didimdol).toContainText('해당 안 됨');
   await page.locator('#children').click();
   await page.getByRole('option', { name: '2명' }).click();
-  await expect(didimdol).toContainText('수도권 아파트라 최우선변제금 5,500만을 뺀 한도예요.');
+  await expect(didimdol).toContainText('수도권 아파트는 최우선변제금 5,500만을 빼요. 빌라·단독이면 최대 2억 8,000만이에요.');
   await expect(didimdol).toContainText('최대 2억 2,500만');
 });
 
@@ -73,4 +74,41 @@ test('보유 비용: 공시가격 비율은 집값 구간을 따르고, 직접 �
 test('신용대출 1억 초과로 규제지역 집을 살 때 갚아야 할 수 있다고 알린다', async ({ page }) => {
   await open(page, { creditBalance: 12000 });
   await expect(page.getByText(/신용대출이 1억을 넘으면 받은 지 1년 안에는 규제지역 집을 살 수 없어요/)).toBeVisible();
+});
+
+test('얼마짜리까지 되나: 정책대출이면 더 비싼 집도 되면 알리고, 그 값으로 계산하면 현금이 모자라지 않다고 한다', async ({ page }) => {
+  await open(page, { cash: 15000, annualIncome: 6000, ratePct: 4.5 }, { mode: 'reverse' });
+  const tip = page.getByText(/보금자리론으로는 최대 4억 [\d,]+만 집까지 살 수 있어요/);
+  await expect(tip).toBeVisible();
+  await tip.getByRole('button', { name: '조건 보기' }).click();
+  await page.getByRole('tabpanel').getByRole('button', { name: /이 대출로는 최대 4억 .+ 이 값으로 계산/ }).click();
+  await expect(page.getByText(/보금자리론으로 3억 [\d,]+만을 빌리면 지금 현금으로 살 수 있어요/)).toBeVisible();
+  // 소득 상한을 넘으면 권하지 않는다
+  await page.locator('#income').fill('15000');
+  await expect(page.getByText(/보금자리론으로 .+ 빌리면/)).toHaveCount(0);
+});
+
+test('저축 로드맵: 정책대출이면 더 빨리 살 수 있다고 알리고, 소득이 올라 우대가 빠지는 때도 알린다', async ({ page }) => {
+  await open(page, { price: 45000, cash: 10000, annualIncome: 6000, ratePct: 4.5 }, {}, 'savings');
+  const panel = page.getByRole('tabpanel');
+  await expect(panel.getByText(/보금자리론으로 사면 \d{4}년 \d+월에 살 수 있어요 \(.+ 빨라요\)/)).toBeVisible();
+  await expect(panel.getByText(/우대가 빠진다고 봤어요/)).toHaveCount(0);
+  await page.getByRole('checkbox', { name: /무주택 세대주, 부부합산/ }).check();
+  await page.locator('#price').fill('75000');
+  await page.locator('#income').fill('9000');
+  await expect(panel.getByText('2027년 12월부터는 소득이 9,000만을 넘어 LTV 60% 우대가 빠진다고 봤어요.')).toBeVisible();
+});
+
+test('소형 빌라를 켠 채 다른 집을 불러오면 꺼진다', async ({ page }) => {
+  await open(page, { owner: 'firstTime', price: 50000, smallHome: true, interior: 'partial' });
+  await expect(page.getByRole('checkbox', { name: /전용 60㎡ 이하 빌라/ })).toBeChecked();
+  await page.goto('/?x=1#price=45000&area=59.9&name=%EC%83%81%EA%B3%84');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(page.locator('#price')).toHaveValue('45,000');
+  await expect(page.getByRole('checkbox', { name: /전용 60㎡ 이하 빌라/ })).not.toBeChecked();
+});
+
+test('협상 포인트: 소득이 낮으면 3억 이하로 맞출 때 디딤돌 한도가 는다고 알린다', async ({ page }) => {
+  await open(page, { price: 30100, cash: 20000, annualIncome: 4000 }, { household: { newlywed: false, newborn: false, dualIncome: false, netAssets: 20000 } });
+  await expect(page.getByText(/협상 포인트: 100만 낮춰 3억 이하로 맞추면 디딤돌 대출 한도가 4,500만 늘어요/)).toBeVisible();
 });

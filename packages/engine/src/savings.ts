@@ -1,3 +1,5 @@
+import { lowMidOk } from './loan';
+import { checkPolicyLoans, policyPlan, type HouseholdInput, type PolicyPlan } from './policy';
 import { calcPurchase } from './purchase';
 import type { PurchaseInput, PurchaseResult, RuleSet } from './types';
 
@@ -28,19 +30,15 @@ export interface SavingsPlan {
   atGoal: PurchaseResult | null;
   /** 연 단위 추이 (0개월 포함) */
   points: SavingsPoint[];
+  /** 모으는 사이 소득이나 집값이 올라 서민·실수요자 LTV를 못 받게 되는 달 (목표 달성 전에 그럴 때만) */
+  lowMidEnds?: number;
 }
 
-/**
- * 지금 현금에서 매달 저축하면 언제 목표 집을 살 수 있는지.
- * 매달 집값·소득을 올리고 대출 한도와 필요 현금을 다시 계산한다.
- */
-export function savingsPlan(input: PurchaseInput, plan: SavingsPlanInput, rules: RuleSet): SavingsPlan {
-  const maxMonths = plan.maxMonths ?? 360;
+/** 매달 저축하며 집값·소득·현금이 바뀐 조건을 한 달씩 낸다 */
+function* monthly(input: PurchaseInput, plan: SavingsPlanInput): Generator<{ m: number; x: PurchaseInput; /** 처음보다 몇 배의 소득인지 */ growth: number }> {
   const mr = Math.pow(1 + plan.annualReturnPct / 100, 1 / 12) - 1;
   let cash = input.cash;
-  const points: SavingsPoint[] = [];
-
-  for (let m = 0; m <= maxMonths; m++) {
+  for (let m = 0; m <= (plan.maxMonths ?? 360); m++) {
     const t = m / 12;
     const price = input.price * Math.pow(1 + plan.priceGrowthPct / 100, t);
     const y = Math.floor(t);
@@ -48,15 +46,42 @@ export function savingsPlan(input: PurchaseInput, plan: SavingsPlanInput, rules:
     const growth = Math.pow(1 + plan.incomeGrowthPct / 100, y);
     // 해가 지나면 지난 소득도 한 해씩 밀린다 (올해 오른 소득이 내년에는 작년 소득)
     const past = [y >= 1 ? incomeAt(y - 1) : input.incomeBefore, y >= 2 ? incomeAt(y - 2) : y === 1 ? input.incomeBefore : input.incomeBefore2];
-    const r = calcPurchase({ ...input, price, cash, annualIncome: incomeAt(y), incomeBefore: past[0], incomeBefore2: past[1] }, rules);
-    if (m % 12 === 0) points.push({ month: m, cash, cashNeeded: r.cashNeeded, price });
-    if (r.cashGap >= 0) {
-      if (m % 12 !== 0) points.push({ month: m, cash, cashNeeded: r.cashNeeded, price });
-      return { months: m, atGoal: r, points };
-    }
+    yield { m, x: { ...input, price, cash, annualIncome: incomeAt(y), incomeBefore: past[0], incomeBefore2: past[1] }, growth };
     cash = cash * (1 + mr) + plan.monthlySaving * growth;
   }
-  return { months: null, atGoal: null, points };
+}
+
+/**
+ * 지금 현금에서 매달 저축하면 언제 목표 집을 살 수 있는지.
+ * 매달 집값·소득을 올리고 대출 한도와 필요 현금을 다시 계산한다.
+ */
+export function savingsPlan(input: PurchaseInput, plan: SavingsPlanInput, rules: RuleSet): SavingsPlan {
+  const points: SavingsPoint[] = [];
+  const lowMid = (x: PurchaseInput) => lowMidOk(x, rules) && x.price <= rules.lowMidLtv.maxPrice;
+  let ends: { lowMidEnds?: number } = {};
+  for (const { m, x } of monthly(input, plan)) {
+    const r = calcPurchase(x, rules);
+    if (ends.lowMidEnds === undefined && lowMid(input) && !lowMid(x)) ends = { lowMidEnds: m };
+    if (m % 12 === 0 || r.cashGap >= 0) points.push({ month: m, cash: x.cash, cashNeeded: r.cashNeeded, price: x.price });
+    if (r.cashGap >= 0) return { months: m, atGoal: r, points, ...ends };
+  }
+  return { months: null, atGoal: null, points, ...ends };
+}
+
+/**
+ * 정책대출을 쓰면 언제 목표 집을 살 수 있는지. 가장 빠른 상품 하나, 기간 안에 안 되면 null.
+ * 그사이 집값·소득·순자산이 올라 자격을 잃는 것도 그달 조건으로 본다 (기준은 지금 것으로 고정)
+ */
+export function policySavings(input: PurchaseInput, plan: SavingsPlanInput, h: Omit<HouseholdInput, 'price' | 'householdIncome'>, rules: RuleSet, on: Date = new Date()): { months: number; plan: PolicyPlan } | null {
+  for (const { m, x, growth } of monthly(input, plan)) {
+    const best = checkPolicyLoans({ ...h, price: x.price, householdIncome: x.annualIncome, lowerIncome: h.lowerIncome === undefined ? undefined : h.lowerIncome * growth, netAssets: h.netAssets + x.cash - input.cash }, on)
+      .filter((c) => c.eligible)
+      .map((c) => policyPlan(c, x, rules))
+      .filter((p) => p.loan > 0 && p.cashNeeded <= x.cash)
+      .sort((a, b) => a.monthly - b.monthly)[0];
+    if (best) return { months: m, plan: best };
+  }
+  return null;
 }
 
 /**

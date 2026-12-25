@@ -1,9 +1,10 @@
-import { calcLoanLimit } from './loan';
+import { calcLoanLimit, lowMidOk } from './loan';
+import { formatManwon } from './format';
 import { maxAffordablePrice } from './purchase';
 import type { LimitKind, PurchaseInput, RuleSet } from './types';
 
 export interface Lever {
-  id: 'fixedRate' | 'periodicRate' | 'repayCredit' | 'halfCredit' | 'longerTerm' | 'nonBank' | 'incomeUp';
+  id: 'fixedRate' | 'periodicRate' | 'repayCredit' | 'halfCredit' | 'longerTerm' | 'nonBank' | 'incomeUp' | 'lowMid';
   label: string;
   /** 이 방법을 쓸 때의 대가나 주의점 */
   caveat: string;
@@ -44,6 +45,10 @@ export function findLevers(input: PurchaseInput, rules: RuleSet, reverse = false
       const half = Math.round(input.creditBalance / 2);
       tryLever('halfCredit', '신용대출 절반 갚기', '갚는 만큼 보유 현금이 줄어들어요.', { creditBalance: input.creditBalance - half }, half);
     }
+  }
+  if (!input.lowMid && lowMidOk({ ...input, lowMid: true }, rules)) {
+    const m = rules.lowMidLtv;
+    tryLever('lowMid', `서민·실수요자 우대(LTV ${m.pct}%) 받기`, `무주택 세대주이고 부부합산 연소득이 ${formatManwon(m.maxIncome)} 이하일 때만 돼요. 집값은 ${formatManwon(m.maxPrice)}까지예요.`, { lowMid: true });
   }
   const maxTerm = rules.maxTermYears[input.region];
   if (input.termYears < maxTerm) {
