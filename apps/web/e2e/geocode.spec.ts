@@ -11,6 +11,9 @@ test('분양 주소: 정확한 주소를 못 찾을 때 도로명·동·시군�
   expect(areaForGeocode('서울특별시 강남구 일원로 127')).toBe('서울특별시 강남구 일원로 127');
   expect(addressForGeocode('경기도 광주시 역동 28-3 일대')).toBe('경기도 광주시 역동 28-3');
   expect(addressForGeocode('경기도 광주시 역동 28-3일원 (역동지구)')).toBe('경기도 광주시 역동 28-3');
+  // 동 이름에 바로 붙여 쓴 것은 뗀다
+  expect(addressForGeocode('서울특별시 강남구 개포동일원')).toBe('서울특별시 강남구 개포동');
+  expect(addressForGeocode('서울특별시 강남구 일원동일원')).toBe('서울특별시 강남구 일원동');
   expect(addressForGeocode('부산광역시 남구 대연동 1 외 3필지')).toBe('부산광역시 남구 대연동 1');
   expect(areaForGeocode('경기도 광명시 소하동 광명 구름산지구 도시개발사업지구 A6BL')).toBe('경기도 광명시 소하동');
   expect(areaForGeocode('경기도 파주시 물향기1로 45(동패동) 운정중앙역 우미 린 더 센텀')).toBe('경기도 파주시 물향기1로 45');

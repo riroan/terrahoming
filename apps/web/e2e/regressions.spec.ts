@@ -116,6 +116,19 @@ test('뒤로 가면 보던 자리로 돌아온다 (시세 지도는 자료가 �
   await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '살까 말까', exact: true }).click();
   await page.waitForURL(/\/decide$/);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(5);
+  // 지도를 새로 열어 맨 위만 보고 떠났으면, 뒤로 와도 예전에 보던 자리로 튀지 않고 맨 위다
+  const go = async (name: string, path: string) => {
+    await page.getByRole('button', { name: '메뉴' }).click();
+    await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name, exact: true }).click();
+    await page.waitForURL((u) => u.pathname === path);
+  };
+  await go('시세 지도', '/map');
+  await page.getByRole('button', { name: /^이 값으로/ }).first().waitFor();
+  await go('살까 말까', '/decide');
+  await page.goBack();
+  await page.waitForURL((u) => u.pathname === '/map');
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(5);
 });
 
 test('정책대출: 소득으로 보면 덜 나올 수 있을 때 알리고, 소득이 넉넉하면 알리지 않는다', async ({ page }) => {

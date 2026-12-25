@@ -93,7 +93,8 @@ export async function ingestPresales(opts: Partial<typeof PRESALE_DEFAULTS> & { 
   for (const r of needResults) {
     try {
       const results = await fetchResults(r.id as string, r.pblanc_no as string);
-      await exec('UPDATE presales SET results_json = ? WHERE id = ?', [JSON.stringify(results), r.id]);
+      // 빈 응답이 이미 받아 둔 경쟁률을 지우지 않게
+      await exec(`UPDATE presales SET results_json = ${results.length ? '?' : 'COALESCE(results_json, ?)'} WHERE id = ?`, [JSON.stringify(results), r.id]);
       if (results.length) res.results++;
     } catch (e) {
       res.failed++;

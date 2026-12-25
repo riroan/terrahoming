@@ -94,8 +94,8 @@ export function parseModel(r: Raw): PresaleModel | null {
 export function addressForGeocode(a: string): string {
   return a
     .replace(/\(.*?\)/g, ' ')
-    // '일원'·'일대'는 떨어져 있거나 번지 뒤에 붙었을 때만 (강남구 일원동·일원로는 이름이다)
-    .replace(/(?:(?:\s+|(?<=\d))(?:일원|일대)(?=[\s,.]|$)|\s*외\s*\d+\s*필지|번지).*$/, '')
+    // '일원'·'일대'는 떨어져 있거나 번지·동 이름 뒤에 붙었을 때만 (강남구 일원동·일원로는 이름이다)
+    .replace(/(?:(?:\s+|(?<=[\d동읍면리가]))(?:일원|일대)(?=[\s,.]|$)|\s*외\s*\d+\s*필지|번지).*$/, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

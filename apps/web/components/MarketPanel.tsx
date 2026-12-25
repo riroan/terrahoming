@@ -678,7 +678,8 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
   const ranking = places.filter((d) => values.has(d.code))
     .map((d) => ({ d, v: values.get(d.code)! }))
     .sort((a, b) => b.v - a.v);
-  const rankMax = Math.max(1e-9, ...ranking.map((r) => Math.abs(r.v)));
+  // 비율은 100%를 꽉 찬 막대로 (28%가 꽉 차 보이지 않게), 나머지는 1위를 기준으로
+  const rankMax = Math.max(colorBy === 'share' || colorBy === 'jeonseRatio' ? 1 : 1e-9, ...ranking.map((r) => Math.abs(r.v)));
   const selected = places.find((d) => d.name === district && province === area);
   const toDetail = () =>
     // 휴대폰처럼 구 시세가 화면 아래에 있으면 그쪽으로 내려 준다

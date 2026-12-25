@@ -28,7 +28,7 @@ globalThis.fetch = (async (url: string) => {
   if (down) return new Response('', { status: down });
   if (empty) return new Response('<response><header><resultCode>00</resultCode></header><body><items></items><totalCount>0</totalCount></body></response>');
   if (u.includes('Rent')) return new Response(`<response><header><resultCode>00</resultCode></header><body><items><item><deposit>40,000</deposit><monthlyRent>0</monthlyRent><dealYear>${y}</dealYear><dealMonth>${m}</dealMonth><dealDay>1</dealDay><aptNm>가단지</aptNm><mhouseNm>가빌라</mhouseNm><umdNm>역삼동</umdNm><jibun>1</jibun><excluUseAr>84.9</excluUseAr><floor>3</floor></item></items><totalCount>1</totalCount></body></response>`);
-  const xml = `<response><header><resultCode>00</resultCode></header><body><items><item><aptNm>가단지</aptNm><mhouseNm>가빌라</mhouseNm><umdNm>역삼동</umdNm><jibun>1</jibun><excluUseAr>84.9</excluUseAr><floor>5</floor><dealAmount>95,000</dealAmount><dealYear>${y}</dealYear><dealMonth>${m}</dealMonth><dealDay>7</dealDay><buildYear>2001</buildYear></item><item><aptNm>나단지</aptNm><mhouseNm>나빌라</mhouseNm><umdNm>도곡동</umdNm><jibun>2</jibun><excluUseAr>59.9</excluUseAr><floor>2</floor><dealAmount>70,000</dealAmount><dealYear>${y}</dealYear><dealMonth>${m}</dealMonth><dealDay>9</dealDay><buildYear>2010</buildYear></item></items><totalCount>2</totalCount></body></response>`;
+  const xml = `<response><header><resultCode>00</resultCode></header><body><items><item><aptNm>가단지</aptNm><mhouseNm>가빌라</mhouseNm><umdNm>역삼동</umdNm><jibun>1</jibun><excluUseAr>84.9</excluUseAr><floor>5</floor><dealAmount>95,000</dealAmount><dealYear>${y}</dealYear><dealMonth>${m}</dealMonth><dealDay>7</dealDay><buildYear>2001</buildYear></item><item><aptNm>나단지</aptNm><mhouseNm>나빌라</mhouseNm><umdNm>도곡동</umdNm><jibun>2</jibun><excluUseAr>59.9</excluUseAr><floor>2</floor><dealAmount>70,000</dealAmount><dealYear>${y}</dealYear><dealMonth>${m}</dealMonth><dealDay>9</dealDay><buildYear>2010</buildYear></item><item><aptNm>다|단지</aptNm><mhouseNm>다빌라</mhouseNm><umdNm>도곡동</umdNm><jibun>3</jibun><excluUseAr>59.9</excluUseAr><floor>2</floor><dealAmount>60,000</dealAmount><dealYear>${y}</dealYear><dealMonth>${m}</dealMonth><dealDay>9</dealDay><buildYear>2010</buildYear></item></items><totalCount>3</totalCount></body></response>`;
   return new Response(cancelled ? xml.replace(new RegExp(`<item><aptNm>${cancelled}.*?</item>`), '') : xml);
 }) as typeof fetch;
 void realFetch;
@@ -78,7 +78,7 @@ must((await at('11650')) === settledMap && (await at('26380')) === settledSearch
 const [gone] = await query("SELECT deals, median_price FROM area_stats WHERE lawd = '11680' AND dong = '없어진동'");
 must(Number(gone!.deals) === 0 && gone!.median_price === null, '최근 3개월 거래가 없어진 동은 0건으로');
 const cs = await query("SELECT name, deals_12m FROM complexes WHERE lawd = '11680' ORDER BY name");
-must(cs.length === 3 && cs.every((c) => (c.name === '옛단지' ? Number(c.deals_12m) === 0 : Number(c.deals_12m) > 0)), '12개월 안에 거래가 없는 단지는 0건으로, 나머지는 그대로');
+must(cs.length === 4 && cs.some((c) => c.name === '다|단지') && cs.every((c) => (c.name === '옛단지' ? Number(c.deals_12m) === 0 : Number(c.deals_12m) > 0)), '12개월 안에 거래가 없는 단지는 0건으로, 나머지는 그대로');
 
 // 거래가 모두 취소된 단지는 지도에서 빠진다 (자료를 다 읽었을 때만)
 cancelled = '나단지';

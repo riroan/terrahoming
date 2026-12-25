@@ -238,6 +238,12 @@ export async function buildAreaStats(now?: Date) {
 /** 카카오 REST 키 (서버 전용). 없으면 좌표 채우기를 건너뛴다 */
 export const kakaoRestKey = () => process.env.KAKAO_REST_KEY?.trim() || null;
 
+/** '동|지번|단지명' → 셋으로 (단지명에 '|'가 있어도 뒤는 모두 이름이다) */
+const partsOf = (k: string): [string, string, string] => {
+  const [dong = '', jibun = '', ...name] = k.split('|');
+  return [dong, jibun, name.join('|')];
+};
+
 /** 최근 12개월 아파트 매매에 나온 단지를 등록하고, 좌표가 없는 단지를 최대 max개 찾는다 */
 export async function geocodeComplexes(max: number, now?: Date): Promise<number> {
   const months = recentDealMonths(12, now);
@@ -255,7 +261,7 @@ export async function geocodeComplexes(max: number, now?: Date): Promise<number>
       }
     }
     for (const [k, ts] of byComplex) {
-      const [dong, jibun, name] = k.split('|') as [string, string, string];
+      const [dong, jibun, name] = partsOf(k);
       const last = ts.reduce((x, y) => (y.date > x.date ? y : x));
       const ppy = median(ts.filter((t) => t.areaM2 > 0).map((t) => t.price / (t.areaM2 / PYEONG)));
       const built = Math.max(0, ...ts.map((t) => t.buildYear || 0)) || null;
@@ -276,7 +282,7 @@ export async function geocodeComplexes(max: number, now?: Date): Promise<number>
     }
     // 거래가 모두 취소됐거나 단지 이름·지번이 바뀐 옛 줄은 0건으로 (12개월을 다 읽었을 때만: 못 읽은 달의 거래일 수 있다)
     if (complete && byComplex.size)
-      await exec('UPDATE complexes SET deals_12m = 0 WHERE lawd = ? AND deals_12m > 0 AND (dong, jibun, name) NOT IN (?)', [a.code, [...byComplex.keys()].map((k) => k.split('|'))]);
+      await exec('UPDATE complexes SET deals_12m = 0 WHERE lawd = ? AND deals_12m > 0 AND (dong, jibun, name) NOT IN (?)', [a.code, [...byComplex.keys()].map(partsOf)]);
   }
   // 마지막 거래가 12개월보다 오래된 단지는 예전 건수로 지도·검색에 남지 않게 0건으로 (좌표는 남겨 다시 거래되면 바로 나온다)
   const first = months[0]!;

@@ -132,8 +132,7 @@ export function DataBackup() {
       document.getElementById('my-data')?.scrollIntoView({ block: 'center' });
     };
     const WRONG = '옮기기 링크가 만료됐거나 잘못됐어요. 보낸 기기에서 다시 만들어 주세요.';
-    const receive = async () => {
-      const { hash } = window.location;
+    const receive = async (hash: string) => {
       if (!hash.startsWith('#t=')) return;
       // 키가 주소에 남지 않게 먼저 지운다
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -156,8 +155,9 @@ export function DataBackup() {
         fail(WRONG);
       }
     };
-    const onHash = () => void receive();
-    onHash();
+    // 주소 지우기가 화면 전환 뒤에야 끝나기도 해서, 지금 주소가 아니라 이벤트에 실려 온 주소를 본다
+    const onHash = (e: HashChangeEvent) => void receive(new URL(e.newURL).hash);
+    void receive(window.location.hash);
     // 이미 열어 둔 계산기의 주소 칸에 링크를 붙여 넣으면 화면은 그대로고 #만 바뀐다
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
