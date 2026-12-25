@@ -45,13 +45,18 @@ async function safePut(cache, key, res) {
   }
 }
 
-async function networkFirst(req, cacheName, key, timeoutMs) {
+async function networkFirst(e, cacheName, key, timeoutMs) {
+  const req = e.request;
   const cache = await caches.open(cacheName);
+  // 저장이 끝날 때까지 워커가 꺼지지 않게 한다 (저장본을 먼저 준 뒤 늦게 온 응답도)
+  let saved = Promise.resolve();
   const net = fetch(req).then((res) => {
-    if (storable(res)) safePut(cache, key, res.clone()).then((ok) => { if (ok && cacheName === DATA) trim(cache, DATA_MAX); });
+    if (storable(res)) {
+      saved = safePut(cache, key, res.clone()).then((ok) => (ok && cacheName === DATA ? trim(cache, DATA_MAX) : undefined));
+    }
     return res;
   });
-  net.catch(() => {}); // 저장본을 먼저 돌려준 뒤 실패해도 처리되지 않은 오류로 남지 않게
+  e.waitUntil(net.then(() => saved, () => {})); // 저장본을 먼저 돌려준 뒤 실패해도 처리되지 않은 오류로 남지 않게
   if (timeoutMs) {
     // 느린 연결: 일정 시간 안에 오지 않으면 저장해 둔 것을 먼저 보여 준다 (없으면 계속 기다린다)
     const slow = new Promise((resolve) => setTimeout(resolve, timeoutMs, 'slow'));
@@ -73,20 +78,23 @@ async function networkFirst(req, cacheName, key, timeoutMs) {
 // 이번 서비스 워커가 살아 있는 동안 한 번씩만 '최근에 씀'으로 다시 넣는다 (오래 넣은 것부터 지우므로)
 const touched = new Set();
 
-async function cacheFirst(req) {
+async function cacheFirst(req, e) {
   const cache = await caches.open(STATIC);
   const hit = await cache.match(req);
   if (hit) {
     if (!touched.has(req.url)) {
       touched.add(req.url);
-      cache.delete(req).then(() => safePut(cache, req, hit.clone()));
+      // 복사는 화면에 넘기기 전에 해야 한다 (넘긴 뒤에는 이미 읽힌 응답이라 복사가 실패해 저장본이 사라졌다).
+      // put은 같은 주소를 한 번에 바꿔 맨 뒤로 보내므로 따로 지우지 않는다
+      e.waitUntil(safePut(cache, req, hit.clone()));
     }
     return hit;
   }
   const res = await fetch(req);
   if (storable(res)) {
     touched.add(req.url);
-    if (await safePut(cache, req, res.clone())) trim(cache, STATIC_MAX);
+    // 저장을 기다리지 않고 화면에 먼저 준다
+    e.waitUntil(safePut(cache, req, res.clone()).then((ok) => (ok ? trim(cache, STATIC_MAX) : undefined)));
   }
   return res;
 }
@@ -111,14 +119,14 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     // 주소의 ?gu= 같은 조건은 화면이 브라우저에서 읽으므로 화면마다 하나로 저장한다 (받아 둔 /map 이면 /map?gu=… 도 오프라인에서 열린다).
     // 단지 페이지만 서버가 조건마다 다른 내용을 그리므로 주소 그대로 저장한다
-    e.respondWith(networkFirst(req, SHELL, url.pathname === '/complex' ? req : url.pathname, NAV_TIMEOUT));
+    e.respondWith(networkFirst(e, SHELL, url.pathname === '/complex' ? req : url.pathname, NAV_TIMEOUT));
     return;
   }
   if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/fonts/')) {
-    e.respondWith(cacheFirst(req));
+    e.respondWith(cacheFirst(req, e));
     return;
   }
   if (url.pathname.startsWith('/api/market/')) {
-    e.respondWith(networkFirst(req, DATA, req));
+    e.respondWith(networkFirst(e, DATA, req));
   }
 });
