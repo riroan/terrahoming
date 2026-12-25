@@ -968,16 +968,17 @@ const SCOPE_NAME = { complex: '같은 단지·비슷한 면적', dong: '같은 �
 
 /** 역전세 점검: 주변 신규 전세 기준가 vs 내 보증금 × 계수 */
 function ReverseJeonse({ deposit, home }: { deposit: number; home: CurrentHome }) {
-  // 단지 이름은 다 쓰고 나서 찾는다
-  const [name, setName] = useState(home.name);
+  // 단지 이름과 면적은 다 쓰고 나서 찾는다
+  const [{ name, areaM2 }, setTyped] = useState({ name: home.name, areaM2: home.areaM2 });
   useEffect(() => {
-    const t = setTimeout(() => setName(home.name), 400);
+    const t = setTimeout(() => setTyped({ name: home.name, areaM2: home.areaM2 }), 400);
     return () => clearTimeout(t);
-  }, [home.name]);
+  }, [home.name, home.areaM2]);
   const lawd = LAWD_CODES[home.district];
   const load = useJson<{ bench: { median: number; samples: number; windowMonths: number; scope: keyof typeof SCOPE_NAME; ambiguous?: { count: number; names: string[] } } | null }>(
-    lawd && home.areaM2 > 0 ? `/api/market/jeonse-check?lawd=${lawd}&area=${home.areaM2}${name.trim() ? `&name=${encodeURIComponent(name.trim())}` : ''}` : null,
+    lawd && areaM2 > 0 ? `/api/market/jeonse-check?lawd=${lawd}&area=${areaM2}${name.trim() ? `&name=${encodeURIComponent(name.trim())}` : ''}` : null,
   );
+  if (!(home.areaM2 > 0)) return <p className="mb-4 text-sm text-mute">전용면적을 넣으면 주변 전세와 견줘요.</p>;
   if (!load || load.state === 'loading') return <p className="mb-4 text-sm text-mute">주변 전세 시세를 불러오는 중…</p>;
   if (load.state !== 'ok' || !load.data.bench) return <p className="mb-4 text-sm text-mute">주변 전세 자료가 없어 보증금 점검을 못 했어요.</p>;
   const b = load.data.bench;

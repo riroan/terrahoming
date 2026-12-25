@@ -5,6 +5,7 @@ import { RegisterSW } from '@/components/RegisterSW';
 import { UsageTracker } from '@/components/Usage';
 import { SessionGuard } from '@/components/SessionGuard';
 import { OfflineNote } from '@/components/OfflineNote';
+import { DayReload } from '@/components/DayReload';
 import { ScrollKeeper } from '@/components/ScrollKeeper';
 import { RestFonts } from '@/components/RestFonts';
 import { APP_FONT } from '@/lib/fontFiles';
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="font-sans antialiased">
         <ScrollKeeper />
+        <DayReload />
         <OfflineNote />
         {children}
         <RegisterSW />

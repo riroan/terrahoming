@@ -1073,6 +1073,11 @@ test('돈 내는 일정: 지금 사는 집 주변 신규 전세가 보증금의 
   const exact = page.waitForRequest((r) => r.url().includes('jeonse-check') && new URL(r.url()).searchParams.get('area') === '60.4');
   await page.locator('#home-area').fill('60.4');
   await exact;
+  // 면적을 지우면 '불러오는 중'에 머물지 않는다
+  await page.locator('#home-area').fill('');
+  await expect(page.getByText('전용면적을 넣으면 주변 전세와 견줘요.')).toBeVisible();
+  await page.locator('#home-area').fill('84');
+  await expect(note.getByText('보증금을 제때 돌려받기 어려울 수 있어요 (역전세).')).toBeVisible();
   await page.locator('#home-name').fill('래미안');
   // 다시 열어도 지금 사는 집이 남는다
   await page.reload();

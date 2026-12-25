@@ -177,3 +177,22 @@ test('보유 비용: 2027년 하반기에는 2026년이 아니라 2027년과 견
   await expect(page.getByText(/^2028년 기준\(실거주\)이면 1년/)).toBeVisible();
   await expect(page.getByRole('checkbox', { name: /실거주 \(종부세/ })).toBeVisible();
 });
+
+test('밤새 켜 둔 앱: 날이 바뀐 뒤 돌아오면 새 규칙으로 다시 열고 넣은 값은 남는다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-31T22:00:00+09:00'));
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: /예시값/ }).first().click();
+  await page.locator('#price').fill('87000');
+  await expect(page.getByText('2026년 하반기 현행 규제 기준').first()).toBeVisible();
+  const back = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  // 같은 날 돌아오면 그대로
+  await page.evaluate(() => ((window as unknown as { same: boolean }).same = true));
+  await back();
+  await page.clock.setFixedTime(new Date('2027-01-01T10:00:00+09:00')); // 테스트 브라우저는 UTC라 9시가 지나야 1월 1일이다
+  expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true);
+  await Promise.all([page.waitForEvent('load'), back()]);
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(page.getByText('2027년 상반기 현행 규제 기준').first()).toBeVisible();
+  await expect(page.locator('#price')).toHaveValue('87,000');
+});
