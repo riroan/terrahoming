@@ -1,4 +1,4 @@
-import { comma } from './format';
+import { formatManwon as won } from './format';
 import { principalFromAnnual } from './loan';
 import { POLICY_DTI_PCT, POLICY_LTV, POLICY_PRODUCTS, type PolicyProduct } from './rules/policy';
 import type { OwnerStatus, Region } from './types';
@@ -46,15 +46,6 @@ export function policyIncomeCap(annualIncome: number, otherAnnual: number, rateP
   const room = (Math.max(0, annualIncome) * POLICY_DTI_PCT) / 100 - Math.max(0, otherAnnual);
   return Math.floor(principalFromAnnual(room, ratePct, years) / 100) * 100;
 }
-
-/** 화면 표기와 같은 '5억 1,100만' 꼴 */
-const won = (m: number) => {
-  const r = Math.round(m);
-  const eok = Math.floor(r / 10_000);
-  const man = r % 10_000;
-  if (!eok) return `${comma(man)}만`;
-  return man ? `${eok}억 ${comma(man)}만` : `${eok}억`;
-};
 
 export function checkPolicyLoans(h: HouseholdInput): PolicyCheck[] {
   const firstTime = h.owner === 'firstTime';

@@ -1,11 +1,11 @@
 import {
-  TAX_2026, amortize, basicAcquisitionRatePct, brokerageFee, calcLoanLimit, calcPurchase, capitalGainsOnSale, getRuleSetById, giftTax, holdingTax, leaseBrokerageFee,
+  TAX_2026, TAX_2027_PROVISIONAL, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL, amortize, basicAcquisitionRatePct, brokerageFee, buyVsInvest, calcLoanLimit, calcPurchase, capitalGainsOnSale, getRuleSetById, giftTax, holdingTax, leaseBrokerageFee,
   maxAffordablePrice, monthlyAfterRateChange, prepay, rateShock, subscriptionScore, takeHomePay, type OwnerStatus, type RateType, type Region,
 } from '../src';
 
 /**
  * 독립 검산: 법령의 산식(누진공제표, 달마다 굴리기, 전수 탐색)으로 따로 짠 계산과 엔진을 무작위 조건에서 맞춰 본다.
- * 엔진 코드나 규칙 표를 가져다 쓰지 않는다. 2026년 규칙만 본다 (규칙이 바뀌어도 이 값들은 그대로다)
+ * 엔진 코드나 규칙 표를 가져다 쓰지 않는다. 2027~2029년 세금은 의결안 보도를 따른 값이라 시행령이 나오면 같이 고친다
  */
 const R = getRuleSetById('2026H2');
 let seed = 20261225;
@@ -38,7 +38,7 @@ test('취득세·중개보수', () => many(1500, () => {
   const t = calcPurchase({ region: 'regulated', owner, price, cash: 0, annualIncome: 9000, ratePct: 4, termYears: 30, rateType: 'mixed', lender: 'bank', creditBalance: 0, creditRatePct: 0, otherAnnualDebt: 0, over85 }, R).costs.acquisitionTax;
   near(t.total, base * 1.1 + (over85 ? price * 0.002 : 0) - (owner === 'firstTime' && price <= 120000 ? Math.min(base, 200) : 0), { price, owner, over85 });
   near(brokerageFee(price), saleFee(price) * 1.1, { price });
-  const deposit = int(0, 80000);
+  const deposit = pick([int(0, 80000), int(80000, 250000)]);
   const rent = pick([0, int(10, 400)]);
   const v = deposit + rent * 100 < 5000 ? deposit + rent * 70 : deposit + rent * 100;
   near(leaseBrokerageFee(deposit, rent, false), v < 5000 ? Math.min(v * 0.005, 20) : v < 10000 ? Math.min(v * 0.004, 30) : v < 60000 ? v * 0.003 : v < 120000 ? v * 0.004 : v < 150000 ? v * 0.005 : v * 0.006, { deposit, rent });
@@ -50,7 +50,7 @@ test('6억~9억 취득세율은 소수점 셋째 자리가 딱 5여도 올린다
 });
 
 test('재산세·종부세', () => many(1500, () => {
-  const price = int(10000, 1500000);
+  const price = pick([int(5000, 60000), int(10000, 1500000), int(1500000, 4000000)]);
   const A = price * 0.69;
   const fair = A <= 30000 ? 0.43 : A <= 60000 ? 0.44 : 0.45;
   const b = A * fair;
@@ -83,6 +83,54 @@ test('양도세 (1세대 1주택, 2026년)', () => many(3000, () => {
   near(got.totalTax, (h < 1 ? base * 0.7 : h < 2 ? base * 0.6 : income(base)) * 1.1, { salePrice, acquisitionCost, holdYears, resideYears, adjustedAtPurchase });
 }));
 
+const LAWS = { 2027: TAX_2027_PROVISIONAL, 2028: TAX_2028_PROVISIONAL, 2029: TAX_2029_PROVISIONAL };
+
+test('종부세 (2027~2029년 개정안)', () => many(4000, () => {
+  const year = pick([2027, 2028, 2029] as const);
+  const price = pick([int(170000, 260000), int(170000, 1500000), int(1500000, 4000000)]);
+  const A = price * 0.69;
+  const b = A * 0.45;
+  const property = b * 0.004 - 63;
+  const resident = rand() < 0.6;
+  const age = int(50, 80);
+  const held = int(0, 20);
+  const lived = pick([0, int(0, held)]);
+  // 공시 14억까지는 없고, 넘으면 실거주 14억·비거주 12억을 뺀 값의 70%
+  const c = A <= 140000 ? 0 : (A - (resident ? 140000 : 120000)) * 0.7;
+  const gross = c <= 30000 ? c * 0.005 : c <= 60000 ? c * 0.007 - 60 : c <= 120000 ? c * 0.013 - 420
+    : year === 2027 ? (c <= 250000 ? c * 0.015 - 660 : c <= 500000 ? c * 0.02 - 1910 : c <= 940000 ? c * 0.027 - 5410 : c * 0.035 - 12930)
+    : c <= 250000 ? c * 0.02 - 1260 : c <= 500000 ? c * 0.03 - 3760 : c <= 940000 ? c * 0.04 - 8760 : c * 0.05 - 18160;
+  const byLived = lived >= 15 ? 50 : lived >= 10 ? 40 : lived >= 5 ? 20 : 0;
+  const byHeld = year > 2027 ? 0 : held >= 15 ? 25 : held >= 10 ? 20 : held >= 5 ? 10 : 0;
+  const credit = Math.min(80, (age >= 70 ? 40 : age >= 65 ? 30 : age >= 60 ? 20 : 0) + Math.max(byLived, byHeld));
+  const net = Math.max(0, gross - c * 0.45 * 0.004);
+  const national = net - Math.min((net * credit) / 100, year === 2027 ? 800 : 600);
+  near(holdingTax(price, 69, LAWS[year], { age, holdYears: held, resideYears: lived, resident }).total, property * 1.2 + b * 0.0014 + national * 1.2, { year, price, age, held, lived, resident }, 0.5);
+}));
+
+test('양도세 (1세대 1주택, 2027~2029년 개정안)', () => many(5000, () => {
+  const year = pick([2027, 2028, 2029] as const);
+  const salePrice = pick([int(20000, 600000), int(280000, 320000), int(600000, 1500000)]);
+  const acquisitionCost = int(5000, Math.min(500000, salePrice));
+  const holdYears = real(0, 25);
+  const resideYears = Math.min(holdYears, pick([0, real(0, 3), real(0, 25)]));
+  const adjustedAtPurchase = rand() < 0.5;
+  const h = Math.floor(holdYears);
+  const r = Math.floor(resideYears);
+  const gain = Math.max(0, salePrice - acquisitionCost - saleFee(salePrice) * 1.1);
+  const exempt = h >= 2 && (!adjustedAtPurchase || r >= 2);
+  const taxable = exempt ? (salePrice > 120000 ? (gain * (salePrice - 120000)) / salePrice : 0) : gain;
+  const pct = h < 3 ? 0
+    : year === 2027 ? (r >= 2 ? Math.min(40, h * 4) + Math.min(40, r * 4) : Math.min(30, h * 2))
+    : year === 2028 ? (r >= 2 ? Math.min(20, h * 2) + Math.min(60, r * 6) : Math.max(Math.min(15, h), r * 2))
+    : r >= 2 ? Math.min(80, r * 8) : r * 2;
+  const special = Math.min((taxable * pct) / 100, year === 2027 ? Infinity : year === 2028 ? 200000 : 100000);
+  const basic = exempt && r >= 10 && salePrice <= 300000 ? 2500 : 250;
+  const base = Math.max(0, taxable - special - basic);
+  const got = capitalGainsOnSale({ salePrice, acquisitionCost, holdYears, resideYears, adjustedAtPurchase, loanBalance: 0 }, LAWS[year]);
+  near(got.totalTax, (h < 1 ? base * 0.7 : h < 2 ? base * 0.6 : income(base)) * 1.1, { year, salePrice, acquisitionCost, holdYears, resideYears, adjustedAtPurchase });
+}));
+
 test('증여세·청약 가점·실수령액', () => many(1500, () => {
   const gift = (x: number) => (x <= 0 ? 0 : x <= 10000 ? x * 0.1 : x <= 50000 ? x * 0.2 - 1000 : x <= 100000 ? x * 0.3 - 6000 : x <= 300000 ? x * 0.4 - 16000 : x * 0.5 - 46000);
   const amount = int(0, 400000);
@@ -90,13 +138,14 @@ test('증여세·청약 가점·실수령액', () => many(1500, () => {
   const marriageBirth = rand() < 0.4;
   const free = marriageBirth ? 15000 : 5000;
   near(giftTax({ amount, prior10y, marriageBirth }).total, (gift(prior10y + amount - free) - gift(prior10y - free)) * 0.97, { amount, prior10y, marriageBirth });
+  near(giftTax({ amount, minor: true }).total, gift(amount - 2000) * 0.97, { amount });
 
   const age = int(30, 70);
   const dependents = int(0, 8);
   const accountYears = int(1, 25);
   near(subscriptionScore({ age, married: false, dependents, accountYears }).total, Math.min(32, 2 + (age - 30) * 2) + Math.min(35, 5 + dependents * 5) + Math.min(17, accountYears + 2), { age, dependents, accountYears });
 
-  const y = int(1200, 30000);
+  const y = pick([int(1200, 30000), int(1200, 6000), int(30000, 200000)]);
   const pension = Math.min(y / 12, 659) * 0.0475 * 12;
   const others = y * 0.03595 * 1.1314 + y * 0.009;
   const deduct = Math.min(2000, y <= 1500 ? 350 + (y - 500) * 0.4 : y <= 4500 ? 750 + (y - 1500) * 0.15 : y <= 10000 ? 1200 + (y - 4500) * 0.05 : 1475 + (y - 10000) * 0.02);
@@ -106,7 +155,7 @@ test('증여세·청약 가점·실수령액', () => many(1500, () => {
     const t = income(Math.max(0, y - deduct - 150 - pension - special));
     return Math.max(0, t - Math.min(cap, t <= 130 ? t * 0.55 : 71.5 + (t - 130) * 0.3) - standard) * 1.1;
   });
-  near(takeHomePay(y).net, (y - pension - others - Math.min(...tax)) / 12, { y }, 0.6);
+  near(takeHomePay(y).net, (y - pension - others - Math.min(...tax)) / 12, { y });
 }));
 
 test('대출 한도: LTV·총액·스트레스 DSR', () => many(3000, () => {
@@ -172,4 +221,45 @@ test("금리 +2%p: 첫 화면·준비 점검·한 달 살림(calcPurchase)과 '�
   for (let m = 0; m < wait; m++) left -= pay - (left * x.ratePct) / 1200;
   near(r.monthlyPaymentPlus2, rateType === 'fixed' ? pay : payment(left, x.ratePct + 2, months - wait), x);
   near(monthlyAfterRateChange(r.loan, x.ratePct, r.termYears, rateType, 0), pay, x);
+}));
+
+test('매수 vs 주식: 닫힌 식(넣은 돈마다의 미래가치 합)과 계좌별 세금', () => many(400, () => {
+  const x = { region: 'metro' as const, owner: 'noHome' as const, price: int(20000, 110000), cash: 0, annualIncome: int(3000, 20000), ratePct: real(2.5, 6.5), termYears: 30, rateType: 'fixed' as const, lender: 'bank' as const, creditBalance: 0, creditRatePct: 0, otherAnnualDebt: 0, over85: false };
+  const r = calcPurchase(x, R);
+  const years = int(1, 12);
+  const s = real(0, 12);
+  const deposit = int(0, 60000);
+  const account = pick(['domestic', 'overseas', 'isa'] as const);
+  const spare = pick([0, int(1, 3000), int(3000, 30000)]);
+  const cash = r.cashNeeded + spare + deposit;
+  const got = buyVsInvest(r, { years, priceGrowthPct: 0, stockReturnPct: s, account, cash, ratePct: x.ratePct, deposit, monthlyRent: 0, jeonseLoanRatePct: 4, rentGrowthPct: 0, extraMonthlyCost: 0, adjustedAtPurchase: false, monthlyBudget: 0 });
+  // 전세로 살며 매달 (원리금 + 보유세)만큼 넣는다. 전세금은 내 돈이라 이자가 없다
+  const lease = deposit < 5000 ? Math.min(deposit * 0.005, 20) : deposit < 10000 ? Math.min(deposit * 0.004, 30) : deposit < 60000 ? deposit * 0.003 : deposit * 0.004;
+  const pay = payment(r.loan, x.ratePct, 360);
+  const months = years * 12;
+  const grow = (m: number) => (1 + s / 100) ** ((months - m) / 12);
+  const flows: Array<[number, number]> = [[0, cash - lease * 1.1 - deposit]];
+  for (let m = 0; m < months; m++) flows.push([m, pay + holdingTax(x.price, undefined, TAX_2026, { resident: true, holdYears: Math.floor(m / 12) }).total / 12]);
+  // ISA는 해마다 2,000만씩 쌓이는 한도(총 1억)까지, 넘는 돈은 해외주식 계좌로
+  let isaPaid = 0;
+  const box = { isa: [0, 0], other: [0, 0] };
+  for (const [m, won] of flows) {
+    const room = account === 'isa' ? Math.max(0, Math.min(10000, 2000 * (Math.floor(m / 12) + 1)) - isaPaid) : 0;
+    const a = Math.min(won, room);
+    isaPaid += a;
+    box.isa[0]! += a * grow(m); box.isa[1]! += a;
+    box.other[0]! += (won - a) * grow(m); box.other[1]! += won - a;
+  }
+  // 4년마다 새 계약의 중개보수를 주식에서 꺼내면 원금도 줄어, 그 전까지만 세금을 맞춰 본다
+  const tax = Math.max(0, box.isa[0]! - box.isa[1]! - 200) * 0.099 + (account === 'domestic' ? 0 : Math.max(0, box.other[0]! - box.other[1]! - 250) * 0.22);
+  const ctx = { x, years, s, deposit, account, spare };
+  if (years <= 4) {
+    near(got.invest.stockValue, box.isa[0]! + box.other[0]!, ctx, 0.5);
+    near(got.invest.stockTax, tax, ctx, 0.5);
+  }
+  // 산 쪽은 남은 현금만 굴린다
+  const isa = account === 'isa' ? Math.min(2000, spare + deposit) : 0;
+  const rest = spare + deposit - isa;
+  const gain = grow(0) - 1;
+  near(got.buy.stockTax, Math.max(0, isa * gain - 200) * 0.099 + (account === 'domestic' ? 0 : Math.max(0, rest * gain - 250) * 0.22), ctx, 0.5);
 }));
