@@ -64,7 +64,9 @@ test('세 낀 집: 돌려받을 내 보증금은 잔금에 못 쓰고 들어갈 
 
 test('세 낀 집: 갈아타기는 허가구역에서 입주를 미룰 수 없다고 알리고, 분양이면 탭이 없다', async ({ page }) => {
   await open(page, saved({ owner: 'oneHomeDispose' }));
-  await expect(page.getByRole('tabpanel')).toContainText('집이 있으면 허가구역에서 입주를 미룰 수 없어요');
+  await expect(page.getByRole('tabpanel')).toContainText('허가구역이면 이렇게 살 수 없어요.');
+  await expect(page.getByRole('tabpanel')).toContainText('허가구역이 아니어도 들어갈 때');
+  await expect(page.getByRole('tabpanel')).not.toContainText('등기는');
   await page.getByLabel(/분양\(청약\)으로 사요/).check();
   await expect(page.getByRole('tab', { name: '세 낀 집 사기' })).toHaveCount(0);
 });

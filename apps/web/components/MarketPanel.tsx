@@ -1574,7 +1574,8 @@ function AffordableList({ unit = '단지', complexes, maxPrice, noBasis, evaluat
   evaluate: (price: number, areaM2: number) => ReturnType<Evaluate>;
   onOpen: (key: string) => void;
 }) {
-  const units = useMemo(() => affordableUnits(complexes, maxPrice), [complexes, maxPrice]);
+  // 85㎡가 넘으면 취득세가 더 붙어, 최대 매매가 안이어도 현금이 모자랄 수 있다
+  const units = affordableUnits(complexes, maxPrice).filter((u) => evaluate(u.median, u.areaM2).cashGap >= 0);
   return (
     <div className="mt-6 min-w-0">
       <p className="flex items-center gap-0.5 text-sm font-bold">

@@ -36,7 +36,7 @@ const signed = (v: number) => {
   return `${v >= 0 ? '+' : '−'}${a >= 10_000 ? `${+(a / 10_000).toFixed(1)}억` : `${comma(Math.round(a / 100) * 100)}만`}`;
 };
 
-export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUseMax, dualIncome = false }: {
+export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUseMax, dualIncome = false, lowerIncome }: {
   input: PurchaseInput;
   result: PurchaseResult;
   /** 지도·실거래가에서 고른 같은 단지 전세 (있으면 보증금 처음 값으로) */
@@ -47,6 +47,7 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
   onUseMax?: () => void;
   /** 맞벌이 (연말정산은 소득을 반씩 번다고 보고 어림한다) */
   dualIncome?: boolean;
+  lowerIncome?: number;
 }) {
   const [own, setV] = useState<Saved>(DEFAULTS);
   const shared = useDecideShared();
@@ -103,9 +104,9 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
       extraMonthlyCost: 0,
       adjustedAtPurchase: input.region === 'regulated',
       assessedRatioPct: ownRatio,
-      yearEnd: shared.yearEnd ? yearEndProfile(input, result, ratio, dualIncome) : undefined,
+      yearEnd: shared.yearEnd ? yearEndProfile(input, result, ratio, { dualIncome, lowerIncome }) : undefined,
     }),
-    [v, input, result, ratio, ownRatio, shared.yearEnd, dualIncome, deposit],
+    [v, input, result, ratio, ownRatio, shared.yearEnd, dualIncome, lowerIncome, deposit],
   );
   // 첫 달 주거비 (쓸 수 있는 돈 처음 값과 안내용)
   const first = useMemo(() => buyVsInvest(result, { ...basePlan, years: 1 }, lawAt).firstMonth, [result, basePlan]);

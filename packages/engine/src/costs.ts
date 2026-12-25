@@ -24,7 +24,7 @@ export function basicAcquisitionRatePct(price: number): number {
  */
 export function acquisitionTax(
   price: number,
-  opts: { owner: OwnerStatus; region: Region; over85: boolean; depopulated?: boolean; smallHome?: boolean },
+  opts: { owner: OwnerStatus; region: Region; over85: boolean; depopulated?: boolean; smallHome?: boolean; birthRelief?: boolean },
   rules: RuleSet,
 ): CostBreakdown['acquisitionTax'] {
   const homes = homesAfterPurchase(opts.owner);
@@ -46,6 +46,9 @@ export function acquisitionTax(
   const small = opts.smallHome && r.smallHome && price <= r.smallHome.maxPrice[opts.region] ? r.smallHome.maxRelief : 0;
   const maxRelief = Math.max(r.maxRelief, small, (opts.depopulated && opts.region !== 'regulated' && r.maxReliefDepopulated) || 0);
   if (opts.owner === 'firstTime' && price <= r.maxPrice) relief = Math.min(maxRelief, base);
+  // 1가구 1주택이 되는 매수만. 생애최초 감면과 겹치면 큰 쪽 하나만 받는다
+  const b = rules.birthTaxRelief;
+  if (opts.birthRelief && homes === 1 && price <= b.maxPrice) relief = Math.max(relief, Math.min(b.maxRelief, base));
 
   return { ratePct, base, localEducation, ruralSpecial, relief, total: base + localEducation + ruralSpecial - relief };
 }
@@ -83,7 +86,7 @@ export function miscCosts(price: number): number {
 
 export function purchaseCosts(
   price: number,
-  opts: { owner: OwnerStatus; region: Region; over85: boolean; depopulated?: boolean; smallHome?: boolean; movingCost?: number; interior?: 'partial' | 'full'; areaM2?: number; presale?: boolean },
+  opts: { owner: OwnerStatus; region: Region; over85: boolean; depopulated?: boolean; smallHome?: boolean; birthRelief?: boolean; movingCost?: number; interior?: 'partial' | 'full'; areaM2?: number; presale?: boolean },
   rules: RuleSet,
 ): CostBreakdown {
   const tax = acquisitionTax(price, opts, rules);

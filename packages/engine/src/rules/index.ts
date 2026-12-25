@@ -48,8 +48,9 @@ const H2_2026: RuleSet = {
   // 2028.12.31까지 연장. 인구감소지역은 2026.1.1부터 300만.
   // 전용 60㎡ 이하 연립·다세대·도시형생활주택은 3억(수도권 6억) 이하면 300만 (지방세특례제한법 36조의3, 회계사무소 해설 등 2차 자료)
   firstTimeTaxRelief: { maxPrice: 120_000, maxRelief: 200, maxReliefDepopulated: 300, smallHome: { maxRelief: 300, maxPrice: { regulated: 60_000, metro: 60_000, local: 30_000 } } },
+  birthTaxRelief: { maxPrice: 120_000, maxRelief: 500, bornBy: '2028-12-31', beforeBirthYears: 1, afterBirthYears: 5, liveMonths: 3, keepYears: 3 },
   // 화면에 노출하지 않는 다주택 LTV와 감면 연장은 원문 대조 전
-  verify: ['ltv.local.oneHomeKeep', 'ltv.local.multiHome', 'firstTimeTaxRelief', 'lowMidLtv.maxPrice'],
+  verify: ['ltv.local.oneHomeKeep', 'ltv.local.multiHome', 'firstTimeTaxRelief', 'birthTaxRelief', 'lowMidLtv.maxPrice'],
 };
 
 /**
@@ -95,6 +96,14 @@ const H2_2027_PROVISIONAL: RuleSet = {
   rateTypeRatioPctByRegion: undefined,
   verify: [...H1_2027.verify, 'mortgageStress.local'],
 };
+
+/**
+ * 계산기에 처음 넣어 두는 주담대 금리 (%). 규제가 아니라 시세라 달마다 바뀐다.
+ * 한국은행 2026년 10월 신규취급액 주담대 평균 4.98% (고정형 5.13%, 변동형 4.90%, 2026-11-25 발표, 보도 기준)
+ */
+export const MARKET_MORTGAGE_RATE = { pct: 5.0, asOf: '2026-10' } as const;
+/** 전세대출 금리 기본값 (%). 한국은행 2026년 8월 신규취급액 평균 4.35% (2026-09-30 발표, 보도 기준) */
+export const MARKET_JEONSE_RATE = { pct: 4.4, asOf: '2026-08' } as const;
 
 /** 지방 유예가 끝났다고 보는 가정 규칙 (화면의 '유예 종료 가정') */
 export const LOCAL_DEFERRAL_END_ID = H2_2027_PROVISIONAL.id;

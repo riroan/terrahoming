@@ -1,5 +1,6 @@
 'use client';
 
+import { parentsTotal, type ParentsCash } from '@/lib/parentsCash';
 import { useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
 import { useOtherTab } from '@/lib/otherTab';
@@ -36,7 +37,7 @@ const Stat = ({ k, v, tone }: { k: string; v: string; tone?: 'ok' | 'bad' }) => 
 /* ───────── 자금 마련: 부모님 지원 ───────── */
 type Mode = 'gift' | 'loan' | 'mix';
 
-export function FundingPanel({ input, result, maxWith, onApply }: { input: PurchaseInput; result: PurchaseResult; /** '얼마짜리까지' 모드: 현금을 더하면 살 수 있는 최대 매매가 */ maxWith?: (addCash: number) => number; onApply: (addCash: number) => void }) {
+export function FundingPanel({ input, result, applied, maxWith, onApply }: { /** 이미 계산에 더한 지원 */ applied?: ParentsCash; input: PurchaseInput; result: PurchaseResult; /** '얼마짜리까지' 모드: 이 지원을 더하면 살 수 있는 최대 매매가 */ maxWith?: (addCash: number) => number; onApply: (add: ParentsCash | undefined) => void }) {
   const [amount, setAmount] = useKept('parents.amount', 10_000);
   const [mode, setMode] = useKept<Mode>('parents.mode', 'mix', ['gift', 'loan', 'mix']);
   const [marriage, setMarriage] = useKept('parents.marriage', false);
@@ -53,7 +54,10 @@ export function FundingPanel({ input, result, maxWith, onApply }: { input: Purch
   const g = useMemo(() => giftTax({ amount: giftPart, marriageBirth: marriage, prior10y: prior, priorUsedMarriage: priorUsed }), [giftPart, marriage, prior, priorUsed]);
   const l = useMemo(() => familyLoan(loanPart, loanRate), [loanPart, loanRate]);
   const net = amount - g.total;
-  const gapAfter = result.cashGap + net;
+  const add: ParentsCash = { gift: Math.round(giftPart - g.total), loan: Math.round(loanPart) };
+  /** 지금 화면의 지원이 그대로 계산에 들어 있는지 */
+  const same = applied !== undefined && applied.gift === add.gift && applied.loan === add.loan;
+  const gapAfter = result.cashGap - parentsTotal(applied) + parentsTotal(add);
   const monthlyInterest = l.actualInterest / 12;
   const over = loanPart > 0 && l.deemedGiftPerYear > 0;
 
@@ -104,10 +108,10 @@ export function FundingPanel({ input, result, maxWith, onApply }: { input: Purch
         <p className="flex flex-wrap items-baseline gap-x-2 text-[clamp(30px,4vw,44px)] font-extrabold leading-tight">
           <span className="num">{won(net)}원</span>
           {maxWith ? (
-          <span className="num whitespace-normal text-[0.45em] font-bold text-ok">반영하면 최대 매매가 {won(result.price)} → {won(maxWith(Math.round(net)))}</span>
+          <span className="num whitespace-normal text-[0.45em] font-bold text-ok">{same ? `반영한 최대 매매가 ${won(result.price)}` : `반영하면 최대 매매가 ${won(result.price)} → ${won(maxWith(parentsTotal(add)))}`}</span>
           ) : (
           <span className={`num whitespace-normal text-[0.45em] font-bold ${gapAfter >= 0 ? 'text-ok' : 'text-brick'}`}>
-            반영하면 현금 {gapAfter >= 0 ? `여유 ${won(gapAfter)}` : `부족 ${won(-gapAfter)}`}
+            {same ? '반영해서' : '반영하면'} 현금 {gapAfter >= 0 ? `여유 ${won(gapAfter)}` : `부족 ${won(-gapAfter)}`}
           </span>
           )}
         </p>
@@ -135,11 +139,11 @@ export function FundingPanel({ input, result, maxWith, onApply }: { input: Purch
         </div>
         <button
           type="button"
-          onClick={() => onApply(net)}
-          disabled={net <= 0}
+          onClick={() => onApply(same ? undefined : add)}
+          disabled={!same && net <= 0}
           className="mt-4 min-h-11 rounded-lg border border-ink px-4 text-sm font-bold hover:bg-ink hover:text-stone disabled:opacity-40"
         >
-          보유 현금에 {won(net)} 더하기
+          {same ? `계산에서 ${won(net)} 빼기` : applied ? `${won(net)}로 바꿔서 더하기` : `보유 현금에 ${won(net)} 더하기`}
         </button>
       </div>
     </div>

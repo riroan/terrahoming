@@ -55,6 +55,17 @@ export function takeHomePay(annualIncome: number, r: PayrollRules = PAYROLL_2026
   return { grossMonthly: m, ...ins, incomeTax, net: m - ins.pension - ins.health - ins.longTermCare - ins.employment - incomeTax };
 }
 
+/**
+ * 맞벌이면 두 사람 실수령을 따로 어림해 더한다 (세금이 누진이라 한 사람이 다 버는 것보다 많이 남는다).
+ * lowerIncome: 적은 쪽 연소득, 모르면 반씩 번다고 본다
+ */
+export function householdTakeHome(annualIncome: number, couple: { dualIncome: boolean; lowerIncome?: number }, r: PayrollRules = PAYROLL_2026): TakeHome {
+  if (!couple.dualIncome) return takeHomePay(annualIncome, r);
+  const lower = Math.min(couple.lowerIncome ?? annualIncome / 2, annualIncome / 2);
+  const [a, b] = [takeHomePay(annualIncome - lower, r), takeHomePay(lower, r)];
+  return Object.fromEntries((Object.keys(a) as Array<keyof TakeHome>).map((k) => [k, a[k] + b[k]])) as unknown as TakeHome;
+}
+
 /** 월 실수령액(만원)에서 세전 연봉(만원)을 거꾸로 어림한다. 실수령은 연봉이 오르면 늘기만 해서 이분 탐색 */
 export function grossFromNet(monthlyNet: number, r: PayrollRules = PAYROLL_2026): number {
   if (!(monthlyNet > 0)) return 0;

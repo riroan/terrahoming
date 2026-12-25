@@ -1,5 +1,6 @@
 'use client';
 
+import { isoDay } from '@/lib/dealDates';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
 import {
@@ -57,6 +58,8 @@ const Stat = ({ k, v, strong }: { k: string; v: string; strong?: boolean }) => (
 export interface Household {
   newlywed: boolean;
   newborn: boolean;
+  /** 아직 태어나지 않았으면 출산 예정일 (YYYY-MM-DD) */
+  dueDate?: string;
   dualIncome: boolean;
   netAssets: number | null;
   /** 미혼 단독세대주 */
@@ -72,6 +75,9 @@ export interface Household {
 const NEWLYWED_INCOME = Math.min(...POLICY_PRODUCTS.flatMap((p) => (p.income.oneSpouse && p.income.newlywed ? [p.income.newlywed] : [])));
 /** 신생아 특례의 한 사람 소득 상한: 합산이 이보다 많으면 한 사람 소득을 물어본다 */
 const EACH_SPOUSE = Math.min(...POLICY_PRODUCTS.flatMap((p) => p.income.eachSpouse ?? []));
+/** 출산 예정일이 아직 오지 않았다 */
+export const unborn = (h: Household) => h.newborn && h.dueDate !== undefined && h.dueDate > isoDay(new Date());
+
 export const DEFAULT_HOUSEHOLD: Household = { newlywed: false, newborn: false, dualIncome: false, netAssets: null };
 /** 정책대출 심사에 넘길 단독세대주 나이 (신혼이면 해당 없음) */
 /** 나이를 아직 안 넣었으면 0으로 본다 (만 30세 조건에 걸려 '해당 안 됨'으로 나온다) */
@@ -123,6 +129,8 @@ export function PolicyPanel({ input, rules, seoul, result, household, chosen, ch
   const loanOf = (c: (typeof checks)[number]) => planOf(c).loan;
   const best = checks.filter((c) => c.eligible).sort((a, b) => loanOf(b) - loanOf(a) || b.amount - a.amount)[0];
   /** 월 상환 상한이 아니라 소득으로 본 금액 */
+  /** 집값을 낮추면 되는 상품이 있으면 가장 비싼 집까지 되는 것 */
+  const topPrice = [...priceOf.values()].sort((a, b) => b.price - a.price).map((p) => ({ name: p.check.product.name, price: p.price }))[0];
   const incomeLoanOf = (c: (typeof checks)[number]) => planOf(c).loanWithoutBudget ?? loanOf(c);
   const byIncome = best ? incomeLoanOf(best) : 0;
   // 미혼 1인 가구인데 나이가 비어 있으면 나이 조건으로 '해당 안 됨'을 띄우지 않고 먼저 채우게 한다
@@ -134,7 +142,13 @@ export function PolicyPanel({ input, rules, seoul, result, household, chosen, ch
         <p className="flex items-center gap-0.5 mb-2 text-sm text-mute">가구 조건<Help term="정책대출 기준">정책대출은 DSR 대신 DTI({POLICY_DTI_PCT}%, 규제지역 보금자리론은 조건에 따라 50%)와 상품별 세부 요건(전용면적, 순자산, 대출 시점)을 봐요. 기준은 2025년 6·27 대책 이후 수치이며 공식 원문 대조 전이라 신청 전에 꼭 확인하세요.</Help></p>
         <Check id="nw" label="혼인 7년 이내 신혼부부" checked={newlywed} onChange={(v) => set({ newlywed: v })} />
         <Check id="nb" label="2년 안에 출산(입양)" checked={newborn} onChange={(v) => set({ newborn: v })} />
-        {newborn && <p className="-mt-1 mb-1 pl-8 text-[13px] text-mute">출산 예정이면 아이가 태어난 뒤에 신청할 수 있어요. 잔금일을 출산 뒤로 잡을 수 있는지 확인하세요.</p>}
+        {newborn && (
+          <div className="mb-2 pl-8">
+            <label htmlFor="due-date" className="mb-1 block text-sm text-mute">출산 예정일 (태어났으면 비워 두세요)</label>
+            <input id="due-date" type="date" value={household.dueDate ?? ''} onChange={(e) => set({ dueDate: e.target.value || undefined })} className="min-h-11 w-full rounded-lg border border-line bg-stone px-3 text-[16px]" />
+            {unborn(household) && <p className="mt-1 text-[13px] text-mute">아이가 태어난 뒤에 신청할 수 있어요. 잔금일을 출산 한 달쯤 뒤로 잡으세요.</p>}
+          </div>
+        )}
         <Check id="di" label="맞벌이" checked={dualIncome} onChange={(v) => set({ dualIncome: v })} />
         {dualIncome && ((newlywed && input.annualIncome > NEWLYWED_INCOME) || (newborn && input.annualIncome > EACH_SPOUSE)) && (
           <div className="mb-1 pl-8">
@@ -177,8 +191,8 @@ export function PolicyPanel({ input, rules, seoul, result, household, chosen, ch
             </>
           ) : (
             <>
-              지금 조건으로는 받을 수 있는 정책대출이 없어요.
-              {household.single && !newlywed ? ' 아래에서 미혼 단독세대주 기준(나이·집값·면적)을 확인해 보세요.' : !newlywed && !newborn && !dualIncome ? ' 신혼부부·출산·맞벌이 가구라면 가구 조건을 체크해 보세요. 기준이 넓어져요.' : ' 아래에서 이유를 확인해 보세요. 정책대출 대신 위 일반 주담대 결과를 기준으로 보세요.'}
+              {topPrice ? `${won(input.price)} 집으로는 받을 수 있는 정책대출이 없어요. 집값을 낮추면 ${topPrice.name}${euroRo(topPrice.name)} 최대 ${won(topPrice.price)} 집까지 살 수 있어요.` : '지금 조건으로는 받을 수 있는 정책대출이 없어요.'}
+              {topPrice ? '' : household.single && !newlywed ? ' 아래에서 미혼 단독세대주 기준(나이·집값·면적)을 확인해 보세요.' : input.price > Math.max(...checks.map((c) => c.priceLimit)) ? ` 집값이 ${won(Math.max(...checks.map((c) => c.priceLimit)))}을 넘으면 나오는 상품이 없어요.` : !newlywed && !newborn && !dualIncome ? ' 신혼부부·출산·맞벌이 가구라면 가구 조건을 체크해 보세요. 기준이 넓어져요.' : ' 아래에서 이유를 확인해 보세요. 정책대출 대신 위 일반 주담대 결과를 기준으로 보세요.'}
             </>
           )}
         </p>
@@ -564,11 +578,14 @@ export function HoldingPanel({ input, result }: { input: PurchaseInput; result: 
   );
 }
 
-export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = false }: {
+export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = false, lowerIncome, leaseDeposit = 0 }: {
+  /** 지금 사는 집에서 돌려받을 보증금 (전세대출을 갚고 남는 내 몫) */
+  leaseDeposit?: number;
   input: PurchaseInput;
   result: PurchaseResult;
   /** 맞벌이 (연말정산은 소득을 반씩 번다고 보고 어림한다) */
   dualIncome?: boolean;
+  lowerIncome?: number;
   district?: string;
   /** 시세 지도 구 시세에서 고른 전월세 거래 (바뀌면 key로 다시 그린다) */
   prefill?: { deposit: number; monthlyRent: number; label: string; type?: 'apt' | 'villa' };
@@ -581,16 +598,21 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
   // 보증금·월세·전세대출 금리·집값 상승률은 아래 '매수 vs 주식'과 같이 쓴다 (기기에 기억)
   const shared = useDecideShared();
   // 지도에서 고른 전월세는 받을 때 한 번만 넣는다 (여기서 넣으면 다시 그릴 때마다 고친 값을 덮는다)
-  const monthlyRent = shared.monthlyRent;
-  const setMonthlyRent = (n: number) => setDecideShared({ monthlyRent: Math.max(0, n) });
+  const [stayOn, setStay] = useKept('rent.stay', false);
+  /** 같은 집 전세가 아니라 지금 사는 집에 계속 사는 것과 비교한다 */
+  const stay = stayOn && leaseDeposit > 0;
+  const [stayDeposit, setStayDeposit] = useKept('rent.stayDeposit', leaseDeposit);
+  const [stayRent, setStayRent] = useKept('rent.stayRent', 0);
+  const monthlyRent = stay ? stayRent : shared.monthlyRent;
+  const setMonthlyRent = (n: number) => (stay ? setStayRent(Math.max(0, n)) : setDecideShared({ monthlyRent: Math.max(0, n) }));
   const wolse = monthlyRent > 0;
   const [years, setYears] = useKept('rent.years', 5);
   const growth = shared.growth;
   const setGrowth = (n: number) => setDecideShared({ growth: n });
   const [opp, setOpp] = useKept('rent.opportunity', 3);
   const autoDeposit = Math.round((result.price * 0.55) / 1000) * 1000;
-  const deposit = shared.deposit ?? autoDeposit;
-  const setDeposit = (n: number) => setDecideShared({ deposit: n });
+  const deposit = stay ? Math.max(stayDeposit, leaseDeposit) : (shared.deposit ?? autoDeposit);
+  const setDeposit = (n: number) => (stay ? setStayDeposit(Math.max(0, n)) : setDecideShared({ deposit: n }));
   const jeonseRate = shared.jeonseRate;
   const setJeonseRate = (n: number) => setDecideShared({ jeonseRate: n });
   const [ratio, , ownRatio] = useAssessedRatio(result.price);
@@ -602,11 +624,11 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
     () =>
       rentVsBuy(result, {
         years, priceGrowthPct: growth, opportunityPct: opp, deposit, jeonseLoanRatePct: jeonseRate,
-        cash: input.cash, annualHoldingTax: tax, extraMonthlyCost: 0, ratePct: input.ratePct, monthlyRent,
+        cash: input.cash, stayingWith: stay ? leaseDeposit : undefined, annualHoldingTax: tax, extraMonthlyCost: 0, ratePct: input.ratePct, monthlyRent,
         depositInsurancePct: insured ? DEPOSIT_INSURANCE_PCT : 0,
-        yearEnd: shared.yearEnd ? yearEndProfile(input, result, ratio, dualIncome) : undefined,
+        yearEnd: shared.yearEnd ? yearEndProfile(input, result, ratio, { dualIncome, lowerIncome }) : undefined,
       }),
-    [result, years, growth, opp, deposit, jeonseRate, input, ratio, dualIncome, shared.yearEnd, tax, monthlyRent, insured],
+    [result, years, growth, opp, deposit, jeonseRate, input, ratio, dualIncome, lowerIncome, shared.yearEnd, tax, monthlyRent, insured, stay, leaseDeposit],
   );
   const buyWins = x.buyAdvantage >= 0;
   const buyRows: Array<[string, number]> = [
@@ -655,13 +677,15 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
       <div className="grid content-start gap-3">
         {prefill && <p className="text-sm text-mute">실거래로 채웠어요: {prefill.label}</p>}
         <div>
-          <MoneyInput id="rvb-deposit" label={wolse ? '같은 집 월세 보증금' : '같은 집 전세 보증금'} value={deposit} placeholder={`비우면 집값의 55%, ${autoDeposit.toLocaleString('ko-KR')}`} onChange={setDeposit} onClear={() => setDecideShared({ deposit: null })} steps={[1000, 5000]} />
-          {result.price > 0 && deposit / result.price >= 0.8 && (
+          {leaseDeposit > 0 && <Check id="rvb-stay" label="지금 사는 집에 계속 살기와 비교" checked={stayOn} onChange={setStay} />}
+          <MoneyInput id="rvb-deposit" label={stay ? '지금 집 보증금 (전세대출 포함)' : wolse ? '같은 집 월세 보증금' : '같은 집 전세 보증금'} value={deposit} placeholder={`비우면 집값의 55%, ${autoDeposit.toLocaleString('ko-KR')}`} onChange={setDeposit} onClear={() => (stay ? setStayDeposit(leaseDeposit) : setDecideShared({ deposit: null }))} steps={[1000, 5000]} />
+          {stay && deposit > leaseDeposit && <p className="mt-1 text-[13px] text-mute">내 돈 {won(leaseDeposit)}, 전세대출 {won(deposit - leaseDeposit)}</p>}
+          {!stay && result.price > 0 && deposit / result.price >= 0.8 && (
             <p className="mt-1 rounded-md bg-brick-soft px-2.5 py-1.5 text-[13px] text-brick" role="note">
               보증금이 집값의 {Math.round((deposit / result.price) * 100)}%예요. 집값이 조금만 내려도 돌려받기 어려울 수 있어요. 선순위 대출(등기부)과 전세보증보험 가입 가능 여부를 먼저 확인하세요.
             </p>
           )}
-          {jeonseRatio > 0 && !wolse && (
+          {jeonseRatio > 0 && !wolse && !stay && (
             <button
               type="button"
               onClick={() => setDeposit(Math.round((result.price * jeonseRatio) / 1000) * 1000)}
@@ -673,7 +697,7 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
         </div>
         <div>
           <MoneyInput id="rvb-rent" label="월세 (0이면 전세)" value={monthlyRent} onChange={(v) => setMonthlyRent(Math.max(0, v))} steps={[10, 50]} />
-          {suggestedRent > 0 && (
+          {suggestedRent > 0 && !stay && (
             <button
               type="button"
               onClick={() => setMonthlyRent(suggestedRent)}

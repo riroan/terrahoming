@@ -56,10 +56,10 @@ test('첫 방문: 네 가지 입력 후 최대 매매가', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('예시값: 서울 9억, 한도 3억 7,700만, DSR이 결정', async ({ page }) => {
+test('예시값: 서울 9억, 한도 3억 4,100만, DSR이 결정', async ({ page }) => {
   const errors = collectErrors(page);
   await openWithExample(page);
-  await expect(page.getByText('3억 7,700만').first()).toBeVisible();
+  await expect(page.getByText('3억 4,100만').first()).toBeVisible();
   await expect(page.getByText('DSR이 결정').first()).toBeVisible();
   await expect(page.getByLabel('자산 준비 단계')).toContainText('3/5');
   expect(errors).toEqual([]);
@@ -133,8 +133,8 @@ test('진행 기록: 지난 기록으로 한 달 평균과 도달 시점', async
   await page.getByRole('tab', { name: '저축 로드맵' }).click();
   await expect(page.getByText(/세전 월소득의 3[01]%예요/)).toBeVisible();
   await expect(page.getByText('한 달 평균')).toContainText('+500만');
-  // 부족 2억 795만 ÷ 500만 = 42개월 → 3년 6개월
-  await expect(page.getByText('한 달 평균')).toContainText('3년 6개월');
+  // 부족 2억 4,395만 ÷ 500만 = 49개월 → 4년 1개월
+  await expect(page.getByText('한 달 평균')).toContainText('4년 1개월');
   await page.getByRole('button', { name: /기록하기/ }).click();
   await expect(page.getByText(/기록 3개/)).toBeVisible();
 });
@@ -620,7 +620,7 @@ test('보유 현금별 집값: 지금 현금 줄을 표시하고 현금이 늘�
   await expect(now).toContainText('지금');
   await expect(box.locator('tbody tr')).toHaveCount(7);
   // 예시 조건은 어느 단계든 DSR이 한도라 대출이 같다는 설명이 붙는다
-  await expect(box).toContainText('이 구간에서는 대출이 3억 7,700만으로 같아요 (DSR 한도)');
+  await expect(box).toContainText('이 구간에서는 대출이 3억 4,100만으로 같아요 (DSR 한도)');
 });
 
 test('첫 방문: 아무것도 안 하고 새로고침하면 빠른 시작이 다시 나온다', async ({ page }) => {
@@ -740,7 +740,7 @@ test('조건 비교: 같은 이름은 번호로 구분, 다른 입력은 줄로,
   await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
   await page.getByRole('tab', { name: '조건 비교' }).click();
   await page.locator('form').filter({ has: page.locator('#scName') }).getByRole('button', { name: '비교에 추가' }).click();
-  await page.locator('#rate').fill('5');
+  await page.locator('#rate').fill('6');
   await page.locator('#rate').blur();
   await page.locator('form').filter({ has: page.locator('#scName') }).getByRole('button', { name: '비교에 추가' }).click();
   const table = page.locator('table').filter({ hasText: '현금 합계' });
@@ -1285,7 +1285,7 @@ test('매수 vs 주식: 내가 정한 수익률로 N년 뒤 순자산을 견주�
   await expect(page.locator('#bvi-growth')).toHaveCount(0);
   await page.locator('#rvb-deposit').fill('40000');
   await page.locator('#rvb-deposit').blur();
-  await expect(page.getByText(/전세 4억 · 집값 연 2% · 전세대출 4%: 위 ‘전월세 vs 매수’와 같아요/)).toBeVisible();
+  await expect(page.getByText(/전세 4억 · 집값 연 2% · 전세대출 4\.4%: 위 ‘전월세 vs 매수’와 같아요/)).toBeVisible();
   // 주식이 많이 벌면 주식 쪽, 집값이 많이 오르고 주식이 못 벌면 매수 쪽
   await page.locator('#bvi-stock').fill('15');
   await page.locator('#rvb-growth').fill('0');

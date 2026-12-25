@@ -67,12 +67,12 @@ test('금리가 바뀌면: 이미 월소득의 40%를 넘으면 오르면 넘는
 test('매수 절차: 넣지 않은 계약일은 저장하지 않아 날이 지나도 지난 일이 되지 않는다', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-24T03:00:00Z'));
   await open(page, { 'homeready.calculator.v2': saved() }, 'checklist');
-  await expect(page.locator('#ck-contract')).toHaveValue('2027-01-07');
+  await expect(page.locator('#ck-contract')).toHaveValue('2027-01-21');
   await page.getByRole('checkbox', { name: /예산과 대출 한도 확정/ }).check();
   await page.clock.setFixedTime(new Date('2027-02-20T03:00:00Z'));
   await page.reload();
   await expect(page.getByRole('checkbox', { name: /예산과 대출 한도 확정/ })).toBeChecked();
-  await expect(page.locator('#ck-contract')).toHaveValue('2027-03-06');
+  await expect(page.locator('#ck-contract')).toHaveValue('2027-03-22');
   await expect(page.getByText(/지남/)).toHaveCount(0);
   // 직접 넣은 날짜는 남는다
   await page.locator('#ck-contract').fill('2027-03-20');
@@ -300,7 +300,7 @@ test('돈 내는 일정: 분양이면 중도금 회차와 입주 때 낼 돈, �
   // 일반 매매의 계약일은 그대로다 (따로 둔다)
   await page.evaluate((v) => localStorage.setItem('homeready.calculator.v2', v), saved());
   await page.reload();
-  await expect(page.locator('#ck-contract')).toHaveValue('2027-01-24');
+  await expect(page.locator('#ck-contract')).toHaveValue('2027-02-08');
 });
 
 test('돈 내는 일정: 분양 계약금이 모자라면 매달 모으라고 하지 않고 계약 전에 마련하라고 한다', async ({ page }) => {

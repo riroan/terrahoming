@@ -61,13 +61,15 @@ export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, saleC
   const timing = leaseTiming(expiry, balance, today);
   const capArea = rules.capRegions.includes(input.region);
   const switching = input.owner !== 'firstTime' && input.owner !== 'noHome';
+  /** 집이 있으면 허가구역에서 세입자를 두고 살 수 없다 */
+  const barred = switching && input.region === 'regulated';
   const notes: Array<{ bad?: boolean; title: string; body: string }> = [
-    balance > timing.noticeBy
+    ...(barred ? [] : [balance > timing.noticeBy
       ? { bad: true, title: '세입자가 2년 더 살 수도 있어요', body: `잔금일이 만기 ${LEASE_RULES.noticeByMonths}개월 전(${ko(timing.noticeBy)})보다 늦어요. 그 전에 세입자가 갱신을 요구하면 막기 어려우니, 나간다는 확인서를 계약 전에 받으세요.` }
-      : { title: `등기는 ${ko(timing.noticeBy)}까지`, body: `세입자는 ${ko(timing.renewalFrom)}부터 ${ko(timing.noticeBy)}까지 2년 갱신을 요구할 수 있어요. 그 안에 등기를 마치고 직접 살겠다고 알려야 거절할 수 있어요. 이미 한 번 갱신한 세입자는 다시 요구할 수 없어요.` },
+      : { title: `등기는 ${ko(timing.noticeBy)}까지`, body: `세입자는 ${ko(timing.renewalFrom)}부터 ${ko(timing.noticeBy)}까지 2년 갱신을 요구할 수 있어요. 그 안에 등기를 마치고 직접 살겠다고 알려야 거절할 수 있어요. 이미 한 번 갱신한 세입자는 다시 요구할 수 없어요.` }]),
     ...(input.region === 'regulated'
-      ? [switching
-          ? { bad: true, title: '집이 있으면 허가구역에서 입주를 미룰 수 없어요', body: `허가받고 ${permit.closeWithinMonths}개월 안에 세입자가 나가고 잔금까지 마쳐야 해요.` }
+      ? [barred
+          ? { bad: true, title: '허가구역이 아닌 집만 이렇게 살 수 있어요', body: '규제지역 아파트는 대부분 토지거래허가구역이에요. 계약 전에 그 집이 허가구역인지 구청에 확인하세요.' }
           : { title: '토지거래허가구역이면 무주택자만', body: `${ko(permitDeferral.noHomeSince)}부터 계속 무주택이어야 하고 ${ko(permitDeferral.applyUntil)}까지 신청해야 입주를 미뤄 줘요. 들어간 뒤에는 2년 살아야 해요.` }]
       : []),
     ...(switching
@@ -145,13 +147,18 @@ export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, saleC
             bad={t.shortAtMove > 0}
           />
         </ol>
+        {barred && (
+          <p className="mt-4 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">
+            <b>허가구역이면 이렇게 살 수 없어요.</b> 집이 있으면 입주를 미룰 수 없어서, 허가받고 {permit.closeWithinMonths}개월 안에 세입자가 나가고 잔금까지 마쳐야 해요.
+          </p>
+        )}
         {t.shortAtClosing > 0 ? (
           <p className="mt-4 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">
             <b>잔금부터 {won(t.shortAtClosing)} 모자라요.</b> 세입자가 있으면 은행이 보증금을 먼저 빼서 살 때 주담대를 받기 어려워요.
           </p>
         ) : t.shortAtMove > 0 ? (
           <p className="mt-4 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">
-            <b>살 수는 있지만 들어갈 때 {won(t.shortAtMove)} 모자라요.</b>{' '}
+            <b>{barred ? '허가구역이 아니어도 들어갈 때' : '살 수는 있지만 들어갈 때'} {won(t.shortAtMove)} 모자라요.</b>{' '}
             {t.monthlyToSave === null
               ? '세입자가 나가기 전에 마련해야 해요.'
               : t.monthlyToSave > input.annualIncome / 12
@@ -160,7 +167,7 @@ export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, saleC
           </p>
         ) : (
           <p className="mt-4 border-l-[3px] border-ok bg-ok/10 px-3 py-1.5 text-sm" role="note">
-            <b>잔금도 보증금도 낼 수 있어요.</b> {t.loan > 0 && `들어간 뒤 매달 ${won(t.monthlyPayment)}씩 갚아요.`}
+            <b>{barred && '허가구역이 아니면 '}잔금도 보증금도 낼 수 있어요.</b> {t.loan > 0 && `들어간 뒤 매달 ${won(t.monthlyPayment)}씩 갚아요.`}
           </p>
         )}
         {(t.saved > 0 || leaseDeposit > 0) && (

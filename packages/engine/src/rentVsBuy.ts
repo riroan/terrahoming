@@ -17,6 +17,8 @@ export interface RentVsBuyInput {
   jeonseLoanRatePct: number;
   /** 보유 현금 (전세 보증금 중 내 돈으로 낼 수 있는 한도) */
   cash: number;
+  /** 새로 구하지 않고 지금 사는 집에 계속 산다: 그 보증금에 든 내 돈. 첫 4년은 중개보수가 없다 */
+  stayingWith?: number;
   /** 매수 시 연 보유세. 함수면 k번째 해(0부터)의 그때 집값으로 구한다 (해마다 규칙과 집값이 달라서) */
   annualHoldingTax: number | ((year: number, price: number) => number);
   /** 매수 시 월 관리비 (전세도 관리비는 내므로 차이만 넣는다. 기본 0) */
@@ -112,14 +114,14 @@ export function rentVsBuy(r: PurchaseResult, i: RentVsBuyInput): RentVsBuyResult
   const lockedPrincipal = principalOpportunity(r.loan, i.ratePct, r.termYears, n, i.opportunityPct);
   const buy = buyNet(r, i, i.priceGrowthPct, lockedPrincipal);
 
-  const ownDeposit = Math.min(i.deposit, Math.max(0, i.cash));
+  const ownDeposit = Math.min(i.deposit, Math.max(0, i.stayingWith ?? i.cash));
   const jeonseLoan = Math.max(0, i.deposit - ownDeposit);
   const opportunity = ownDeposit * (Math.pow(1 + i.opportunityPct / 100, n) - 1);
   const loanInterest = (jeonseLoan * i.jeonseLoanRatePct * n) / 100;
   const rentPaid = Math.max(0, i.monthlyRent ?? 0) * 12 * n;
   const insurance = (i.deposit * Math.max(0, i.depositInsurancePct ?? 0) * n) / 100;
   // 매수 쪽에 매매 중개보수가 들어가니, 전월세도 계약할 때 내는 중개보수를 넣는다
-  const brokerage = leaseBrokerageFee(i.deposit, Math.max(0, i.monthlyRent ?? 0)) * Math.ceil(n / 4);
+  const brokerage = leaseBrokerageFee(i.deposit, Math.max(0, i.monthlyRent ?? 0)) * (Math.ceil(n / 4) - (i.stayingWith === undefined ? 0 : 1));
   const refund = i.yearEnd ? tenantRefund(i.yearEnd, { yearRent: rentPaid / n, yearLoanPayment: loanInterest / n }) * n : 0;
   const rent = { ownDeposit, jeonseLoan, opportunity, loanInterest, rentPaid, insurance, brokerage, refund, net: opportunity + loanInterest + rentPaid + insurance + brokerage - refund };
 

@@ -88,6 +88,8 @@ export interface RuleSet {
   /** 생애최초 취득세 감면 */
   /** 생애최초 취득세 감면. 인구감소지역은 한도가 더 크다 (2026.1.1부터) */
   firstTimeTaxRelief: { maxPrice: number; maxRelief: number; maxReliefDepopulated?: number; /** 전용 60㎡ 이하 연립·다세대·도시형생활주택(아파트 제외): 집값이 이 이하면 이 한도까지 */ smallHome?: { maxRelief: number; maxPrice: Record<Region, number> } };
+  /** 출산·양육 주택 취득세 감면 (지방세특례제한법 36조의5): 집값이 이 이하면 이 한도까지. 생애최초 감면과 겹치면 큰 쪽만 */
+  birthTaxRelief: { maxPrice: number; maxRelief: number; /** 이날까지 낳은 아이 */ bornBy: string; beforeBirthYears: number; afterBirthYears: number; liveMonths: number; keepYears: number };
   /** 원문 대조가 끝나지 않은 값의 경로 */
   verify: VerifyPath[];
 }
@@ -159,6 +161,8 @@ export interface PurchaseInput extends BorrowerInput {
   depopulated?: boolean;
   /** 전용 60㎡ 이하 연립·다세대·도시형생활주택 (생애최초 취득세 감면 한도 300만, 집값 상한 있음) */
   smallHome?: boolean;
+  /** 출산 1년 전 ~ 5년 뒤 사이에 산다 (출산·양육 취득세 감면) */
+  birthRelief?: boolean;
   /** 이사·입주 청소·간단한 수리 등 잔금 무렵 따로 드는 돈 (만원, 선택) */
   movingCost?: number;
   /** 인테리어: 부분·전체 수리 (평당 비용은 COST_RULES.interiorPerPyeong). 없으면 안 함 */

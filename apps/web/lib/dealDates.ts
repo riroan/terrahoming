@@ -26,7 +26,27 @@ export function addDays(iso: string, d: number) {
 
 const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : '');
 
-/** 저장한 날짜. 계약일을 넣지 않았으면 2주 뒤로 본다 */
+/** 기기 시간대의 YYYY-MM-DD */
+export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** 오늘부터 n일 뒤, 주말이면 다음 월요일 */
+function weekdayAfter(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  if (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + (d.getDay() === 6 ? 2 : 1));
+  return isoDay(d);
+}
+
+/** 규제지역 집이면 허가 심사(업무일 15일)가 끝난 뒤에야 계약할 수 있다 */
+function needsPermit(): boolean {
+  try {
+    return (JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? 'null') as { input?: { region?: unknown } } | null)?.input?.region === 'regulated';
+  } catch {
+    return false;
+  }
+}
+
+/** 저장한 날짜. 계약일을 넣지 않았으면 2주 뒤로 (허가가 필요하면 4주 뒤로) 본다 */
 export function loadDealDates(): DealDates {
   let saved: Partial<Record<keyof DealDates, unknown>> = {};
   try {
@@ -36,15 +56,12 @@ export function loadDealDates(): DealDates {
   } catch {
     /* 무시 */
   }
-  const d = new Date();
-  d.setDate(d.getDate() + 14);
-  const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const h = (saved.home && typeof saved.home === 'object' ? saved.home : {}) as Partial<CurrentHome>;
   return {
-    contract: day(saved.contract) || local,
+    contract: day(saved.contract) || weekdayAfter(needsPermit() ? 28 : 14),
     balanceDays: Number(saved.balanceDays) > 0 ? Number(saved.balanceDays) : DEFAULT_SCHEDULE.balanceDays,
     leaseEnd: day(saved.leaseEnd),
-    presaleContract: day(saved.presaleContract) || local,
+    presaleContract: day(saved.presaleContract) || weekdayAfter(14),
     moveIn: day(saved.moveIn),
     presaleId: typeof saved.presaleId === 'string' ? saved.presaleId : '',
     home: { district: typeof h.district === 'string' ? h.district : '', areaM2: typeof h.areaM2 === 'number' && h.areaM2 > 0 ? h.areaM2 : 84, name: typeof h.name === 'string' ? h.name : '' },

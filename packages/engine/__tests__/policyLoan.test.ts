@@ -7,7 +7,7 @@ const base: PurchaseInput = { price: 45_000, region: 'regulated', owner: 'noHome
 const RATE = Object.fromEntries(checkPolicyLoans({ ...house, owner: 'noHome', region: 'regulated', price: 1, householdIncome: 1 }, on).map((c) => [c.product.id, c.ratePct]));
 const withLoan = (id: string, p: Partial<PurchaseInput> = {}, h: Partial<PolicyHousehold> = {}): PurchaseInput => ({ ...base, ratePct: RATE[id]!, ...p, policyLoan: { id, household: { ...house, ...h } } });
 /** 정책대출을 고르지 않고 자격만 볼 때 넘기는 조건 */
-const check = (x: PurchaseInput): HouseholdInput => ({ ...x.policyLoan!.household, owner: x.owner, region: x.region, price: x.price, householdIncome: x.annualIncome, presale: x.presale, areaM2: x.over85 ? 85.01 : undefined });
+const check = (x: PurchaseInput): HouseholdInput => ({ ...x.policyLoan!.household, owner: x.owner, region: x.region, price: x.price, householdIncome: x.annualIncome, presale: x.presale, apartment: !(x.owner === 'firstTime' && x.smallHome), areaM2: x.over85 ? 85.01 : undefined });
 
 let seed = 7;
 const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -17,14 +17,14 @@ const random = () => {
   const annualIncome = 2_000 + Math.floor(rnd() * 90) * 100;
   return withLoan(
     pick(['newborn', 'didimdol', 'bogeumjari']),
-    { price: 10_000 + Math.floor(rnd() * 850) * 100, cash: 2_000 + Math.floor(rnd() * 400) * 100, annualIncome, region: pick(['regulated', 'metro', 'local']), owner: pick(['firstTime', 'noHome', 'oneHomeDispose']), creditBalance: pick([0, 0, 5_000]), otherAnnualDebt: pick([0, 0, 300]), over85: rnd() < 0.1 },
+    { price: 10_000 + Math.floor(rnd() * 850) * 100, cash: 2_000 + Math.floor(rnd() * 400) * 100, annualIncome, region: pick(['regulated', 'metro', 'local']), owner: pick(['firstTime', 'noHome', 'oneHomeDispose']), creditBalance: pick([0, 0, 5_000]), otherAnnualDebt: pick([0, 0, 300]), over85: rnd() < 0.1, termYears: pick([10, 20, 30, 40]), maxMonthlyPayment: pick([0, 0, 90]), smallHome: rnd() < 0.3 },
     { newlywed: rnd() < 0.4, newborn: rnd() < 0.4, dualIncome, lowerIncome: dualIncome ? annualIncome * 0.4 : undefined, children: pick([0, 1, 2, 3]) },
   );
 };
 
 test('정책대출로 계산한 대출·월 상환·필요 현금은 정책대출 탭이 보여 주는 값과 같다', () => {
   let eligible = 0;
-  for (let k = 0; k < 400; k++) {
+  for (let k = 0; k < 1500; k++) {
     const x = random();
     const c = checkPolicyLoans(check(x), on).find((y) => y.product.id === x.policyLoan!.id)!;
     x.ratePct = c.ratePct;
@@ -144,4 +144,58 @@ test('지방에서도 정책대출의 만기 늘리기는 30년까지다', () =>
   expect(findLevers(x, R).find((l) => l.id === 'longerTerm')!.label).toContain('30년');
   expect(maxTermOf(x, R)).toBe(30);
   expect(maxTermOf(withBankLoan(x), R)).toBe(40);
+});
+
+test('상한과 딱 같은 값은 된다: 전용 85㎡, 순자산, 맞벌이 2억', () => {
+  const h: HouseholdInput = { ...house, newborn: true, owner: 'noHome', region: 'metro', price: 60_000, householdIncome: 9_000, areaM2: 85, netAssets: 51_100 };
+  const nb = (p: Partial<HouseholdInput> = {}, day = on) => checkPolicyLoans({ ...h, ...p }, day).find((c) => c.product.id === 'newborn')!.reasons;
+  expect(nb()).toEqual([]);
+  expect(nb({ areaM2: 85.1 })).toEqual(['전용 85㎡ 이하만 가능해요']);
+  expect(nb({ netAssets: 51_101 })).toEqual(['순자산이 5억 1,100만원을 넘어요']);
+  // 2027년에 신청하면 그해 상한
+  expect(nb({ netAssets: 53_900 }, new Date(2027, 0, 2))).toEqual([]);
+  expect(nb({ dualIncome: true, householdIncome: 20_000, lowerIncome: 7_000 })).toEqual([]);
+  expect(nb({ dualIncome: true, householdIncome: 20_000, lowerIncome: 6_900 })).toEqual(['부부 중 한 사람 소득이 1억 3,000만원을 넘어요']);
+});
+
+test('방공제로 준 금액과, 아파트가 아니면 받는 금액을 100만 단위로 내려 알린다', () => {
+  const c = checkPolicyLoans({ ...house, owner: 'noHome', region: 'regulated', price: 30_050, householdIncome: 6_000 }, on).find((x) => x.product.id === 'didimdol')!;
+  // 30,050 × 70% = 21,035, 서울 최우선변제금 5,500
+  expect(c).toMatchObject({ amount: 15_500, roomDeduction: 5_500, amountNotApartment: 20_000 });
+  const low = checkPolicyLoans({ ...house, owner: 'noHome', region: 'regulated', price: 20_050, householdIncome: 6_000 }, on).find((x) => x.product.id === 'didimdol')!;
+  expect(low).toMatchObject({ amount: 8_500, amountNotApartment: 14_000 });
+});
+
+test('저축 로드맵은 해마다 오르는 소득·저축, 매달 붙는 수익, 늘어나는 순자산으로 따로 계산한 값과 같다', () => {
+  for (let k = 0; k < 40; k++) {
+    const x = random();
+    x.policyLoan!.bank = bank;
+    x.incomeBefore = x.annualIncome * 0.8;
+    x.incomeBefore2 = x.annualIncome * 0.7;
+    const plan = { monthlySaving: pick([50, 200, 400]), annualReturnPct: pick([0, 4]), priceGrowthPct: pick([0, 3]), incomeGrowthPct: pick([0, 5]), maxMonths: 60 };
+    const got = savingsPlan(x, plan, R);
+    let cash = x.cash;
+    let months: number | null = null;
+    let ends: number | undefined;
+    for (let m = 0; m <= 60 && months === null; m++) {
+      if (m > 0) cash = cash * 1.0 ** m * Math.exp(Math.log(1 + plan.annualReturnPct / 100) / 12) + plan.monthlySaving * (1 + plan.incomeGrowthPct / 100) ** Math.floor((m - 1) / 12);
+      const incomes = [x.incomeBefore2, x.incomeBefore];
+      for (let y = 0; y <= Math.floor(m / 12); y++) incomes.push(x.annualIncome * (1 + plan.incomeGrowthPct / 100) ** y);
+      const [before2, before, now] = incomes.slice(-3) as [number, number, number];
+      const h = x.policyLoan!.household;
+      const at: PurchaseInput = {
+        ...x, cash, price: x.price * (1 + plan.priceGrowthPct / 100) ** (m / 12), annualIncome: now, incomeBefore: before, incomeBefore2: before2,
+        policyLoan: { ...x.policyLoan!, household: { ...h, netAssets: h.netAssets + (cash - x.cash), lowerIncome: h.lowerIncome === undefined ? undefined : (h.lowerIncome * now) / x.annualIncome } },
+      };
+      let r = calcPurchase(at, R);
+      if (!r.policy!.eligible) {
+        ends ??= m;
+        r = calcPurchase(withBankLoan(at), R);
+      }
+      if (m % 12 === 0) expect(got.points.find((p) => p.month === m)!.cashNeeded).toBeCloseTo(r.cashNeeded, 4);
+      if (r.cashGap >= 0) months = m;
+    }
+    expect(got.months).toBe(months);
+    expect(got.policyEnds?.month).toBe(ends);
+  }
 });

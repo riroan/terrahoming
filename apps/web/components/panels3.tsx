@@ -5,6 +5,7 @@ import { DEAL_DATES_KEY as CHECK_KEY, addDays, loadDealDates } from '@/lib/dealD
 import { useOtherTab } from '@/lib/otherTab';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKept } from '@/lib/kept';
+import type { SaleTimingValue } from './SaleTiming';
 import { useToday } from '@/lib/useToday';
 import {
   DEAL_RULES,
@@ -31,13 +32,13 @@ export const RATE_TYPE_NAME = { variable: '변동형', mixed: '혼합형', perio
 export const PREPAY_FEE_PCT = 0.7;
 
 /* ───────── 자산 준비 단계 ───────── */
-export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onForward, saveHint }: { /** 현금이 모자랄 때: n년 안에 모으려면 매달 얼마 */ saveHint?: { years: number; monthly: number; pctOfIncome: number | null } | null; r: Readiness; onGo: (tab: 'savings' | 'levers' | 'checklist' | 'policy') => void; /** 정책대출이 의미 있는 조건(무주택, 9억 이하)인지 */ policyRelevant?: boolean; /** '얼마짜리까지' 모드면 그 최대 매매가 (이 단계는 그 집값 기준이라 늘 살 수 있음으로 나온다) */ maxPrice?: number; onForward?: () => void }) {
+export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onForward, saveHint }: { /** 현금이 모자랄 때: n년 안에 모으려면 매달 얼마 */ saveHint?: { years: number; monthly: number; pctOfIncome: number | null } | null; r: Readiness; onGo: (tab: 'savings' | 'levers' | 'checklist' | 'policy' | 'budget') => void; /** 정책대출이 의미 있는 조건(무주택, 9억 이하)인지 */ policyRelevant?: boolean; /** '얼마짜리까지' 모드면 그 최대 매매가 (이 단계는 그 집값 기준이라 늘 살 수 있음으로 나온다) */ maxPrice?: number; onForward?: () => void }) {
   const stages = [1, 2, 3, 4, 5] as ReadinessStage[];
-  const action: Record<ReadinessStage, ['savings' | 'levers' | 'checklist' | 'policy', string] | null> = {
+  const action: Record<ReadinessStage, ['savings' | 'levers' | 'checklist' | 'policy' | 'budget', string] | null> = {
     1: r.debtLimits ? ['levers', '한도 늘리기 보기'] : null,
     2: ['savings', '저축 로드맵 보기'],
-    3: policyRelevant ? ['policy', '정책대출 확인'] : ['levers', '한도 늘리기 보기'],
-    4: ['levers', '대안 보기'],
+    3: policyRelevant ? ['policy', '정책대출 확인'] : ['savings', '저축 로드맵 보기'],
+    4: ['budget', '한 달 살림 보기'],
     5: ['checklist', '매수 절차 보기'],
   };
   const act = action[r.stage];
@@ -263,6 +264,7 @@ export { DEAL_DATES_EVENT, loadDealDates, saveDealDates, type CurrentHome } from
 
 export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput; /** 돌려받을 전·월세 보증금이 있는지 (없으면 보증금·이사 날짜 항목을 뺀다) */ renting?: boolean }) {
   const todayIso = useToday();
+  const [saleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
   const [contract, setContract] = useState('');
   const [balanceDays, setBalanceDays] = useState(DEFAULT_SCHEDULE.balanceDays);
   /** 분양: 입주 예정일 (입주지정기간 첫날) */
@@ -329,6 +331,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   const presaleDeposit = Math.round((input.price * DEAL_RULES.presaleDepositPct) / 100);
   const visit = DEAL_RULES.presaleVisit;
   const policy = policyProduct(input.policyLoan?.id);
+  const sellFirst = input.owner === 'oneHomeDispose' && saleTiming === 'sellFirst';
   const presaleItems: Item[] = [
     { id: 'p-notice', when: '접수 전', day: null, title: '공고문에서 조건 확인', detail: '당첨 발표일과 계약일, 계약금 비율, 중도금 대출 이자를 누가 내는지, 전매 제한과 실거주 의무, 재당첨 제한을 봐요.' },
     { id: 'p-cash', when: '접수 전', day: null, title: '계약금 마련', detail: `흔한 비율(${DEAL_RULES.presaleDepositPct}%)이면 ${won(presaleDeposit)}이에요. 당첨되고 계약을 포기해도 쓴 청약통장은 다시 못 쓰고, 재당첨 제한을 받을 수 있어요.` },
@@ -352,7 +355,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
       : input.region !== 'local'
       ? [{ id: 'firstMove', from, when: '잔금 후 6개월 안', day: base + 182, title: '주담대 전입 의무', detail: '수도권·규제지역에서 주담대로 집을 샀다면 대출받은 날부터 6개월 안에 전입해야 해요.' + (from ? ' 분양은 공고한 날에 따라 다를 수 있어 은행에 확인하세요.' : '') }]
       : []),
-    ...(input.owner === 'oneHomeDispose'
+    ...(input.owner === 'oneHomeDispose' && (saleTiming === 'buyFirst' || (from && saleTiming === 'sellFirst'))
       ? [{ id: 'sell', from, when: '잔금 후 6개월 안', day: base + 182, title: '기존 집 처분', detail: `${from ? '기존 집을 팔기로 하고 당첨됐거나 ' : ''}처분조건부로 대출을 받았다면 약정한 기한 안에 팔아야 해요. 못 팔면 대출을 회수당할 수 있어요.` }]
       : []),
   ];
@@ -361,7 +364,10 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
     policy ? { id: 'bank', when: '계약 전', day: null, title: `${policy.name} 자격·서류 확인`, detail: `신청은 ${policy.officialSite}에서 해요. 심사에 걸리는 날을 물어보고 잔금일을 잡아요.` } :
     { id: 'bank', when: '계약 전', day: null, title: '은행 2~3곳 대출 사전 상담', detail: '금리, 실제 한도, 금리 유형, 중도상환수수료를 비교해요. 소득 인정 방식에 따라 한도가 달라져요.' },
     ...(input.region === 'regulated'
-      ? [{ id: 'permit', when: '계약 전', day: null, title: '토지거래허가구역인지 확인', detail: `허가구역 아파트는 계약 전에 구청 허가를 받아야 해요(업무일 ${DEAL_RULES.permit.reviewBusinessDays}일까지 걸려요). 허가받고 ${DEAL_RULES.permit.closeWithinMonths}개월 안에 잔금·등기를 마치고 들어가 2년 살아야 해요.${canDefer ? ` 세입자가 있는 집은 ${dayKo(defer.noHomeSince)}부터 계속 무주택이면 계약이 끝날 때까지 입주를 미룰 수 있어요 (${dayKo(defer.applyUntil)}까지 신청, 조건은 구청에서 확인).` : ' 그래서 새로 전세를 끼고 살 수 없어요.'}` }]
+      ? [{ id: 'permit', when: '계약 3주 전', day: -21, title: '토지거래허가구역이면 허가 신청', detail: `허가구역 아파트는 계약 전에 구청 허가를 받아야 해요(업무일 ${DEAL_RULES.permit.reviewBusinessDays}일까지 걸려요). 허가받고 ${DEAL_RULES.permit.closeWithinMonths}개월 안에 잔금·등기를 마치고 들어가 2년 살아야 해요.${canDefer ? ` 세입자가 있는 집은 ${dayKo(defer.noHomeSince)}부터 계속 무주택이면 계약이 끝날 때까지 입주를 미룰 수 있어요 (${dayKo(defer.applyUntil)}까지 신청, 조건은 구청에서 확인).` : ' 그래서 새로 전세를 끼고 살 수 없어요.'}` }]
+      : []),
+    ...(sellFirst
+      ? [{ id: 'sellList', when: '계약 전', day: null, title: '기존 집 팔 계약부터', detail: '판 돈으로 새 집 잔금을 내니, 기존 집 매수인을 먼저 구하고 그 집 잔금일을 새 집 잔금일과 같거나 앞서게 맞춰요.' }]
       : []),
     { id: 'registry', when: '계약 전', day: null, title: '등기부등본 확인', detail: '소유자가 매도인과 같은지, 근저당·가압류·가처분·신탁이 있는지 봐요. 계약일과 잔금일에 다시 떼요.' },
     { id: 'building', when: '계약 전', day: null, title: '건축물대장 확인', detail: '위반건축물로 표시되면 대출이 안 나올 수 있어요.' },
@@ -370,6 +376,9 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
     { id: 'loan', when: '잔금 한 달 전', day: B - 30, title: '대출 신청', detail: '보통 잔금 3~4주 전에 신청해요. 매매계약서, 소득 서류, 재직증명서를 준비해요.' },
     ...(renting
       ? [{ id: 'jeonse', when: '잔금 한 달 전', day: B - 30, title: '지금 사는 집 보증금·이사 날짜 맞추기', detail: `만기 ${LEASE_RULES.noticeByMonths}개월 전까지 집주인에게 나간다고 알리고, 잔금일에 보증금을 돌려받도록 날짜를 맞춰요. '돈 내는 일정'에 만기일을 넣으면 기한을 알려 줘요.` }]
+      : []),
+    ...(sellFirst
+      ? [{ id: 'sellBalance', when: '새 집 잔금일까지', day: B, title: '기존 집 잔금 받고 대출 갚기', detail: '같은 날이면 기존 집 잔금을 오전에 받아 그 집 대출을 갚고, 남은 돈으로 새 집 잔금을 내요.' }]
       : []),
     { id: 'balance', when: '잔금일', day: B, title: '잔금, 대출 실행, 소유권 이전 등기', detail: '법무사가 등기와 취득세 납부를 같이 처리하는 경우가 많아요. 관리비·공과금을 정산해요.' + (lateForPermit ? ` 토지거래허가구역이면 이 날짜는 늦어요. 허가받고 ${DEAL_RULES.permit.closeWithinMonths}개월 안에 잔금과 등기를 마쳐야 해요.` : '') },
     ...after(B),

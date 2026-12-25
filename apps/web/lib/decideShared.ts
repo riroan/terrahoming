@@ -1,6 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { MARKET_JEONSE_RATE } from '@terrahoming/engine';
 import { sharedStore } from './sharedStore';
 
 /**
@@ -19,7 +20,7 @@ export interface DecideShared {
   yearEnd: boolean;
 }
 const KEY = 'homeready.decide.shared.v1';
-const DEFAULTS: DecideShared = { deposit: null, fromMap: false, monthlyRent: 0, jeonseRate: 4, growth: 2, yearEnd: true };
+const DEFAULTS: DecideShared = { deposit: null, fromMap: false, monthlyRent: 0, jeonseRate: MARKET_JEONSE_RATE.pct, growth: 2, yearEnd: true };
 
 let cur: DecideShared = DEFAULTS;
 let loaded = false;

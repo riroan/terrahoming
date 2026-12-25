@@ -1,5 +1,6 @@
 'use client';
 
+import { parentsTotal, type ParentsCash } from '@/lib/parentsCash';
 import { cliffText } from '@/lib/cliffText';
 import { useOtherTab } from '@/lib/otherTab';
 import { useEffect, useMemo, useState } from 'react';
@@ -18,7 +19,7 @@ import {
   payrollRulesOn,
   holdingRulesOn,
   postPurchaseBudget,
-  takeHomePay,
+  householdTakeHome,
   amortize,
   mortgageRefund,
   type PriceCliff,
@@ -41,9 +42,9 @@ interface BudgetSaved {
   living?: number | null;
 }
 
-export function BudgetPanel({ input, result, rules, dualIncome = false }: { input: PurchaseInput; result: PurchaseResult; rules: RuleSet; dualIncome?: boolean }) {
+export function BudgetPanel({ input, result, rules, dualIncome = false, lowerIncome }: { input: PurchaseInput; result: PurchaseResult; rules: RuleSet; dualIncome?: boolean; lowerIncome?: number }) {
   const [pay] = useState(() => payrollRulesOn());
-  const est = useMemo(() => takeHomePay(input.annualIncome, pay), [input.annualIncome, pay]);
+  const est = useMemo(() => householdTakeHome(input.annualIncome, { dualIncome, lowerIncome }, pay), [input.annualIncome, dualIncome, lowerIncome, pay]);
   const [saved, setSaved] = useState<BudgetSaved>({});
   const [mgmt, setMgmtRaw] = useState(25);
   // 보유 비용 탭에 넣은 나이·보유 기간(종부세 공제)을 같이 쓴다
@@ -84,8 +85,8 @@ export function BudgetPanel({ input, result, rules, dualIncome = false }: { inpu
   const taxYear = useMemo(() => holdingTax(result.price, ratio, holdingRulesOn(), { ...holdOpts, resident }).total, [result.price, ratio, resident, holdOpts]);
   // 첫해 주담대 이자로 연말정산에서 돌려받는 세금 (월 실수령액에는 안 들어 있어 따로 알린다)
   const refund = useMemo(
-    () => mortgageRefund(yearEndProfile(input, result, ratio, dualIncome), amortize(result.loan, input.ratePct, result.termYears, 'equalPayment').years[0]?.interest ?? 0),
-    [input, result, ratio, dualIncome],
+    () => mortgageRefund(yearEndProfile(input, result, ratio, { dualIncome, lowerIncome }), amortize(result.loan, input.ratePct, result.termYears, 'equalPayment').years[0]?.interest ?? 0),
+    [input, result, ratio, dualIncome, lowerIncome],
   );
   // 실제로 매달 나가는 돈: 신용대출은 이자만 낸다고 보고(만기일시·마이너스통장), 그 밖의 대출은 넣은 연 원리금 그대로
   const otherDebt = (input.otherAnnualDebt + (input.creditBalance * input.creditRatePct) / 100) / 12;
@@ -750,7 +751,7 @@ const PLAN_FIELDS = [
 ] as const;
 type PlanKey = (typeof PLAN_FIELDS)[number][0];
 
-export function FundingPlanPanel({ input, result, saleCash, leaseDeposit }: { input: PurchaseInput; result: PurchaseResult; saleCash: number; leaseDeposit: number }) {
+export function FundingPlanPanel({ input, result, saleCash, leaseDeposit, parents }: { input: PurchaseInput; result: PurchaseResult; saleCash: number; leaseDeposit: number; /** 계산에 더한 부모님 지원 */ parents?: ParentsCash }) {
   const [vals, setVals] = useState<Partial<Record<PlanKey, number>>>({});
   const [saleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
   const read = () => {
@@ -773,7 +774,8 @@ export function FundingPlanPanel({ input, result, saleCash, leaseDeposit }: { in
       /* 무시 */
     }
   };
-  const v = (k: PlanKey) => vals[k] ?? 0;
+  // 계산에 더한 부모님 지원은 내 예금이 아니라 증여·빌린 돈 칸에 (직접 넣은 값이 있으면 그 값)
+  const v = (k: PlanKey) => vals[k] ?? (k === 'gift' ? parents?.gift : k === 'family' ? parents?.loan : 0) ?? 0;
   const price = result.price;
   // 매매가 중 대출이 아닌 부분을 내 돈으로 채운다
   const need = Math.max(0, price - result.loan);
@@ -783,7 +785,7 @@ export function FundingPlanPanel({ input, result, saleCash, leaseDeposit }: { in
   const disposal = Math.min((saleOut ? 0 : saleCash) + leaseDeposit, Math.max(0, need - entered));
   // 예금은 남은 부분을 채운다고 보고, 내가 가진 예금(보유 현금에서 판 돈·보증금을 뺀 것)과 비교한다
   const deposit = Math.max(0, need - disposal - entered);
-  const myDeposit = Math.max(0, input.cash - saleCash - leaseDeposit);
+  const myDeposit = Math.max(0, input.cash - saleCash - leaseDeposit - parentsTotal(parents));
   const total = result.loan + disposal + deposit + entered;
   const over = total - price;
   const required = input.region === 'regulated' || price >= DEAL_RULES.fundingPlanMinPriceNonRegulated;

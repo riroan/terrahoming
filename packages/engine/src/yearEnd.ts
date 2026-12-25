@@ -7,8 +7,9 @@ import type { RateType } from './types';
 export interface YearEndProfile {
   /** 세전 연소득 (가구) */
   annualIncome: number;
-  /** 맞벌이면 소득을 반씩 번다고 보고 한 사람이 공제받는다 */
+  /** 맞벌이면 한 사람이 공제받는다: 적은 쪽 소득을 알면 많이 버는 쪽이, 모르면 반씩 번다고 본다 */
   dualIncome?: boolean;
+  lowerIncome?: number;
   /** 그 집의 공시가격 (취득 때) */
   assessed: number;
   /** 전용 85㎡ 초과 */
@@ -19,7 +20,10 @@ export interface YearEndProfile {
   payroll: PayrollRules;
 }
 
-const earner = (p: YearEndProfile) => Math.max(0, p.annualIncome) / (p.dualIncome ? 2 : 1);
+const earner = (p: YearEndProfile) => {
+  const all = Math.max(0, p.annualIncome);
+  return p.dualIncome ? all - Math.min(p.lowerIncome ?? all / 2, all / 2) : all;
+};
 
 /** 주담대 이자 중 소득공제되는 금액의 한도 (0이면 대상이 아님) */
 export function mortgageDeductionCap(p: Pick<YearEndProfile, 'assessed' | 'termYears' | 'rateType'>, r: YearEndRules = YEAR_END_RULES): number {

@@ -31,6 +31,10 @@ export const READINESS_STAGES: Record<ReadinessStage, string> = {
 };
 
 export interface ReadinessOptions {
+  /** 지금 조건으로 받을 수 있는 정책대출이 있는지 (모르면 비워 둔다) */
+  policyPossible?: boolean;
+  /** 현금에 들어 있지만 잔금일보다 늦게 들어오는 돈 (만기가 늦은 전세 보증금) */
+  lateCash?: number;
   /** 잔금 후 남길 비상금, 월 상환액의 몇 달치 (기본 6) */
   bufferMonths?: number;
   /** 월 상환액이 월소득의 몇 %까지 괜찮은지 (기본 35) */
@@ -53,6 +57,11 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
   const burden = share(r.monthlyPayment);
   const burdenShock = share(r.monthlyPaymentPlus2);
   const buffer = r.monthlyPayment * bufferMonths;
+  // 잔금일에 없는 돈은 뺀 여유
+  const late = Math.max(0, opts.lateCash ?? 0);
+  const gap = r.cashGap - late;
+  /** 돈은 되는데 날짜만 안 맞는다 */
+  const onlyLate = gap < 0 && r.cashGap >= 0;
   const cashProgressPct = r.cashNeeded > 0 ? Math.min(100, (Math.max(0, input.cash) / r.cashNeeded) * 100) : 100;
   const highDebt = input.creditBalance > 0 && input.creditRatePct >= highRate;
 
@@ -75,8 +84,8 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
     {
       id: 'cash',
       label: '잔금까지 현금 충분',
-      ok: r.cashGap >= 0,
-      detail: r.cashGap >= 0 ? '계약금·잔금·세금을 모두 낼 수 있어요.' : `${formatManwon(-r.cashGap)}원이 모자라요.`,
+      ok: gap >= 0,
+      detail: gap >= 0 ? '계약금·잔금·세금을 모두 낼 수 있어요.' : onlyLate ? `보증금 ${formatManwon(late)}원을 잔금일 뒤에 받아 그날 ${formatManwon(Math.round(-gap))}원이 모자라요.` : `${formatManwon(-r.cashGap)}원이 모자라요.`,
     },
     {
       id: 'buffer',
@@ -109,10 +118,10 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
     next = '매달 저축액을 정해 종잣돈을 모으세요.';
   } else if (!ok('cash')) {
     stage = 3;
-    next = '조금 남았어요. 정책대출 자격, 한도 늘리기, 집값을 낮춘 대안을 비교해 보세요.';
+    next = onlyLate ? '돈은 되지만 보증금을 잔금일 뒤에 받아요. 잔금일을 늦추거나 집주인과 반환일을 맞추세요.' : `${cashProgressPct >= 80 ? '조금 남았어요' : '절반은 넘게 모았어요'}. ${r.policy || opts.policyPossible === false ? '언제 살 수 있는지 보거나' : '정책대출 자격과'} 집값을 낮춘 대안을 비교해 보세요.`;
   } else if (!ok('buffer') || !ok('burden') || !ok('shock')) {
     stage = 4;
-    next = '다만 여유가 빠듯해요. 비상금을 더 모으거나 대출을 줄이는 쪽을 검토하세요.';
+    next = '다만 여유가 빠듯해요. 매달 얼마가 남는지 보고 비상금이나 대출 금액을 조정하세요.';
   } else {
     stage = 5;
     next = '숫자로는 준비됐어요. 계약 전에 확인할 것을 챙기세요.';

@@ -172,7 +172,7 @@ export function MoneyInput(props: {
   return (
     <div>
       <div className={labelCls}>
-        <label htmlFor={props.id}>
+        <label htmlFor={props.id} className="min-w-0">
           {props.label}
           {props.required && <span className="ml-0.5 text-brick" aria-hidden>*</span>}
         </label>
@@ -270,7 +270,7 @@ export function NumberInput(props: {
   return (
     <div>
       <div className={labelCls}>
-        <label htmlFor={props.id}>
+        <label htmlFor={props.id} className="min-w-0">
           {props.label}
           {props.required && <span className="ml-0.5 text-brick" aria-hidden>*</span>}
         </label>

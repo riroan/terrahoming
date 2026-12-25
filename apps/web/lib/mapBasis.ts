@@ -1,4 +1,4 @@
-import { getRuleSet, getRuleSetById, type Lender, type OwnerStatus, type PurchaseInput, type RateType, type Region, type RuleSet } from '@terrahoming/engine';
+import { getRuleSet, getRuleSetById, MARKET_MORTGAGE_RATE, type Lender, type OwnerStatus, type PurchaseInput, type RateType, type Region, type RuleSet } from '@terrahoming/engine';
 import { cleanPolicyLoan } from './policyLoan';
 
 /** 계산기의 기본 조건 (첫 화면 예시값) */
@@ -8,7 +8,7 @@ export const DEFAULT_INPUT: PurchaseInput = {
   price: 90_000,
   cash: 35_000,
   annualIncome: 9_000,
-  ratePct: 4.0,
+  ratePct: MARKET_MORTGAGE_RATE.pct,
   termYears: 30,
   rateType: 'mixed',
   lender: 'bank',
