@@ -1,5 +1,6 @@
 import { amortize } from './amortization';
 import { leaseBrokerageFee } from './costs';
+import { annualPayment } from './loan';
 import type { PurchaseResult } from './types';
 import { mortgageRefund, tenantRefund, type YearEndProfile } from './yearEnd';
 
@@ -37,7 +38,7 @@ export interface RentVsBuyResult {
     extra: number;
     /** 취득세·중개보수·법무비 (한 번) */
     oneTime: number;
-    /** 집에 묶인 내 돈의 기회비용 */
+    /** 집에 묶인 내 돈(처음 넣은 돈 + 매달 갚은 원금)의 기회비용 */
     opportunity: number;
     /** 집값 상승분 (비용에서 뺀다) */
     appreciation: number;
@@ -68,7 +69,21 @@ export interface RentVsBuyResult {
   breakEvenGrowthPct: number;
 }
 
-function buyNet(r: PurchaseResult, i: RentVsBuyInput, growthPct: number) {
+/** 매달 갚은 원금은 갚은 날부터 집에 묶인다: 그 돈을 n년 끝까지 굴렸다면 벌었을 돈 */
+function principalOpportunity(loan: number, ratePct: number, termYears: number, n: number, opportunityPct: number): number {
+  const m = ratePct / 1200;
+  const pay = annualPayment(loan, ratePct, termYears) / 12;
+  let left = loan;
+  let sum = 0;
+  for (let k = 1; k <= Math.min(n, termYears) * 12; k++) {
+    const principal = pay - left * m;
+    left -= principal;
+    sum += principal * (Math.pow(1 + opportunityPct / 100, n - k / 12) - 1);
+  }
+  return sum;
+}
+
+function buyNet(r: PurchaseResult, i: RentVsBuyInput, growthPct: number, lockedPrincipal: number) {
   const a = amortize(r.loan, i.ratePct, r.termYears, 'equalPayment');
   const n = Math.max(1, Math.round(i.years));
   const interest = a.years.slice(0, n).reduce((s, y) => s + y.interest, 0);
@@ -79,9 +94,9 @@ function buyNet(r: PurchaseResult, i: RentVsBuyInput, growthPct: number) {
   const extra = i.extraMonthlyCost * 12 * n;
   // 이사 비용은 전세로 옮겨도 드니 양쪽에서 뺀다
   const oneTime = r.costs.total - r.costs.moving;
-  // 집에 들어간 내 돈 = 매매가 − 대출 + 부대비용. 원금 상환분은 매년 조금씩 늘지만 단순화해 처음 금액으로 본다.
+  // 처음에 집에 들어간 내 돈 = 매매가 − 대출 + 부대비용
   const ownMoney = Math.max(0, r.price - r.loan + oneTime);
-  const opportunity = ownMoney * (Math.pow(1 + i.opportunityPct / 100, n) - 1);
+  const opportunity = ownMoney * (Math.pow(1 + i.opportunityPct / 100, n) - 1) + lockedPrincipal;
   const appreciation = r.price * (Math.pow(1 + growthPct / 100, n) - 1);
   return { interest, holdingTax, extra, oneTime, opportunity, appreciation, refund, net: interest + holdingTax + extra + oneTime + opportunity - appreciation - refund };
 }
@@ -94,7 +109,8 @@ export function rentFromConversion(jeonse: number, deposit: number, conversionPc
 /** 같은 집에 전세(또는 월세)로 살 때와 사서 살 때의 n년 총비용 비교 (간이) */
 export function rentVsBuy(r: PurchaseResult, i: RentVsBuyInput): RentVsBuyResult {
   const n = Math.max(1, Math.round(i.years));
-  const buy = buyNet(r, i, i.priceGrowthPct);
+  const lockedPrincipal = principalOpportunity(r.loan, i.ratePct, r.termYears, n, i.opportunityPct);
+  const buy = buyNet(r, i, i.priceGrowthPct, lockedPrincipal);
 
   const ownDeposit = Math.min(i.deposit, Math.max(0, i.cash));
   const jeonseLoan = Math.max(0, i.deposit - ownDeposit);
@@ -112,7 +128,7 @@ export function rentVsBuy(r: PurchaseResult, i: RentVsBuyInput): RentVsBuyResult
   let hi = 30;
   for (let k = 0; k < 60; k++) {
     const mid = (lo + hi) / 2;
-    if (buyNet(r, i, mid).net > rent.net) lo = mid;
+    if (buyNet(r, i, mid, lockedPrincipal).net > rent.net) lo = mid;
     else hi = mid;
   }
 

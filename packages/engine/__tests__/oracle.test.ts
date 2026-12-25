@@ -196,15 +196,25 @@ test('상환: 원금균등 이자 공식, 중도상환은 한 달씩 굴린 것�
   let left = loan;
   let interest = 0;
   let months = 0;
+  let fees = 0;
+  let free = 0;
+  const feePct = pick([0, real(0.3, 1.4)]);
+  const freePct = pick([0, 10]);
   while (left > 1e-6 && months < n) {
+    // 해마다 원금의 freePct%까지는 수수료가 없다 (못 쓴 몫은 넘어가지 않는다)
+    if (months % 12 === 0) free = (loan * freePct) / 100;
     months++;
     const i = (left * ratePct) / 1200;
     interest += i;
     left -= Math.min(left, monthly - i);
-    left -= Math.min(left, extraMonthly + (months === lumpYear * 12 ? lumpSum : 0));
+    const more = Math.min(left, extraMonthly + (months === lumpYear * 12 ? lumpSum : 0));
+    left -= more;
+    if (months < 36) fees += (((Math.max(0, more - free) * feePct) / 100) * (36 - months)) / 36;
+    free = Math.max(0, free - more);
   }
-  const got = prepay({ loan, ratePct, termYears, extraMonthly, lumpSum, lumpYear, feePct: 0, feeYears: 3, freePctPerYear: 0 });
+  const got = prepay({ loan, ratePct, termYears, extraMonthly, lumpSum, lumpYear, feePct, feeYears: 3, freePctPerYear: freePct });
   expect(got.months).toBe(months);
+  near(got.fees, fees, { loan, extraMonthly, lumpSum, lumpYear, feePct, freePct });
   near(got.totalInterest, interest, { loan, ratePct, termYears, extraMonthly, lumpSum, lumpYear }, 0.5);
 }));
 

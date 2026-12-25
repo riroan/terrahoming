@@ -656,7 +656,7 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
             value={opp}
             step={0.5}
             onChange={setOpp}
-            help={<Help term="기회비용">집이나 보증금에 묶인 내 돈을 예금·채권에 넣었다면 벌었을 돈이에요. 예금 금리 정도로 두면 보수적이에요.</Help>}
+            help={<Help term="기회비용">집이나 보증금에 묶인 내 돈(매달 갚은 대출 원금 포함)을 예금·채권에 넣었다면 벌었을 돈이에요. 예금 금리 정도로 두면 보수적이에요.</Help>}
           />
           <NumberInput id="rvb-jrate" max={YEARLY_MAX} label={wolse ? '보증금 대출 금리' : '전세대출 금리'} unit="%" value={jeonseRate} step={0.1} onChange={setJeonseRate} />
         </div>

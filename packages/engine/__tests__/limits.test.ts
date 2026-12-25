@@ -1,4 +1,4 @@
-import { DEAL_RULES, LEASE_RULES, calcLoanLimit, checkPolicyLoans, getRuleSetById, holdingRulesOn, mortgageDeductionCap, tenantRefund, PAYROLL_2027, type HouseholdInput } from '../src';
+import { TAX_2027_PROVISIONAL, capitalGainsOnSale, holdingTax, DEAL_RULES, LEASE_RULES, calcLoanLimit, checkPolicyLoans, getRuleSetById, holdingRulesOn, mortgageDeductionCap, tenantRefund, PAYROLL_2027, type HouseholdInput } from '../src';
 
 /** 규칙 숫자가 잘못 바뀌면 바로 알 수 있게, 딱 상한이면 되고 1만 원만 넘어도 안 되는지 본다 (2026년 12월 기준) */
 const home: HouseholdInput = { owner: 'noHome', region: 'metro', price: 25_000, householdIncome: 3_000, newlywed: false, newborn: true, dualIncome: false, netAssets: 0 };
@@ -92,4 +92,49 @@ describe('연말정산 공제 경계 (2027년 귀속)', () => {
     expect(refund(8_000, 1_000, true, 40_000)).toBeGreaterThan(0);
     expect(refund(8_000, 1_000, true, 40_001)).toBe(0);
   });
+});
+
+describe('세금 경계: 딱 그 값일 때', () => {
+  const sale = { salePrice: 100_000, acquisitionCost: 60_000, holdYears: 5, resideYears: 5, adjustedAtPurchase: false, loanBalance: 20_000 };
+  test('양도세: 보유 1년부터 60%, 2년부터 비과세. 조정대상지역이었으면 거주 2년부터', () => {
+    const fee = (100_000 * 0.5 * 1.1) / 100;
+    const base = 100_000 - 60_000 - fee - 250;
+    const tax = (h: number, r = h, adjustedAtPurchase = false) => capitalGainsOnSale({ ...sale, holdYears: h, resideYears: r, adjustedAtPurchase }).totalTax;
+    expect(tax(0.99)).toBeCloseTo(base * 0.77, 4);
+    expect(tax(1)).toBeCloseTo(base * 0.66, 4);
+    expect(tax(1.99)).toBeCloseTo(base * 0.66, 4);
+    expect(tax(2)).toBe(0);
+    expect(tax(5, 2, true)).toBe(0);
+    expect(tax(5, 1.99, true)).toBeGreaterThan(0);
+    // 손에 쥐는 돈 = 매도가 − 대출 − 중개보수 − 양도세
+    expect(capitalGainsOnSale(sale).netProceeds).toBeCloseTo(100_000 - 20_000 - fee, 4);
+    expect(capitalGainsOnSale({ ...sale, holdYears: 1, resideYears: 1 }).netProceeds).toBeCloseTo(100_000 - 20_000 - fee - base * 0.66, 4);
+  });
+  test('양도세 기본공제 2,500만 (2027년~): 거주 10년부터, 양도가 30억까지', () => {
+    const base = (salePrice: number, years: number) => {
+      const x = capitalGainsOnSale({ ...sale, salePrice, holdYears: 12, resideYears: years }, TAX_2027_PROVISIONAL);
+      return Math.round(x.taxableGain * (1 - x.ltdPct / 100) - x.taxBase);
+    };
+    expect([base(300_000, 10), base(300_000, 9.99), base(300_001, 10)]).toEqual([2_500, 250, 250]);
+  });
+  test('재산세: 공시 3억·6억 이하 43·44%, 9억 이하 특례세율', () => {
+    const at = (assessed: number) => holdingTax(assessed, 100).property;
+    expect([30_000, 30_001, 60_000, 60_001].map((a) => at(a).fairRatioPct)).toEqual([43, 44, 44, 45]);
+    expect([at(90_000).special, at(90_001).special]).toEqual([true, false]);
+  });
+  test('종부세 (2027년~): 공시 14억까지는 비거주도 없다', () => {
+    const tax = (assessed: number) => holdingTax(assessed, 100, TAX_2027_PROVISIONAL, { resident: false }).comprehensive.total;
+    expect(tax(140_000)).toBe(0);
+    expect(tax(140_001)).toBeGreaterThan(0);
+  });
+});
+
+test('화면에 보이는 DSR: (주담대 원리금 + 다른 대출) ÷ 연소득', () => {
+  const x = { region: 'metro' as const, owner: 'noHome' as const, price: 60_000, annualIncome: 8_000, ratePct: 4, termYears: 30, rateType: 'fixed' as const, lender: 'bank' as const, creditBalance: 0, creditRatePct: 0, otherAnnualDebt: 0 };
+  const a = calcLoanLimit(x, getRuleSetById('2026H2'));
+  const b = calcLoanLimit({ ...x, otherAnnualDebt: 400 }, getRuleSetById('2026H2'));
+  const r = 4 / 1200;
+  const yearly = (loan: number) => ((loan * r) / (1 - (1 + r) ** -360)) * 12;
+  expect(a.dsrAfterPct).toBeCloseTo((yearly(a.loan) / 8_000) * 100, 6);
+  expect(b.dsrAfterPct).toBeCloseTo(((yearly(b.loan) + 400) / 8_000) * 100, 6);
 });

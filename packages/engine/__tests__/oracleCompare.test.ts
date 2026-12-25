@@ -65,7 +65,12 @@ test('전월세 vs 매수, 매수 vs 주식', () => {
     const q = rentVsBuy(r, { years, priceGrowthPct: g, opportunityPct: own, deposit, jeonseLoanRatePct: jeonseRate, cash: x.cash, annualHoldingTax: tax, extraMonthlyCost: extra, ratePct: x.ratePct, monthlyRent: rent, depositInsurancePct: insurance });
     const f = (1 + own / 100) ** years - 1;
     const mine = Math.min(deposit, x.cash);
-    const buyCost = sum(interest.slice(0, years)) + (tax + extra * 12) * years + once + Math.max(0, x.price - r.loan + once) * f;
+    // 매달 갚은 원금도 그날부터 집에 묶인 내 돈이다 (첫 달 원금 p, 매달 (1 + 금리/12)배씩 느는 등비수열)
+    const mi = x.ratePct / 1200;
+    const first = pay - r.loan * mi;
+    let locked = 0;
+    for (let m = 0; m < Math.min(years, r.termYears) * 12; m++) locked += first * (1 + mi) ** m * ((1 + own / 100) ** (years - (m + 1) / 12) - 1);
+    const buyCost = sum(interest.slice(0, years)) + (tax + extra * 12) * years + once + Math.max(0, x.price - r.loan + once) * f + locked;
     const rentCost = mine * f + ((deposit - mine) * jeonseRate * years) / 100 + rent * 12 * years + (deposit * insurance * years) / 100 + leaseFee(deposit, rent) * Math.ceil(years / 4);
     near('매수 순비용', q.buy.net, buyCost - x.price * ((1 + g / 100) ** years - 1), ctx);
     near('전월세 순비용', q.rent.net, rentCost, ctx);
