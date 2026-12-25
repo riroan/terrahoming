@@ -65,6 +65,9 @@ export function readMapBasis(): { basis: MapBasis; rules: RuleSet } | null {
     let rules: RuleSet;
     try {
       rules = getRuleSetById(b.rulesId);
+      // 저장한 뒤 규칙 기한이 지났으면(계산기를 거치지 않고 지도만 연 날) 오늘 규칙으로
+      const now = getRuleSet(new Date());
+      if (rules.effectiveFrom < now.effectiveFrom) rules = now;
     } catch {
       rules = getRuleSet(new Date());
     }
