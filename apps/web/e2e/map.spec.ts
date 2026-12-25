@@ -255,10 +255,13 @@ test('분양 지도: 진행 중인 공고만 핀으로, 누르면 일정과 주�
   await expect(plan).toContainText(/이자후불제면 입주 때 이자 약 .+만도 내요/);
   await expect(plan).toContainText(/입주\(보통 2~3년 뒤\) 전까지 .+을 더 마련해야 해요/);
   // 도구도 분양 일정·절차로 바뀐다
-  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
-  await page.getByRole('tab', { name: '돈 내는 일정' }).click();
+  await plan.getByRole('button', { name: '날짜별로 보기' }).click();
+  await expect(page.getByRole('tab', { name: '돈 내는 일정' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('중도금 6회', { exact: true })).toBeVisible();
   await expect(page.getByText('잔금과 중도금 대출 갚기')).toBeVisible();
+  // 공고의 계약일과 입주 예정 달이 들어와 있다
+  await expect(page.locator('#ps-movein')).toHaveValue('2029-06-01');
+  await expect(page.locator('#ps-contract')).toHaveValue(kst(30));
   await page.getByLabel('도구 묶음').getByRole('button', { name: '살 준비' }).click();
   await page.getByRole('tab', { name: '매수 절차' }).click();
   await expect(page.getByText('분양 계약, 계약금 입금')).toBeVisible();

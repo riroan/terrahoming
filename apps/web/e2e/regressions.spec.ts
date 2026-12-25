@@ -287,6 +287,10 @@ test('돈 내는 일정: 분양이면 중도금 회차와 입주 때 낼 돈, �
   await page.reload();
   await expect(page.locator('#ck-movein')).toHaveValue('2029-08-01');
   await expect(page.locator('#ck-contract')).toHaveValue('2027-02-01');
+  // 일반 매매의 계약일은 그대로다 (따로 둔다)
+  await page.evaluate((v) => localStorage.setItem('homeready.calculator.v2', v), saved());
+  await page.reload();
+  await expect(page.locator('#ck-contract')).toHaveValue('2027-01-24');
 });
 
 test('돈 내는 일정: 분양 계약금이 모자라면 매달 모으라고 하지 않고 계약 전에 마련하라고 한다', async ({ page }) => {

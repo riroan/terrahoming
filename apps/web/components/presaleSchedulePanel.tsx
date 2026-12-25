@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { DEAL_RULES, formatManwon as won, presaleSchedule, type MiddleWay, type PresaleStep, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
 import { useKept } from '@/lib/kept';
 import { downloadIcs, type DayEvent } from './ics';
-import { addDealDays, isWeekend, loadDealDates, saveDealDates } from './panels3';
+import { addDays as addDealDays, loadDealDates, saveDealDates } from '@/lib/dealDates';
 import { SaleTiming, type SaleTimingValue } from './SaleTiming';
 import { Help, NumberInput, Select } from './ui';
 
@@ -14,6 +14,7 @@ const WAYS: ReadonlyArray<readonly [MiddleWay, string]> = [
   ['monthly', '이자를 매달 내는 대출'],
   ['cash', '내 돈으로'],
 ];
+const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dayKo = (d: Date) => `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}(${'일월화수목금토'[d.getDay()]})`;
 const monthKo = (d: Date) => `${d.getFullYear()}. ${d.getMonth() + 1}.`;
@@ -29,7 +30,7 @@ export function PresaleSchedulePanel({ input, result, lateCash = 0, saleCash = 0
   const [moveIn, setMoveIn] = useState('');
   useEffect(() => {
     const d = loadDealDates();
-    setContract(d.contract);
+    setContract(d.presaleContract);
     setMoveIn(d.moveIn);
   }, []);
 
@@ -57,7 +58,7 @@ export function PresaleSchedulePanel({ input, result, lateCash = 0, saleCash = 0
       <div className="grid content-start gap-3">
         {(
           [
-            ['ps-contract', '계약일 (예정)', contract, (v: string) => { setContract(v); saveDealDates({ contract: v }); }],
+            ['ps-contract', '계약일 (예정)', contract, (v: string) => { setContract(v); saveDealDates({ presaleContract: v }); }],
             ['ps-movein', '입주 예정일 (공고문의 입주 예정 달)', moveIn, (v: string) => { setMoveIn(v); saveDealDates({ moveIn: v }); }],
           ] as const
         ).map(([id, label, value, set]) => (

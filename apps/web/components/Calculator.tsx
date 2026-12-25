@@ -637,14 +637,15 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     // 매수 절차 탭은 계약일을 따로 저장하니 탭을 옮길 때도 다시 읽는다
   }, [activeTab]);
   const leaseLateOn = useMemo(() => {
-    if (!dealDates?.leaseEnd || !/^\d{4}-\d{2}-\d{2}$/.test(dealDates.leaseEnd)) return null;
+    // 분양은 입주가 몇 년 뒤라 그때 전월세 만기는 다시 정해진다
+    if (input.presale || !dealDates?.leaseEnd || !/^\d{4}-\d{2}-\d{2}$/.test(dealDates.leaseEnd)) return null;
     const d = new Date();
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const b = addDealDays(dealDates.contract, dealDates.balanceDays);
     const balance = `${b.getFullYear()}-${String(b.getMonth() + 1).padStart(2, '0')}-${String(b.getDate()).padStart(2, '0')}`;
     const t = leaseTiming(dealDates.leaseEnd, balance, today);
     return (t.balanceMinusRefund ?? 0) < 0 ? t.refundOn : null;
-  }, [dealDates]);
+  }, [dealDates, input.presale]);
   const ready = readiness(effectiveInput, result);
   // 현금이 모자라는 단계면 결과 안내에 '5년 안에 모으려면 매달 얼마' (저축 로드맵과 같은 가정)
   const saveHint = useMemo(() => {
@@ -1354,6 +1355,9 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
                   </li>
                 </ol>
                 {left >= 0 && result.cashGap < 0 && <p className="mt-1 text-mute">계약금은 되지만 입주(보통 2~3년 뒤) 전까지 {won(-result.cashGap)}을 더 마련해야 해요.</p>}
+                <button type="button" onClick={() => { setTab('schedule'); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="mt-1 min-h-10 text-left text-[13px] font-bold underline underline-offset-2">
+                  날짜별로 보기
+                </button>
               </div>
             );
           })()}

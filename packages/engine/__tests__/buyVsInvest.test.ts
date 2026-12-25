@@ -181,3 +181,27 @@ test('세금 규칙을 함수로 주면 파는 해·보유세 내는 해의 규�
   expect(buyVsInvest(p, i, at).buy.holdingTaxPaid).toBeCloseTo(year(TAX_2026, 0) + year(TAX_2027_PROVISIONAL, 1), 4);
   expect(seen).toContain(24); // 2년 뒤 팔 때의 규칙
 });
+
+describe('주식 쪽을 손으로 계산한 값', () => {
+  // 매달 쓸 돈을 사실상 0으로 두면 다달이 넣거나 빼는 돈이 없어 손으로 따라갈 수 있다
+  const quiet: BuyVsInvestInput = { ...base, monthlyBudget: 1e-9, monthlyRent: 0, rentGrowthPct: 0, stockReturnPct: 10, account: 'overseas' };
+  const start = (deposit: number, rent = 0) => leaseBrokerageFee(deposit, rent) + r.costs.moving;
+
+  test('중간에 꺼낸 돈의 이익에도 세금을 매긴다: 1억이 2년 뒤 1억 2,100만, 보증금 2,100만을 올려 주고 1년 더', () => {
+    const v = buyVsInvest(r, { ...quiet, years: 3, deposit: 10_000, rentGrowthPct: 10, cash: 10_000 + start(10_000) + 10_000 }).invest;
+    // 3년 뒤 평가액 1억 × 1.1, 전체 이익 1,000 + 2,100 = 3,100 → (3,100 − 250) × 22% = 627
+    expect(v.stockValue).toBeCloseTo(11_000, 3);
+    expect(v.stockTax).toBeCloseTo(627, 3);
+    expect(v.net).toBeCloseTo(11_000 - 627 + 12_100, 3);
+  });
+  test('현금이 없으면 보증금뿐 아니라 중개보수·이사 비용까지 빌린다', () => {
+    const v = buyVsInvest(r, { ...quiet, years: 1, deposit: 10_000, cash: 0 }).invest;
+    expect(v.jeonseLoan).toBeCloseTo(10_000 + start(10_000), 6);
+  });
+  test('못 메운 주거비에는 두 대출 금리 중 높은 쪽(6%)으로 이자가 붙는다: 월세 100만 × 12 → 1,239.72만', () => {
+    for (const [ratePct, jeonseLoanRatePct] of [[4, 6], [6, 4]] as const) {
+      const v = buyVsInvest(r, { ...quiet, years: 1, deposit: 0, monthlyRent: 100, cash: start(0, 100), ratePct, jeonseLoanRatePct }).invest;
+      expect(v.net).toBeCloseTo(-1_239.72, 1);
+    }
+  });
+});

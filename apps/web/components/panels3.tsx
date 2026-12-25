@@ -1,5 +1,6 @@
 'use client';
 
+import { DEAL_DATES_KEY as CHECK_KEY, addDays, loadDealDates } from '@/lib/dealDates';
 import { useOtherTab } from '@/lib/otherTab';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKept } from '@/lib/kept';
@@ -237,50 +238,14 @@ export function PrepayPanel({ input, result }: { input: PurchaseInput; result: P
 
 /* ───────── 매수 절차 체크리스트 ───────── */
 type Item = { id: string; when: string; day: number | null; title: string; detail: string; /** 날짜를 세는 기준 (없으면 계약일) */ from?: 'moveIn' };
-const CHECK_KEY = 'homeready.checklist.v1';
 
-function addDays(iso: string, d: number) {
-  const t = new Date(iso + 'T00:00:00');
-  t.setDate(t.getDate() + d);
-  return t;
-}
 const fmt = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}(${'일월화수목금토'[d.getDay()]})`;
 const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
 /** 은행이 열어야 하는 날 (계약금 송금, 잔금·대출 실행) */
 const BANK_DAY_ITEMS = new Set(['deposit', 'balance', 'p-contract']);
 
-/** 계약일·잔금까지 일수: 매수 절차와 돈 내는 일정이 같은 값을 쓴다 */
-/** 지금 사는 집 (역전세 점검용): 구, 전용면적, 단지 이름 */
-export type CurrentHome = { district: string; areaM2: number; name: string };
-export function loadDealDates(): { contract: string; balanceDays: number; leaseEnd: string; moveIn: string; home: CurrentHome } {
-  let saved: { contract?: string; balanceDays?: number; leaseEnd?: string; moveIn?: string; home?: Partial<CurrentHome> } = {};
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(CHECK_KEY) ?? '{}');
-    // null 같은 깨진 값이면 화면 전체가 열리지 않으므로 객체일 때만 쓴다
-    if (v && typeof v === 'object') saved = v;
-  } catch {
-    /* 무시 */
-  }
-  const d = new Date();
-  d.setDate(d.getDate() + 14);
-  const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const h = saved.home ?? {};
-  const home = { district: typeof h.district === 'string' ? h.district : '', areaM2: typeof h.areaM2 === 'number' && h.areaM2 > 0 ? h.areaM2 : 84, name: typeof h.name === 'string' ? h.name : '' };
-  const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : '');
-  return { contract: day(saved.contract) || local, balanceDays: Number(saved.balanceDays) > 0 ? Number(saved.balanceDays) : DEFAULT_SCHEDULE.balanceDays, leaseEnd: day(saved.leaseEnd), moveIn: day(saved.moveIn), home };
-}
-export function saveDealDates(patch: { contract?: string; balanceDays?: number; leaseEnd?: string; moveIn?: string; home?: CurrentHome }) {
-  try {
-    const cur = JSON.parse(localStorage.getItem(CHECK_KEY) ?? '{}') as Record<string, unknown>;
-    localStorage.setItem(CHECK_KEY, JSON.stringify({ ...cur, ...patch }));
-    // 계산기 본문(보증금 칸 아래 안내)도 바로 다시 읽게 알린다
-    window.dispatchEvent(new Event(DEAL_DATES_EVENT));
-  } catch {
-    /* 무시 */
-  }
-}
-export const DEAL_DATES_EVENT = 'homeready:dealdates';
 export { addDays as addDealDays, fmt as fmtDealDate, isWeekend };
+export { DEAL_DATES_EVENT, loadDealDates, saveDealDates, type CurrentHome } from '@/lib/dealDates';
 
 export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput; /** 돌려받을 전·월세 보증금이 있는지 (없으면 보증금·이사 날짜 항목을 뺀다) */ renting?: boolean }) {
   const todayIso = useToday();
@@ -288,6 +253,9 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   const [balanceDays, setBalanceDays] = useState(DEFAULT_SCHEDULE.balanceDays);
   /** 분양: 입주 예정일 (입주지정기간 첫날) */
   const [moveIn, setMoveIn] = useState('');
+  /** 분양 계약일은 일반 매매 계약일과 따로 둔다 (분양 지도에서 공고를 고르면 바뀐다) */
+  const [psContract, setPsContract] = useState('');
+  const [ownPs, setOwnPs] = useState(false);
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [loaded, setLoaded] = useState(false);
   /** 계약일을 직접 넣었는지. 넣지 않은 기본값(2주 뒤)은 저장하지 않는다: 저장하면 날이 지나 '지남'으로 나온다 */
@@ -298,19 +266,25 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
     try {
       const raw = localStorage.getItem(CHECK_KEY);
       if (raw) {
-        const s = JSON.parse(raw) as { contract?: string; balanceDays?: number; moveIn?: string; done?: Record<string, boolean> };
-        setContract(loadDealDates().contract);
-        const m = loadDealDates().moveIn;
+        const s = JSON.parse(raw) as { contract?: string; balanceDays?: number; presaleContract?: string; done?: Record<string, boolean> };
+        const d = loadDealDates();
+        setContract(d.contract);
+        setPsContract(d.presaleContract);
+        setOwnPs(Boolean(s.presaleContract));
+        const m = d.moveIn;
         setMoveIn(m);
         setOwn(Boolean(s.contract));
         if (s.balanceDays) setBalanceDays(s.balanceDays);
         if (s.done) setDone(s.done);
-        asRead.current = JSON.stringify([s.contract || undefined, s.balanceDays, m || undefined, s.done]);
+        asRead.current = JSON.stringify([s.contract || undefined, s.balanceDays, m || undefined, s.presaleContract || undefined, s.done]);
       }
     } catch {
       /* 무시 */
     }
-    if (!localStorage.getItem(CHECK_KEY)) setContract(loadDealDates().contract);
+    if (!localStorage.getItem(CHECK_KEY)) {
+      setContract(loadDealDates().contract);
+      setPsContract(loadDealDates().presaleContract);
+    }
     setLoaded(true);
   };
   useEffect(read, []);
@@ -319,17 +293,18 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
     if (!loaded) return;
     // 읽은 그대로면 다시 쓰지 않는다: 그 사이 다른 탭이 저장한 것을 옛 값으로 덮지 않게
     const mine = own && contract ? contract : undefined;
-    const now = JSON.stringify([mine, balanceDays, moveIn || undefined, done]);
+    const minePs = ownPs && psContract ? psContract : undefined;
+    const now = JSON.stringify([mine, balanceDays, moveIn || undefined, minePs, done]);
     if (now === asRead.current) return;
     asRead.current = now;
     try {
       // '돈 내는 일정'이 같은 곳에 둔 전월세 만기(leaseEnd)를 지우지 않게 합쳐서 저장한다
       const cur = JSON.parse(localStorage.getItem(CHECK_KEY) ?? '{}') as Record<string, unknown>;
-      localStorage.setItem(CHECK_KEY, JSON.stringify({ ...cur, contract: mine, balanceDays, moveIn: moveIn || undefined, done }));
+      localStorage.setItem(CHECK_KEY, JSON.stringify({ ...cur, contract: mine, balanceDays, moveIn: moveIn || undefined, presaleContract: minePs, done }));
     } catch {
       /* 무시 */
     }
-  }, [contract, own, balanceDays, moveIn, done, loaded]);
+  }, [contract, own, balanceDays, moveIn, psContract, ownPs, done, loaded]);
 
   const B = balanceDays;
   const defer = DEAL_RULES.permitDeferral;
@@ -392,10 +367,10 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
           <input
             id="ck-contract"
             type="date"
-            value={contract}
+            value={input.presale ? psContract : contract}
             onChange={(e) => {
-              setContract(e.target.value);
-              setOwn(true);
+              (input.presale ? setPsContract : setContract)(e.target.value);
+              (input.presale ? setOwnPs : setOwn)(true);
             }}
             className="min-h-11 w-full rounded-lg border border-line bg-stone px-3 text-[16px]"
           />
@@ -431,7 +406,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
       </div>
       <ol className="grid gap-0">
         {items.map((it) => {
-          const base = it.from ? moveIn : contract;
+          const base = it.from ? moveIn : input.presale ? psContract : contract;
           const date = base && it.day !== null ? addDays(base, it.day) : null;
           const overdue = date && !done[it.id] && date < today;
           return (

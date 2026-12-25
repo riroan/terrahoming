@@ -1,0 +1,60 @@
+import { DEFAULT_SCHEDULE } from '@terrahoming/engine';
+
+/** 계약일·잔금일·입주일: 매수 절차, 돈 내는 일정, 분양 지도가 같은 곳에 둔다 */
+export const DEAL_DATES_KEY = 'homeready.checklist.v1';
+export const DEAL_DATES_EVENT = 'homeready:dealdates';
+/** 지금 사는 집 (역전세 점검용): 구, 전용면적, 단지 이름 */
+export type CurrentHome = { district: string; areaM2: number; name: string };
+
+export interface DealDates {
+  contract: string;
+  balanceDays: number;
+  leaseEnd: string;
+  /** 분양: 계약일과 입주 예정일. 일반 매매 날짜와 섞이지 않게 따로 둔다 */
+  presaleContract: string;
+  moveIn: string;
+  home: CurrentHome;
+}
+
+export function addDays(iso: string, d: number) {
+  const t = new Date(iso + 'T00:00:00');
+  t.setDate(t.getDate() + d);
+  return t;
+}
+
+const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : '');
+
+/** 저장한 날짜. 계약일을 넣지 않았으면 2주 뒤로 본다 */
+export function loadDealDates(): DealDates {
+  let saved: Partial<Record<keyof DealDates, unknown>> = {};
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(DEAL_DATES_KEY) ?? '{}');
+    // null 같은 깨진 값이면 화면 전체가 열리지 않으므로 객체일 때만 쓴다
+    if (v && typeof v === 'object') saved = v;
+  } catch {
+    /* 무시 */
+  }
+  const d = new Date();
+  d.setDate(d.getDate() + 14);
+  const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const h = (saved.home && typeof saved.home === 'object' ? saved.home : {}) as Partial<CurrentHome>;
+  return {
+    contract: day(saved.contract) || local,
+    balanceDays: Number(saved.balanceDays) > 0 ? Number(saved.balanceDays) : DEFAULT_SCHEDULE.balanceDays,
+    leaseEnd: day(saved.leaseEnd),
+    presaleContract: day(saved.presaleContract) || local,
+    moveIn: day(saved.moveIn),
+    home: { district: typeof h.district === 'string' ? h.district : '', areaM2: typeof h.areaM2 === 'number' && h.areaM2 > 0 ? h.areaM2 : 84, name: typeof h.name === 'string' ? h.name : '' },
+  };
+}
+
+export function saveDealDates(patch: Partial<DealDates>) {
+  try {
+    const cur = JSON.parse(localStorage.getItem(DEAL_DATES_KEY) ?? '{}') as Record<string, unknown>;
+    localStorage.setItem(DEAL_DATES_KEY, JSON.stringify({ ...cur, ...patch }));
+    // 계산기 본문(보증금 칸 아래 안내)도 바로 다시 읽게 알린다
+    window.dispatchEvent(new Event(DEAL_DATES_EVENT));
+  } catch {
+    /* 무시 */
+  }
+}

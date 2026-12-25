@@ -6,6 +6,7 @@ import { Retry } from './Retry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AREA_BANDS, bandOf, comma, DEAL_RULES, formatManwon as won, median, PYEONG_M2, SUBSCRIPTION_SCORE, subscriptionScore, type AreaBand, type Trade } from '@terrahoming/engine';
 import { getItems, loadSdk, useCardFocus, markPin, savedView, short, usePickedPin, useStored, VIEW_KEY, type KMap, type KOverlay } from './KakaoMarketMap';
+import { saveDealDates } from '@/lib/dealDates';
 import { downloadIcs, type DayEvent } from './ics';
 import { presaleStage, typeLabel } from './presaleStage';
 import { Select } from './ui';
@@ -385,7 +386,12 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
                       <button
                         type="button"
                         disabled={m.price == null}
-                        onClick={() => m.price != null && onUsePrice({ aptName: picked.name, dong: '', jibun: '', areaM2: m.areaM2, floor: 0, price: m.price, date: picked.noticeDate ?? '', buildYear: 0 }, picked.address)}
+                        onClick={() => {
+                          if (m.price == null) return;
+                          // 공고의 계약일과 입주 예정 달을 '돈 내는 일정'·'매수 절차'에 넣어 둔다
+                          saveDealDates({ presaleContract: picked.contractBegin ?? '', moveIn: picked.moveIn && /^\d{6}$/.test(picked.moveIn) ? `${picked.moveIn.slice(0, 4)}-${picked.moveIn.slice(4)}-01` : '' });
+                          onUsePrice({ aptName: picked.name, dong: '', jibun: '', areaM2: m.areaM2, floor: 0, price: m.price, date: picked.noticeDate ?? '', buildYear: 0 }, picked.address);
+                        }}
                         className="flex min-h-10 w-full items-center justify-between gap-3 rounded-md px-1.5 text-left hover:bg-stone disabled:hover:bg-transparent"
                       >
                         <span className="text-mute">{typeLabel(m.type)} · 전용 {m.areaM2}㎡ · {m.units}세대{modelFits && !modelFits(m) ? ' · 조건 밖' : ''}</span>
