@@ -331,12 +331,13 @@ export function groupByComplex(trades: Trade[]): Complex[] {
 /** 기준가: 최근 3개월부터 보고, 거래가 5건 미만이면 한 달씩 넓힌다 (최대 12개월) */
 export const BASE_PRICE_WINDOW = { startMonths: 3, maxMonths: 12, minSamples: 5 };
 
-/** today로부터 n개월 전 같은 날 (YYYY-MM-DD) */
+/** today(한국 날짜)로부터 n개월 전 같은 날 (YYYY-MM-DD). 서버는 보통 UTC라 그냥 세면 0~9시에 하루 밀린다 */
 const monthsAgo = (today: Date, n: number) => {
+  const kst = new Date(today.getTime() + 9 * 3600_000);
+  const [y, m] = [kst.getUTCFullYear(), kst.getUTCMonth() - n];
   // 그 달에 없는 날이면(5월 31일의 3개월 전 = 2월 31일) 다음 달로 넘어가지 않게 말일로
-  const last = new Date(today.getFullYear(), today.getMonth() - n + 1, 0).getDate();
-  const d = new Date(today.getFullYear(), today.getMonth() - n, Math.min(today.getDate(), last));
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(kst.getUTCDate(), last))).toISOString().slice(0, 10);
 };
 
 /**
