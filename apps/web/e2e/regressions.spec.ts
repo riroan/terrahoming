@@ -197,3 +197,32 @@ test('밤새 켜 둔 앱: 날이 바뀐 뒤 돌아오면 새 규칙으로 다시
   await expect(page.getByText('2027년 상반기 현행 규제 기준').first()).toBeVisible();
   await expect(page.locator('#price')).toHaveValue('87,000');
 });
+
+test('할 일: 허가구역의 세입자 있는 집은 무주택자에게만, 신청 기한까지만 입주를 미룰 수 있다고 알린다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00+09:00'));
+  await open(page, { 'homeready.calculator.v2': saved() }, 'checklist');
+  await expect(page.getByText(/2026년 5월 12일부터 계속 무주택이면 계약이 끝날 때까지 입주를 미룰 수 있어요 \(2027년 12월 31일까지 신청/)).toBeVisible();
+  await page.clock.setFixedTime(new Date('2028-01-01T00:10:00+09:00'));
+  await page.reload();
+  await expect(page.getByText(/2년 살아야 해요. 그래서 새로 전세를 끼고 살 수 없어요/)).toBeVisible();
+  await expect(page.getByText(/입주를 미룰 수 있어요/)).toHaveCount(0);
+});
+
+test('할 일: 갈아타는 사람에게는 허가구역 입주 유예를 말하지 않는다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00+09:00'));
+  await open(page, { 'homeready.calculator.v2': saved({ owner: 'oneHomeDispose' }) }, 'checklist');
+  await expect(page.getByText(/2년 살아야 해요. 그래서 새로 전세를 끼고 살 수 없어요/)).toBeVisible();
+  await expect(page.getByText(/입주를 미룰 수 있어요/)).toHaveCount(0);
+});
+
+test('할 일·알림: 수도권·규제지역 주담대 6개월 전입은 생애최초가 아니어도 알리고, 지방에는 말하지 않는다', async ({ page }) => {
+  await open(page, { 'homeready.calculator.v2': saved({ owner: 'noHome' }) }, 'checklist');
+  await expect(page.getByText('주담대 전입 의무')).toBeVisible();
+  await page.getByRole('button', { name: '반영한 조건 설명' }).click();
+  await expect(page.getByText('수도권·규제지역은 주담대를 받고 6개월 안에 전입해야 해요.')).toBeVisible();
+  await page.evaluate((v) => localStorage.setItem('homeready.calculator.v2', v), saved({ owner: 'noHome', region: 'local', price: 40000 }, { province: 'other', district: '' }));
+  await page.reload();
+  await expect(page.getByText('취득세 신고·납부')).toBeVisible();
+  await expect(page.getByText('주담대 전입 의무')).toHaveCount(0);
+  await expect(page.getByText(/6개월 안에 전입해야/)).toHaveCount(0);
+});

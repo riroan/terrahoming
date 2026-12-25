@@ -916,6 +916,12 @@ test('협상 포인트: 9억 집은 경계 바로 아래로 맞추면 부대비�
   await page.locator('#price').fill('90000');
   await page.locator('#price').blur();
   await expect(page.getByText(/협상 포인트: .+ 낮춰 8억 9,999만 \(경계 바로 아래\)로 맞추면 .+ 줄어요/)).toBeVisible();
+  // 대출이 100만 단위라 비용이 준 만큼 대출도 줄면 현금은 그대로: '0만 줄어요'라고 하지 않는다
+  await page.locator('#owner').click();
+  await page.getByRole('option', { name: '무주택 (생애최초 아님)' }).click();
+  await page.locator('#income').fill('15000');
+  await page.locator('#income').blur();
+  await expect(page.getByText(/협상 포인트: 1만 낮춰 8억 9,999만 \(경계 바로 아래\)로 맞추면 취득세·중개보수 등이 99만 줄어요\.$/)).toBeVisible();
   // 분양가는 깎을 수 없으니 분양이면 알리지 않는다
   await page.getByRole('checkbox', { name: /분양\(청약\)으로 사요/ }).check();
   await expect(page.getByText(/^협상 포인트/)).toHaveCount(0);

@@ -55,7 +55,7 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     maxAreaM2: 85,
     rateNote: '연 1%대 후반~4%대, 소득과 만기에 따라 다름',
     typicalRatePct: 3.0,
-    notes: ['대출 신청일 기준 2년 안에 출산(입양)한 무주택 가구', '수도권은 전용 85㎡ 이하'],
+    notes: ['대출 신청일 기준 2년 안에 출산(입양)한 무주택 가구', '수도권은 전용 85㎡ 이하', '대출받고 1개월 안에 전입해 살아야 함'],
     officialSite: '기금e든든 (enhuf.molit.go.kr)',
   },
   {
@@ -73,7 +73,7 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     single: { minAge: 30, cap: 15_000, capFirstTime: 20_000, priceLimit: 30_000, maxAreaM2: 60 },
     rateNote: '연 2%대 중반~4%대 초반, 소득과 만기에 따라 다름 (2026년 12월)',
     typicalRatePct: 3.3,
-    notes: ['전용 85㎡ 이하', '신혼은 혼인 7년 이내', '미혼 단독세대주는 만 30세부터, 한도 1.5억(생애최초 2억)·집값 3억·전용 60㎡ 이하'],
+    notes: ['전용 85㎡ 이하', '대출받고 1개월 안에 전입해 살아야 함', '신혼은 혼인 7년 이내', '미혼 단독세대주는 만 30세부터, 한도 1.5억(생애최초 2억)·집값 3억·전용 60㎡ 이하'],
     officialSite: '기금e든든 (enhuf.molit.go.kr)',
   },
   {

@@ -99,7 +99,7 @@ export function FundingPanel({ input, result, onApply }: { input: PurchaseInput;
         )}
       </div>
       <div>
-        <p className="flex items-center gap-0.5 text-sm text-mute">세금 내고 손에 쥐는 돈<Help term="증여·차용 기준">가족에게 빌린 돈은 은행 DSR에 들어가지 않지만, 규제지역이나 6억 이상 주택은 자금조달계획서에 적고 증빙을 내야 해요. 2026년 세법 기준 추정이에요. 증여 직후 주택을 사면 세무서가 자금 출처를 확인할 수 있으니 큰 금액이면 세무사와 상담하세요.</Help></p>
+        <p className="flex items-center gap-0.5 text-sm text-mute">세금 내고 손에 쥐는 돈<Help term="증여·차용 기준">가족에게 빌린 돈은 은행 DSR에 들어가지 않지만, 규제지역이나 6억 이상 주택은 자금조달계획서에 적어야 하고, 규제지역은 증빙도 내요. 2026년 세법 기준 추정이에요. 증여 직후 주택을 사면 세무서가 자금 출처를 확인할 수 있으니 큰 금액이면 세무사와 상담하세요.</Help></p>
         <p className="flex flex-wrap items-baseline gap-x-2 text-[clamp(30px,4vw,44px)] font-extrabold leading-tight">
           <span className="num">{won(net)}원</span>
           <span className={`num text-[0.45em] font-bold ${gapAfter >= 0 ? 'text-ok' : 'text-brick'}`}>

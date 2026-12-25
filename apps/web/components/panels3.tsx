@@ -3,6 +3,7 @@
 import { useOtherTab } from '@/lib/otherTab';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKept } from '@/lib/kept';
+import { useToday } from '@/lib/useToday';
 import {
   DEAL_RULES,
   LEASE_RULES,
@@ -282,6 +283,7 @@ export const DEAL_DATES_EVENT = 'homeready:dealdates';
 export { addDays as addDealDays, fmt as fmtDealDate, isWeekend };
 
 export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput; /** 돌려받을 전·월세 보증금이 있는지 (없으면 보증금·이사 날짜 항목을 뺀다) */ renting?: boolean }) {
+  const todayIso = useToday();
   const [contract, setContract] = useState('');
   const [balanceDays, setBalanceDays] = useState(DEFAULT_SCHEDULE.balanceDays);
   const [done, setDone] = useState<Record<string, boolean>>({});
@@ -326,16 +328,19 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   }, [contract, own, balanceDays, done, loaded]);
 
   const B = balanceDays;
+  const defer = DEAL_RULES.permitDeferral;
+  const dayKo = (iso: string) => `${+iso.slice(0, 4)}년 ${+iso.slice(5, 7)}월 ${+iso.slice(8)}일`;
+  const canDefer = input.owner !== 'oneHomeDispose' && todayIso <= defer.applyUntil;
   const items: Item[] = [
     { id: 'budget', when: '계약 전', day: null, title: '예산과 대출 한도 확정', detail: '이 계산기로 한도·필요 현금을 정하고, 잔금 후 비상금이 남는지 확인해요.' },
     { id: 'bank', when: '계약 전', day: null, title: '은행 2~3곳 대출 사전 상담', detail: '금리, 실제 한도, 금리 유형, 중도상환수수료를 비교해요. 소득 인정 방식에 따라 한도가 달라져요.' },
     ...(input.region === 'regulated'
-      ? [{ id: 'permit', when: '계약 전', day: null, title: '토지거래허가구역인지 확인', detail: '허가구역 아파트는 계약 전 허가를 받아야 하고, 2년 실거주 의무가 있어 전세를 끼고 살 수 없어요.' }]
+      ? [{ id: 'permit', when: '계약 전', day: null, title: '토지거래허가구역인지 확인', detail: `허가구역 아파트는 계약 전 허가를 받아야 하고, 바로 들어가 2년 살아야 해요.${canDefer ? ` 세입자가 있는 집은 ${dayKo(defer.noHomeSince)}부터 계속 무주택이면 계약이 끝날 때까지 입주를 미룰 수 있어요 (${dayKo(defer.applyUntil)}까지 신청, 조건은 구청에서 확인).` : ' 그래서 새로 전세를 끼고 살 수 없어요.'}` }]
       : []),
     { id: 'registry', when: '계약 전', day: null, title: '등기부등본 확인', detail: '소유자가 매도인과 같은지, 근저당·가압류·가처분·신탁이 있는지 봐요. 계약일과 잔금일에 다시 떼요.' },
     { id: 'building', when: '계약 전', day: null, title: '건축물대장 확인', detail: '위반건축물로 표시되면 대출이 안 나올 수 있어요.' },
     { id: 'deposit', when: '계약일', day: 0, title: '계약금 송금, 계약서 작성', detail: '반드시 등기부상 소유자 명의 계좌로 보내요. 특약에 "대출 불가 시 계약 해제"와 하자 처리, 잔금일을 적어 둬요.' },
-    { id: 'report', when: `계약 후 ${DEAL_RULES.reportDays}일 안`, day: DEAL_RULES.reportDays, title: '거래 신고, 자금조달계획서', detail: `보통 중개사가 신고해요. 규제지역 주택과 비규제 ${won(DEAL_RULES.fundingPlanMinPriceNonRegulated)} 이상 주택은 자금조달계획서와 증빙을 내요. '돈 마련 → 자금조달계획서'에서 미리 채워 볼 수 있어요.` },
+    { id: 'report', when: `계약 후 ${DEAL_RULES.reportDays}일 안`, day: DEAL_RULES.reportDays, title: '거래 신고, 자금조달계획서', detail: `보통 중개사가 신고해요. 규제지역 주택은 자금조달계획서와 증빙을, 비규제 ${won(DEAL_RULES.fundingPlanMinPriceNonRegulated)} 이상 주택은 자금조달계획서를 내요. '돈 마련 → 자금조달계획서'에서 미리 채워 볼 수 있어요.` },
     { id: 'loan', when: '잔금 한 달 전', day: B - 30, title: '대출 신청', detail: '보통 잔금 3~4주 전에 신청해요. 매매계약서, 소득 서류, 재직증명서를 준비해요.' },
     ...(renting
       ? [{ id: 'jeonse', when: '잔금 한 달 전', day: B - 30, title: '지금 사는 집 보증금·이사 날짜 맞추기', detail: `만기 ${LEASE_RULES.noticeByMonths}개월 전까지 집주인에게 나간다고 알리고, 잔금일에 보증금을 돌려받도록 날짜를 맞춰요. '돈 내는 일정'에 만기일을 넣으면 기한을 알려 줘요.` }]
@@ -343,8 +348,8 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
     { id: 'balance', when: '잔금일', day: B, title: '잔금, 대출 실행, 소유권 이전 등기', detail: '법무사가 등기와 취득세 납부를 같이 처리하는 경우가 많아요. 관리비·공과금을 정산해요.' },
     { id: 'move', when: '잔금 후 14일 안', day: B + 14, title: '전입신고', detail: '이사 후 14일 안에 주민센터나 정부24에서 해요.' },
     { id: 'tax', when: `잔금 후 ${DEAL_RULES.acquisitionTaxDays}일 안`, day: B + DEAL_RULES.acquisitionTaxDays, title: '취득세 신고·납부', detail: '등기 때 냈다면 끝이에요. 생애최초 감면을 받았다면 3년 안에 팔거나 임대하면 감면분을 추징당할 수 있어요. 전입 기한 등 세부 요건은 신고할 때 구청에서 확인하세요.' },
-    ...(input.owner === 'firstTime' && input.region !== 'local'
-      ? [{ id: 'firstMove', when: '잔금 후 6개월 안', day: B + 182, title: '생애최초 대출 전입 의무', detail: '수도권·규제지역 생애최초 LTV 우대를 받았다면 6개월 안에 전입해야 해요.' }]
+    ...(input.region !== 'local'
+      ? [{ id: 'firstMove', when: '잔금 후 6개월 안', day: B + 182, title: '주담대 전입 의무', detail: '수도권·규제지역에서 주담대로 집을 샀다면 대출받은 날부터 6개월 안에 전입해야 해요.' }]
       : []),
     ...(input.owner === 'oneHomeDispose'
       ? [{ id: 'sell', when: '잔금 후 6개월 안', day: B + 182, title: '기존 집 처분', detail: '처분조건부로 대출을 받았다면 약정한 기한 안에 팔아야 해요. 못 팔면 대출을 회수당할 수 있어요.' }]
@@ -420,7 +425,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
       <details className="lg:col-start-2">
         <summary className="flex min-h-11 cursor-pointer items-center font-bold">서류 준비물</summary>
         <div className="grid gap-4 pb-2 sm:grid-cols-2">
-          {DOCS.filter(([g]) => g !== '자금조달계획서 증빙' || input.region === 'regulated' || input.price >= DEAL_RULES.fundingPlanMinPriceNonRegulated).map(([g, when, list]) => (
+          {DOCS.filter(([g]) => g !== '자금조달계획서 증빙' || input.region === 'regulated').map(([g, when, list]) => (
             <div key={g}>
               <p className="text-sm">
                 <b>{g}</b> <span className="text-[13px] text-mute">{when}</span>
@@ -446,7 +451,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
 const DOCS: Array<[string, string, string[]]> = [
   ['대출 신청', '잔금 3~4주 전', ['신분증', '주민등록등본', '가족관계증명서 (신혼·생애최초·정책대출)', '재직증명서', '근로소득 원천징수영수증 또는 소득금액증명원', '건강보험 자격득실확인서', '매매계약서 사본과 계약금 영수증', '등기부등본']],
   ['자금조달계획서 증빙', `계약 후 ${DEAL_RULES.reportDays}일 안`, ['예금 잔액증명서', '증여·가족 차용이면 증여세 신고서·차용증과 이자 이체 내역', '기존 집 판 돈이면 매매계약서', '주식 등을 팔았다면 매도 확인서']],
-  ['잔금·등기', '잔금일', ['신분증과 도장', '주민등록초본 (주소 변동 포함)', '매매계약서 원본', '부동산 거래신고필증', '취득세 영수증 (법무사가 대신 내는 경우가 많아요)']],
+  ['잔금·등기', '잔금일', ['신분증과 도장', '주민등록초본 (주소 변동 포함)', '매매계약서 원본', '부동산 거래신고필증', '토지거래계약허가증 (허가구역이면)', '취득세 영수증 (법무사가 대신 내는 경우가 많아요)']],
   ['전입·정리', '잔금 후', ['전입신고 (정부24)', '관리비·공과금 정산 영수증', '생애최초 감면이면 전입 기한 확인']],
 ];
 

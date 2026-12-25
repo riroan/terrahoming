@@ -47,6 +47,7 @@ import { track } from './Usage';
 import { DEFAULT_INPUT, MAP_BASIS_KEY, type MapBasis } from '@/lib/mapBasis';
 import { FundingPanel, RefinancePanel, SubscriptionPanel } from './panels4';
 import { BudgetPanel, FundingPlanPanel, GLOSSARY, GlossaryList, OffersPanel, VisitNotesPanel } from './panels5';
+import { cliffText } from '@/lib/cliffText';
 import { CashLadder, ChecklistPanel, DEAL_DATES_EVENT, addDealDays, fmtDealDate, loadDealDates, PrepayPanel, ProgressLog, RateShockPanel, ReadinessStrip, RegionComparePanel } from './panels3';
 import { DEFAULT_HOUSEHOLD, DEFAULT_SALE, HoldingPanel, PolicyPanel, RentVsBuyPanel, SalePanel, type Household, type SaleState, singleAgeOf, eulReul } from './panels2';
 import { useMe } from './Account';
@@ -774,7 +775,8 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   if (burden > 40) notes.push({ tone: 'bad', text: '월 상환액이 월소득의 40%를 넘어요. 금리가 오르면 부담이 커져요.' });
   if (result.termYears < input.termYears) notes.push({ tone: 'bad', text: `이 지역 주담대는 만기를 ${result.termYears}년까지만 인정해서 ${result.termYears}년으로 계산했어요.` });
   if (input.owner === 'firstTime' && input.region !== 'local') notes.push({ tone: 'ok', text: `생애최초 우대 LTV ${rules.ltv[input.region].firstTime}%를 적용했어요. 수도권·규제지역은 6개월 안에 전입해야 해요.` });
-  if (input.owner === 'oneHomeDispose') notes.push({ tone: 'ok', text: '기존 주택을 정해진 기한(보통 6개월) 안에 판다는 조건으로 계산했어요. 규제지역이면 새 집에 6개월 안에 전입해야 해요.' });
+  if (input.owner === 'oneHomeDispose') notes.push({ tone: 'ok', text: `기존 주택을 정해진 기한(보통 6개월) 안에 판다는 조건으로 계산했어요.${input.region === 'local' ? '' : ' 새 집에는 대출받고 6개월 안에 전입해야 해요.'}` });
+  if (input.owner === 'noHome' && input.region !== 'local' && result.loan > 0) notes.push({ tone: 'ok', text: '수도권·규제지역은 주담대를 받고 6개월 안에 전입해야 해요.' });
   if (input.owner === 'oneHomeDispose' && sale.loanBalance > 0 && input.otherAnnualDebt === 0)
     notes.push({ tone: 'bad', text: `기존 집 대출(${won(sale.loanBalance)})을 새 대출 전에 갚지 않으면 그 원리금도 DSR에 들어가요. 먼저 산다면 '기타 대출 연 원리금'에 넣어 보세요.` });
   if (saleCash > 0) notes.push({ tone: 'ok', text: '기존 집 판 돈을 새 집 잔금 전에 받는다고 보고 계산했어요. 먼저 사고 나중에 팔면 잔금에 쓸 수 없어요.' });
@@ -783,8 +785,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   // 조금만 깎으면 대출 한도·부대비용이 계단식으로 바뀌는 경계 (협상 포인트). 분양가는 깎을 수 없다
   if (mode === 'forward' && input.price > 0 && !input.presale)
     for (const c of priceCliffs(input, rules).slice(0, 2)) {
-      const what = [c.loanJump > 1 && `대출 한도가 ${won(c.loanJump)} 늘고`, c.costJump > 1 && `취득세·중개보수 등이 ${won(c.costJump)} 줄어`].filter(Boolean).join(' ');
-      notes.push({ tone: 'tip', text: `협상 포인트: ${won(c.drop)} 낮춰 ${won(c.price)}${c.price % 10_000 === 9_999 ? ' (경계 바로 아래)' : ' 이하'}로 맞추면 ${what} 필요한 현금이 ${won(c.cashSaved)} 줄어요.` });
+      notes.push({ tone: 'tip', text: `협상 포인트: ${won(c.drop)} 낮춰 ${cliffText(c)}` });
     }
   // 집값 상한만 조금 넘어 못 받는 정책대출: 그 값으로 맞추면 대상이 되는지
   if (mode === 'forward' && input.price > 0 && !input.presale)
@@ -1002,7 +1003,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           <div className="sm:col-span-2 -mt-1 flex flex-wrap items-center gap-2 text-sm">
             <span className={`rounded-full px-2.5 py-0.5 font-bold ${input.region === 'regulated' ? 'bg-brick-soft text-brick' : 'bg-ok/15 text-ok'}`}>{REGION_NAME[input.region]}</span>
             <Help term={REGION_NAME[input.region]}>
-              {input.region === 'regulated' && '투기과열지구·조정대상지역. 토지거래허가구역이면 실거주 의무로 전세 끼고 사기 어려워요.'}
+              {input.region === 'regulated' && '투기과열지구·조정대상지역. 토지거래허가구역이면 들어가 살아야 해서 새로 전세를 끼고 살 수 없어요.'}
               {input.region === 'metro' && `LTV ${rules.ltv.metro.noHome}%, 단 수도권이라 시가별 총액 한도가 적용돼요.`}
               {input.region === 'local' && `LTV ${rules.ltv.local.noHome}%, 총액 한도 없음, 만기 ${rules.maxTermYears.local}년까지 인정.`}
             </Help>
