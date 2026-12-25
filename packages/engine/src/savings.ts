@@ -46,7 +46,10 @@ function* monthly(input: PurchaseInput, plan: SavingsPlanInput): Generator<{ m: 
     const growth = Math.pow(1 + plan.incomeGrowthPct / 100, y);
     // 해가 지나면 지난 소득도 한 해씩 밀린다 (올해 오른 소득이 내년에는 작년 소득)
     const past = [y >= 1 ? incomeAt(y - 1) : input.incomeBefore, y >= 2 ? incomeAt(y - 2) : y === 1 ? input.incomeBefore : input.incomeBefore2];
-    yield { m, x: { ...input, price, cash, annualIncome: incomeAt(y), incomeBefore: past[0], incomeBefore2: past[1] }, growth };
+    // 정책대출은 그사이 는 순자산과 맞벌이 한 사람 소득도 따라간다
+    const p = input.policyLoan;
+    const policyLoan = p && { ...p, household: { ...p.household, netAssets: p.household.netAssets + cash - input.cash, ...(p.household.lowerIncome === undefined ? {} : { lowerIncome: p.household.lowerIncome * growth }) } };
+    yield { m, x: { ...input, policyLoan, price, cash, annualIncome: incomeAt(y), incomeBefore: past[0], incomeBefore2: past[1] }, growth };
     cash = cash * (1 + mr) + plan.monthlySaving * growth;
   }
 }

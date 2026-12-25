@@ -36,9 +36,12 @@ export function maxAffordablePrice(
   const at = (price: number) => calcPurchase({ ...input, price }, rules);
   const fits = (price: number) => at(price).cashGap >= 0;
 
+  // 정책대출은 집값 상한을 넘으면 대출이 없어지고, 디딤돌은 방공제가 붙는 집값이 따로 있다
+  const p = input.policyLoan && at(0).policy;
+  const policyBounds = p ? [p.priceLimit, p.product.roomDeduction?.exempt.price ?? null] : [];
   let best = 0;
   // 구간 경계마다 필요 현금이 뛰므로 경계로 나뉜 각 구간에서 따로 탐색하고 가장 큰 값을 고른다.
-  const bounds = [0, ...rules.capTiers.map(([p]) => p), lowMidOk(input, rules) ? rules.lowMidLtv.maxPrice : null, upper]
+  const bounds = [0, ...rules.capTiers.map(([p]) => p), lowMidOk(input, rules) ? rules.lowMidLtv.maxPrice : null, ...policyBounds, upper]
     .filter((p): p is number => p !== null && p <= upper)
     .sort((a, b) => a - b);
   for (let i = 0; i < bounds.length - 1; i++) {
@@ -62,9 +65,9 @@ export function maxAffordablePrice(
 export interface PriceWall {
   /** 한도가 바뀌는 집값 (이 값까지는 살 수 있다) */
   price: number;
-  /** 무엇이 줄어드나: 총액 한도(만원) 또는 LTV(%) */
-  kind: 'cap' | 'ltv';
-  /** 그 값까지의 한도와 그 위의 한도 */
+  /** 무엇이 줄어드나: 총액 한도(만원), LTV(%), 또는 정책대출 자격이 없어진다 */
+  kind: 'cap' | 'ltv' | 'policy';
+  /** 그 값까지의 한도와 그 위의 한도 (policy면 둘 다 0) */
   below: number;
   above: number;
   /** 바로 위 집값(100만원 비싼 집)을 사려면 있어야 하는 현금 */
@@ -73,6 +76,8 @@ export interface PriceWall {
 
 /** 최대 매매가가 총액 한도 구간 끝(예: 15억)에 걸려, 현금이 남아도 더 비싼 집을 못 사는 상태인지 */
 export function priceWall(input: Omit<PurchaseInput, 'price'>, maxPrice: number, rules: RuleSet): PriceWall | null {
+  const policy = input.policyLoan && calcPurchase({ ...input, price: maxPrice }, rules).policy;
+  if (policy) return policy.eligible && policy.priceLimit === maxPrice ? { price: maxPrice, kind: 'policy', below: 0, above: 0, cashToPass: calcPurchase({ ...input, price: maxPrice + 100 }, rules).cashNeeded } : null;
   const i = rules.capTiers.findIndex(([p]) => p === maxPrice);
   const next = rules.capTiers[i + 1];
   const ltv = lowMidOk(input, rules) && maxPrice === rules.lowMidLtv.maxPrice;

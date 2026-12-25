@@ -1,3 +1,4 @@
+import type { PolicyCheck } from './policy';
 /**
  * 금액 단위는 모두 "만원"이다. (9억 = 90_000)
  * 비율은 % 숫자다. (40% = 40)
@@ -91,6 +92,26 @@ export interface RuleSet {
   verify: VerifyPath[];
 }
 
+/** 정책대출 자격을 볼 때만 쓰는 가구 조건 */
+export interface PolicyHousehold {
+  /** 혼인 7년 이내 신혼 */
+  newlywed: boolean;
+  /** 2년 이내 출산 */
+  newborn: boolean;
+  /** 맞벌이 */
+  dualIncome: boolean;
+  /** 맞벌이 둘 중 적은 쪽 연소득 (모르면 비워 둔다). 신혼은 합산 상한을 넘어도 한 사람 기준으로 될 수 있다 */
+  lowerIncome?: number;
+  /** 미성년 자녀 수 */
+  children?: number;
+  /** 서울이 아닌 것을 알면 false (방공제가 적다). 규제지역은 모르면 서울로 본다 */
+  seoul?: boolean;
+  /** 가구 순자산 (부동산·금융자산 − 부채) */
+  netAssets: number;
+  /** 미혼 단독세대주이면 만 나이 (아니면 비워 둔다) */
+  singleAge?: number;
+}
+
 export interface BorrowerInput {
   region: Region;
   owner: OwnerStatus;
@@ -114,6 +135,8 @@ export interface BorrowerInput {
   creditRatePct: number;
   /** 그 밖의 대출 연 원리금 (만원) */
   otherAnnualDebt: number;
+  /** 은행 주담대 대신 쓸 정책대출. 금리는 ratePct에 그 대출 금리를 넣는다 */
+  policyLoan?: { id: string; household: PolicyHousehold };
   /** 스스로 정한 주담대 월 상환 상한 (만원). 0이거나 없으면 따지지 않는다 */
   maxMonthlyPayment?: number;
 }
@@ -171,6 +194,8 @@ export interface LoanLimitResult {
   /** 대출 실행 후 DSR (%) */
   dsrAfterPct: number;
   creditStressApplied: boolean;
+  /** 정책대출로 계산했으면 그 자격 심사 (limits의 dsr과 dsr로 시작하는 값은 DTI 기준) */
+  policy?: PolicyCheck;
 }
 
 export interface CostBreakdown {

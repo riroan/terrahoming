@@ -131,6 +131,9 @@ export const POLICY_VERIFY = ['income', 'roomDeduction', 'regulated', 'priceLimi
 export const POLICY_DTI_PCT = 60;
 
 /** 정책대출의 LTV: 생애최초는 지방 80%, 그 밖은 70% */
+/** 계산에 쓰는 최장 만기 (보금자리론은 나이·신혼에 따라 40·50년도 있지만 30년으로 본다) */
+export const POLICY_MAX_YEARS = 30;
+
 export const POLICY_LTV = { firstTimeLocal: 80, default: 70 };
 
 /** 주택임대차보호법 최우선변제금 (방공제): 서울, 그 밖의 수도권. 수도권 외곽은 2,500~2,800만인 곳도 있어 큰 쪽으로 본다 */

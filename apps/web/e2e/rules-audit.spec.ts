@@ -76,16 +76,47 @@ test('신용대출 1억 초과로 규제지역 집을 살 때 갚아야 할 수 
   await expect(page.getByText(/신용대출이 1억을 넘으면 받은 지 1년 안에는 규제지역 집을 살 수 없어요/)).toBeVisible();
 });
 
-test('얼마짜리까지 되나: 정책대출이면 더 비싼 집도 되면 알리고, 그 값으로 계산하면 현금이 모자라지 않다고 한다', async ({ page }) => {
+test('얼마짜리까지 되나: 정책대출이면 더 비싼 집도 된다고 알리고, 누르면 전체를 그 대출로 계산한다', async ({ page }) => {
   await open(page, { cash: 15000, annualIncome: 6000, ratePct: 4.5 }, { mode: 'reverse' });
   const tip = page.getByText(/보금자리론으로는 최대 4억 [\d,]+만 집까지 살 수 있어요/);
   await expect(tip).toBeVisible();
-  await tip.getByRole('button', { name: '조건 보기' }).click();
-  await page.getByRole('tabpanel').getByRole('button', { name: /이 대출로는 최대 4억 .+ 이 값으로 계산/ }).click();
-  await expect(page.getByText(/보금자리론으로 3억 [\d,]+만을 빌리면 지금 현금으로 살 수 있어요/)).toBeVisible();
-  // 소득 상한을 넘으면 권하지 않는다
-  await page.locator('#income').fill('15000');
-  await expect(page.getByText(/보금자리론으로 .+ 빌리면/)).toHaveCount(0);
+  await tip.getByRole('button', { name: '이 대출로 계산' }).click();
+  await expect(page.getByText('보금자리론으로 계산 중')).toBeVisible();
+  await expect(tip).toHaveCount(0);
+  await expect(page.locator('#rate')).toHaveValue('5');
+  // 새로고침해도 남고, 은행 주담대로 돌아가면 넣어 둔 금리가 그대로다
+  await page.reload();
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(page.getByText('보금자리론으로 계산 중')).toBeVisible();
+  await page.getByRole('button', { name: '은행 주담대로 보기' }).click();
+  await expect(tip).toBeVisible();
+  await expect(page.locator('#rate')).toHaveValue('4.5');
+});
+
+test('정책대출 탭에서 고르면 상환 계획·결과가 그 대출이고, 자격을 잃으면 까닭을 알린다', async ({ page }) => {
+  await open(page, { price: 45000, cash: 20000, annualIncome: 6000, ratePct: 4.5 }, {}, 'policy');
+  const card = page.getByRole('tabpanel').locator('li').filter({ hasText: '한국주택금융공사' });
+  await card.getByRole('button', { name: '이 대출로 계산', exact: true }).click();
+  await expect(card.getByText('이 대출로 계산 중')).toBeVisible();
+  await expect(page.getByText('4억 5,000만 집, 살 수 있어요')).toBeVisible();
+  await page.locator('#price').fill('61000');
+  await expect(page.getByText(/지금 조건으로는 보금자리론을 받을 수 없어요\. 집값이 6억원을 넘어요\./).first()).toBeVisible();
+  await page.getByRole('button', { name: '은행 주담대로 보기' }).first().click();
+  await expect(page.getByText(/지금 조건으로는 보금자리론을 받을 수 없어요/)).toHaveCount(0);
+});
+
+test('정책대출로 저장한 조건을 불러오면 그 대출로, 은행 주담대 금리는 저장한 값으로 돌아온다', async ({ page }) => {
+  await open(page, { price: 45000, cash: 20000, annualIncome: 6000, ratePct: 4.5 }, { policy: { id: 'bogeumjari', ratePct: 4.9 } }, 'compare');
+  await page.getByRole('button', { name: '비교에 추가' }).last().click();
+  await page.getByRole('button', { name: '은행 주담대로 보기' }).click();
+  await page.locator('#rate').fill('6');
+  await page.getByRole('tabpanel').getByRole('button', { name: '비교에 추가' }).click();
+  await expect(page.getByRole('row', { name: /^대출 보금자리론 은행 주담대/ })).toBeVisible();
+  await page.getByRole('tabpanel').getByRole('button', { name: /불러오기/ }).first().click();
+  await expect(page.getByText('보금자리론으로 계산 중')).toBeVisible();
+  await expect(page.locator('#rate')).toHaveValue('4.9');
+  await page.getByRole('button', { name: '은행 주담대로 보기' }).click();
+  await expect(page.locator('#rate')).toHaveValue('4.5');
 });
 
 test('저축 로드맵: 정책대출이면 더 빨리 살 수 있다고 알리고, 소득이 올라 우대가 빠지는 때도 알린다', async ({ page }) => {

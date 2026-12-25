@@ -104,9 +104,9 @@ export function FundingPanel({ input, result, maxWith, onApply }: { input: Purch
         <p className="flex flex-wrap items-baseline gap-x-2 text-[clamp(30px,4vw,44px)] font-extrabold leading-tight">
           <span className="num">{won(net)}원</span>
           {maxWith ? (
-          <span className="num text-[0.45em] font-bold text-ok">반영하면 최대 매매가 {won(result.price)} → {won(maxWith(Math.round(net)))}</span>
+          <span className="num whitespace-normal text-[0.45em] font-bold text-ok">반영하면 최대 매매가 {won(result.price)} → {won(maxWith(Math.round(net)))}</span>
           ) : (
-          <span className={`num text-[0.45em] font-bold ${gapAfter >= 0 ? 'text-ok' : 'text-brick'}`}>
+          <span className={`num whitespace-normal text-[0.45em] font-bold ${gapAfter >= 0 ? 'text-ok' : 'text-brick'}`}>
             반영하면 현금 {gapAfter >= 0 ? `여유 ${won(gapAfter)}` : `부족 ${won(-gapAfter)}`}
           </span>
           )}

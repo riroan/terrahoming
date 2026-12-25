@@ -1,37 +1,21 @@
 import { formatManwon as won } from './format';
 import { purchaseCosts } from './costs';
-import { annualPayment, principalFromAnnual } from './loan';
-import { POLICY_DTI_PCT, POLICY_LTV, POLICY_PRODUCTS, ROOM_DEDUCTION, type PolicyProduct } from './rules/policy';
-import type { OwnerStatus, PurchaseInput, Region, RuleSet } from './types';
+import { annualPayment, principalFromAnnual } from './annuity';
+import { POLICY_DTI_PCT, POLICY_LTV, POLICY_MAX_YEARS, POLICY_PRODUCTS, ROOM_DEDUCTION, type PolicyProduct } from './rules/policy';
+import type { BorrowerInput, OwnerStatus, PolicyHousehold, PurchaseInput, Region, RuleSet } from './types';
 
-export interface HouseholdInput {
+export interface HouseholdInput extends PolicyHousehold {
   owner: OwnerStatus;
   region: Region;
   price: number;
   /** 부부합산 연소득 */
   householdIncome: number;
-  /** 혼인 7년 이내 신혼 */
-  newlywed: boolean;
-  /** 2년 이내 출산 */
-  newborn: boolean;
-  /** 맞벌이 */
-  dualIncome: boolean;
-  /** 맞벌이 둘 중 적은 쪽 연소득 (모르면 비워 둔다). 신혼은 합산 상한을 넘어도 한 사람 기준으로 될 수 있다 */
-  lowerIncome?: number;
-  /** 미성년 자녀 수 */
-  children?: number;
   /** 빌라·단독처럼 아파트가 아니면 false (방공제가 없다) */
   apartment?: boolean;
   /** 분양(청약)으로 사는지 */
   presale?: boolean;
-  /** 서울이 아닌 것을 알면 false (방공제가 적다). 규제지역은 모르면 서울로 본다 */
-  seoul?: boolean;
-  /** 가구 순자산 (부동산·금융자산 − 부채) */
-  netAssets: number;
   /** 전용면적 (㎡). 모르면 비워 두고 면적 조건은 따지지 않는다 */
   areaM2?: number;
-  /** 미혼 단독세대주이면 만 나이 (아니면 비워 둔다) */
-  singleAge?: number;
 }
 
 export interface PolicyCheck {
@@ -47,6 +31,10 @@ export interface PolicyCheck {
   /** 대출 가능액 = min(상품 한도, 매매가 × LTV), 자격이 없으면 0 */
   amount: number;
   ltvPct: number;
+  /** 상품 한도 */
+  cap: number;
+  /** LTV 금액에서 빼는 최우선변제금 (안 빼면 0) */
+  room: number;
   /** 심사에 쓰는 DTI (%) */
   dtiPct: number;
   /** 수도권 아파트라 LTV 금액에서 뺀 최우선변제금 (이 때문에 줄었을 때만) */
@@ -136,8 +124,24 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
     const room = managed ? (h.region === 'regulated' && h.seoul !== false ? ROOM_DEDUCTION.seoul : ROOM_DEDUCTION.capital) : 0;
     const amount = eligible ? Math.floor(Math.max(0, Math.min(cap, byLtv - room)) / 100) * 100 : 0;
     const cut = eligible && room > 0 && byLtv - room < cap;
-    return { product: p, eligible, reasons, incomeLimit, priceLimit, maxAreaM2: maxArea, amount, ltvPct, dtiPct: strict?.dtiPct ?? POLICY_DTI_PCT, ...(cut ? { roomDeduction: room, amountNotApartment: Math.floor(Math.min(cap, byLtv) / 100) * 100 } : {}), applicantIncome: eligible ? applicantIncome : undefined, ratePct: (applicantIncome !== undefined && one?.ratePct) || p.typicalRatePct };
+    return { product: p, eligible, reasons, incomeLimit, priceLimit, maxAreaM2: maxArea, amount, ltvPct, cap, room, dtiPct: strict?.dtiPct ?? POLICY_DTI_PCT, ...(cut ? { roomDeduction: room, amountNotApartment: Math.floor(Math.min(cap, byLtv) / 100) * 100 } : {}), applicantIncome: eligible ? applicantIncome : undefined, ratePct: (applicantIncome !== undefined && one?.ratePct) || p.typicalRatePct };
   });
+}
+
+/** 고른 정책대출(input.policyLoan)의 자격을 볼 조건 */
+export function householdOf(input: BorrowerInput & { price: number } & Partial<Pick<PurchaseInput, 'over85' | 'presale' | 'smallHome'>>): HouseholdInput | null {
+  if (!input.policyLoan) return null;
+  return {
+    ...input.policyLoan.household,
+    owner: input.owner,
+    region: input.region,
+    price: input.price,
+    householdIncome: input.annualIncome,
+    presale: input.presale,
+    apartment: !(input.owner === 'firstTime' && input.smallHome),
+    // '전용 85㎡ 초과'를 켰으면 85㎡ 넘는 집으로 본다
+    areaM2: input.over85 ? 85.01 : undefined,
+  };
 }
 
 export interface PolicyPlan {
@@ -153,7 +157,7 @@ export interface PolicyPlan {
 
 /** 정책대출 하나만 써서 이 집을 살 때 (아직 자격이 안 되면 대출 0) */
 export function policyPlan(check: PolicyCheck, input: PurchaseInput, rules: RuleSet): PolicyPlan {
-  const years = Math.min(input.termYears, 30);
+  const years = Math.min(input.termYears, POLICY_MAX_YEARS);
   const other = input.otherAnnualDebt + (input.creditBalance * input.creditRatePct) / 100;
   const loan = Math.min(check.amount, policyIncomeCap(check.applicantIncome ?? input.annualIncome, other, check.ratePct, years, check.dtiPct));
   return { check, price: input.price, loan, years, monthly: annualPayment(loan, check.ratePct, years) / 12, cashNeeded: Math.max(0, input.price - loan) + purchaseCosts(input.price, input, rules).total };

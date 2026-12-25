@@ -22,6 +22,8 @@ import {
   capitalGainsOnSale,
   holdingRulesOn,
   YEAR_END_RULES,
+  type PolicyCheck,
+  type PolicyHousehold,
   type PurchaseInput,
   type PurchaseResult,
   type RuleSet,
@@ -74,9 +76,11 @@ const EACH_SPOUSE = Math.min(...POLICY_PRODUCTS.flatMap((p) => p.income.eachSpou
 export const DEFAULT_HOUSEHOLD: Household = { newlywed: false, newborn: false, dualIncome: false, netAssets: null };
 /** 정책대출 심사에 넘길 단독세대주 나이 (신혼이면 해당 없음) */
 /** 나이를 아직 안 넣었으면 0으로 본다 (만 30세 조건에 걸려 '해당 안 됨'으로 나온다) */
+/** 저장한 조건의 가구 조건을 되살린다 */
+export const householdFrom = (now: Household, h: PolicyHousehold): Household => ({ ...now, newlywed: h.newlywed, newborn: h.newborn, dualIncome: h.dualIncome, lowerIncome: h.lowerIncome, children: h.children, netAssets: h.netAssets, single: h.singleAge !== undefined, age: h.singleAge ?? now.age });
 export const singleAgeOf = (h: Household) => (h.single && !h.newlywed ? (h.age ?? 0) : undefined);
 
-export function PolicyPanel({ input, rules, seoul, result, household, onHousehold, onTryPrice }: {
+export function PolicyPanel({ input, rules, seoul, result, household, chosen, onChoose, onDrop, onHousehold }: {
   input: PurchaseInput;
   rules: RuleSet;
   /** 서울 집인지 (최우선변제금이 다르다) */
@@ -84,8 +88,11 @@ export function PolicyPanel({ input, rules, seoul, result, household, onHousehol
   result: PurchaseResult;
   household: Household;
   onHousehold: (h: Household) => void;
-  /** 그 대출로 살 수 있는 가장 비싼 집값으로 계산해 보기 */
-  onTryPrice?: (price: number) => void;
+  /** 지금 계산에 쓰는 정책대출 */
+  chosen?: string;
+  /** 이 대출로 계산하기. price를 주면 그 집값으로 */
+  onChoose: (c: PolicyCheck, price?: number) => void;
+  onDrop: () => void;
 }) {
   const { newlywed, newborn, dualIncome, lowerIncome, children } = household;
   const netAssets = household.netAssets ?? Math.max(0, input.cash);
@@ -109,7 +116,7 @@ export function PolicyPanel({ input, rules, seoul, result, household, onHousehol
       areaM2: input.over85 ? 85.01 : undefined,
       singleAge,
     };
-    return { checks: checkPolicyLoans({ ...h, price: input.price }), priceOf: new Map(maxPolicyPrices(input, h, rules).map((p) => [p.check.product.id, p.price])) };
+    return { checks: checkPolicyLoans({ ...h, price: input.price }), priceOf: new Map(maxPolicyPrices(input, h, rules).map((p) => [p.check.product.id, p])) };
   }, [input, rules, newlywed, newborn, dualIncome, lowerIncome, children, seoul, netAssets, singleAge]);
   // 상품 한도는 되지만 소득으로 보면(DTI) 그만큼 안 나올 수 있다
   const planOf = (c: (typeof checks)[number]) => policyPlan(c, input, rules);
@@ -231,10 +238,22 @@ export function PolicyPanel({ input, rules, seoul, result, household, onHousehol
                   </p>
                 );
               })()}
-              {onTryPrice && priceOf.has(c.product.id) && priceOf.get(c.product.id) !== input.price && (
-                <button type="button" onClick={() => onTryPrice(priceOf.get(c.product.id)!)} className="mt-2 min-h-11 rounded-lg border border-ink px-3 text-sm font-bold hover:bg-ink hover:text-stone">
-                  이 대출로는 최대 {won(priceOf.get(c.product.id)!)} 집까지 · 이 값으로 계산
-                </button>
+              {(c.eligible || priceOf.has(c.product.id)) && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {chosen === c.product.id ? (
+                    <>
+                      <b className="text-sm text-ok">이 대출로 계산 중</b>
+                      <button type="button" onClick={onDrop} className="min-h-11 px-1 text-sm font-bold underline underline-offset-4">은행 주담대로</button>
+                    </>
+                  ) : loanOf(c) > 0 && (
+                    <button type="button" onClick={() => onChoose(c)} className="min-h-11 rounded-lg bg-ink px-3 text-sm font-bold text-stone">이 대출로 계산</button>
+                  )}
+                  {priceOf.has(c.product.id) && priceOf.get(c.product.id)!.price !== input.price && (
+                    <button type="button" onClick={() => onChoose(priceOf.get(c.product.id)!.check, priceOf.get(c.product.id)!.price)} className="min-h-11 rounded-lg border border-ink px-3 text-sm font-bold hover:bg-ink hover:text-stone">
+                      최대 {won(priceOf.get(c.product.id)!.price)} 집까지 · 이 값으로 계산
+                    </button>
+                  )}
+                </div>
               )}
             </li>
           ))}

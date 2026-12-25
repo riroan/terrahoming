@@ -32,7 +32,8 @@ import { Help, LineChart, NumberInput, MoneyInput, Select, field, labelCls, YEAR
 import { downloadIcs, type DayEvent } from './ics';
 import { RATE_TYPE_NAME, addDealDays, fmtDealDate, isWeekend, loadDealDates, saveDealDates, type CurrentHome } from './panels3';
 import { PresaleSchedulePanel } from './presaleSchedulePanel';
-import { euroRo, type SaleState } from './panels2';
+import { eulReul, euroRo, type SaleState } from './panels2';
+import { limitJosa, limitName } from '@/lib/policyLoan';
 import { SaleTiming, type SaleTimingValue } from './SaleTiming';
 import { useJson } from './marketData';
 
@@ -42,7 +43,6 @@ const r100 = (v: number) => Math.round(v / 100) * 100;
 const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const nearJune1 = (d: Date) => (d.getMonth() === 4 && d.getDate() >= 15) || (d.getMonth() === 5 && d.getDate() === 1);
 
-const LIMIT_NAME = { ltv: 'LTV', cap: '총액 한도', dsr: 'DSR', budget: '내 월 상환 상한' } as const;
 
 /* ───────── 한도 늘리는 방법 ───────── */
 export function LeversPanel({ input, rules, result, onApply, ownCash = input.cash, reverse = false }: {
@@ -90,12 +90,15 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
   if (result.ltvPct === 0) {
     return <p className="text-mute">이 지역에서 지금 보유 상태로는 주택구입 목적 주담대가 나오지 않아 늘릴 방법이 없어요. 기존 주택을 처분하는 조건으로 바꾸거나 비규제 지역을 검토해 보세요.</p>;
   }
+  if (result.policy && !result.policy.eligible) {
+    return <p className="text-mute">지금 조건으로는 {result.policy.product.name}{eulReul(result.policy.product.name)} 받을 수 없어요. {result.policy.reasons.join('. ')}.</p>;
+  }
   if (levers.length === 0) {
     return (
       <p className="text-mute">
-        지금 한도는 <b className="text-ink">{LIMIT_NAME[result.binding]}</b>{result.binding === 'dsr' || result.binding === 'budget' ? '이' : '가'} 결정하고 있어서 금리 유형, 만기, 신용대출을 바꿔도 더 늘지 않아요.
-        {result.binding === 'cap' && ' 시가 구간별 총액 한도는 소득과 상관없이 고정이에요.'}
-        {result.binding === 'cap' && (() => {
+        지금 한도는 <b className="text-ink">{limitName(result.binding, result.policy)}</b>{limitJosa(result.binding, result.policy)} 결정하고 있어서 금리 유형, 만기, 신용대출을 바꿔도 더 늘지 않아요.
+        {result.binding === 'cap' && !result.policy && ' 시가 구간별 총액 한도는 소득과 상관없이 고정이에요.'}
+        {result.binding === 'cap' && !result.policy && (() => {
           // 한 구간 아래 집값이면 총액 한도가 커진다 (예: 15억 이하 6억)
           const i = rules.capTiers.findIndex(([lim]) => lim === null || input.price <= lim);
           const lower = i > 0 ? rules.capTiers[i - 1] : undefined;
@@ -121,7 +124,7 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
                     <b>{l.label.slice(l.label.lastIndexOf(' ') + 1)}</b>{' '}
                     <Help term={l.label}>
                       {l.caveat}
-                      {l.cashCost > 0 && ` 현금 ${won(l.cashCost)}이 들어요.`} 바꾼 뒤에는 {LIMIT_NAME[l.binding]}{l.binding === 'dsr' || l.binding === 'budget' ? '이' : '가'} 한도를 결정해요.
+                      {l.cashCost > 0 && ` 현금 ${won(l.cashCost)}이 들어요.`} 바꾼 뒤에는 {limitName(l.binding, result.policy)}{limitJosa(l.binding, result.policy)} 한도를 결정해요.
                     </Help>
                   </span>
                 </span>
@@ -138,7 +141,7 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
                   {(priceGain[l.id] ?? 0) >= 1 ? (
                     <>살 수 있는 집 <b>+{won(priceGain[l.id]!)}</b></>
                   ) : (priceGain[l.id] ?? 0) <= -1 ? (
-                    <>살 수 있는 집 <b>−{won(-priceGain[l.id]!)}</b> ({l.cashCost > 0 ? '현금이 줄어서' : `소득이 ${won(rules.lowMidLtv.maxIncome)}을 넘어 LTV 우대가 빠져서`})</>
+                    <>살 수 있는 집 <b>−{won(-priceGain[l.id]!)}</b> ({l.cashCost > 0 ? '현금이 줄어서' : result.policy ? '소득 기준을 넘어서' : `소득이 ${won(rules.lowMidLtv.maxIncome)}을 넘어 LTV 우대가 빠져서`})</>
                   ) : (
                     <>살 수 있는 집은 그대로</>
                   )}
@@ -878,7 +881,7 @@ export interface Scenario {
   /** effectiveInput.cash에 들어 있는 돌려받을 보증금 */
   leaseDeposit?: number;
   /** 판 돈·보증금을 더하기 전의 보유 현금과 기존 집 (예전에 저장한 조건에는 없다) */
-  own?: { cash: number; sale?: SaleState };
+  own?: { cash: number; sale?: SaleState; /** 정책대출로 저장했을 때 은행 주담대 조건 */ bank?: Pick<PurchaseInput, 'ratePct' | 'rateType' | 'lender'> };
 }
 
 export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemove }: {
@@ -901,7 +904,7 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
     ['위치', (x) => x.s.place],
     ['매매가', (x) => won(x.r.price)],
     ['최대 대출', (x) => <span className={x.r.loan === bestLoan && loanDiffers ? 'font-bold text-ok' : ''}>{won(x.r.loan)}</span>],
-    ['결정 요인', (x) => (x.r.loan <= 0 ? '대출 불가' : LIMIT_NAME[x.r.binding])],
+    ['결정 요인', (x) => (x.r.loan <= 0 ? '대출 불가' : limitName(x.r.binding, x.r.policy))],
     ['필요한 현금', (x) => <span className={x.r.cashNeeded === bestCash && cashDiffers ? 'font-bold text-ok' : ''}>{won(x.r.cashNeeded)}</span>],
     // 판 돈·돌려받을 보증금까지 더한 값이라 입력칸의 '보유 현금'과 다를 수 있다
     ['현금 합계', (x) => won(x.s.input.cash)],
@@ -912,6 +915,7 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
   ];
   // 조건끼리 다른 입력값은 줄로 보여 준다 (이름이 같아도 왜 결과가 다른지 보이게)
   const inputRows: Array<[string, (x: (typeof rows)[number]) => string]> = [
+    ['대출', (x) => x.r.policy?.product.name ?? '은행 주담대'],
     ['보유 상태', (x) => OWNER_NAME[x.s.input.owner]],
     ['분양', (x) => (x.s.input.presale ? '예' : '아니요')],
     ['연소득', (x) => won(x.s.input.annualIncome)],

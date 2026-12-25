@@ -1,4 +1,5 @@
 import { getRuleSet, getRuleSetById, type Lender, type OwnerStatus, type PurchaseInput, type RateType, type Region, type RuleSet } from '@terrahoming/engine';
+import { cleanPolicyLoan } from './policyLoan';
 
 /** 계산기의 기본 조건 (첫 화면 예시값) */
 export const DEFAULT_INPUT: PurchaseInput = {
@@ -44,6 +45,7 @@ export function completeInput(saved: Partial<PurchaseInput>): PurchaseInput {
     ...o,
     // '소형 빌라'는 계산기에 넣은 그 집 이야기라 지도·단지 페이지의 다른 집에는 쓰지 않는다
     smallHome: undefined,
+    policyLoan: cleanPolicyLoan(o.policyLoan),
     region: oneOf(REGIONS, o.region, DEFAULT_INPUT.region),
     owner: oneOf(OWNERS, o.owner, DEFAULT_INPUT.owner),
     rateType: oneOf(RATES, o.rateType, DEFAULT_INPUT.rateType),

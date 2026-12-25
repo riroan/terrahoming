@@ -1,22 +1,9 @@
-import type { BorrowerInput, LimitKind, LoanLimitResult, RuleSet } from './types';
+import { annualPayment, principalFromAnnual } from './annuity';
+import { checkPolicyLoans, householdOf } from './policy';
+import { POLICY_MAX_YEARS } from './rules/policy';
+import type { BorrowerInput, LimitKind, LoanLimitResult, PurchaseInput, RuleSet } from './types';
 
-/** 원리금균등 상환의 연간 원리금 */
-export function annualPayment(principal: number, ratePct: number, years: number): number {
-  if (principal <= 0 || years <= 0) return 0;
-  const r = ratePct / 1200;
-  const n = years * 12;
-  if (r === 0) return principal / years;
-  return ((principal * r) / (1 - Math.pow(1 + r, -n))) * 12;
-}
-
-/** 연간 원리금 여력으로 빌릴 수 있는 원금 (annualPayment의 역함수) */
-export function principalFromAnnual(annual: number, ratePct: number, years: number): number {
-  if (annual <= 0 || years <= 0) return 0;
-  const r = ratePct / 1200;
-  const n = years * 12;
-  if (r === 0) return annual * years;
-  return ((annual / 12) * (1 - Math.pow(1 + r, -n))) / r;
-}
+export { annualPayment, principalFromAnnual };
 
 /** 시가 구간별 주담대 총액 한도. 적용 지역이 아니면 Infinity */
 export function priceCap(price: number, region: BorrowerInput['region'], rules: RuleSet): number {
@@ -68,16 +55,62 @@ export function dsrIncome(input: Pick<BorrowerInput, 'annualIncome' | 'incomeBef
 }
 
 /** 서민·실수요자 우대 LTV를 받을 수 있는지 (집값은 따로 본다) */
-export const lowMidOk = (input: Pick<BorrowerInput, 'region' | 'owner' | 'annualIncome' | 'lowMid'>, rules: RuleSet): boolean =>
-  Boolean(input.lowMid) && input.owner === 'noHome' && input.region === rules.lowMidLtv.region && input.annualIncome <= rules.lowMidLtv.maxIncome;
+export const lowMidOk = (input: Pick<BorrowerInput, 'region' | 'owner' | 'annualIncome' | 'lowMid' | 'policyLoan'>, rules: RuleSet): boolean =>
+  Boolean(input.lowMid) && !input.policyLoan && input.owner === 'noHome' && input.region === rules.lowMidLtv.region && input.annualIncome <= rules.lowMidLtv.maxIncome;
 
 const ORDER: LimitKind[] = ['ltv', 'cap', 'dsr', 'budget'];
+
+type LimitInput = BorrowerInput & { price: number } & Partial<Pick<PurchaseInput, 'over85' | 'presale' | 'smallHome'>>;
+
+/**
+ * 정책대출을 골랐을 때의 한도 = min(집값 × LTV − 최우선변제금, 상품 한도, DTI로 본 금액), 자격이 안 되면 0.
+ * 스트레스 금리와 시가별 총액 한도는 쓰지 않는다. DTI에는 다른 대출의 이자만 넣는다
+ */
+function policyLimit(input: LimitInput, rules: RuleSet): LoanLimitResult | null {
+  // 순자산 상한은 규칙이 시작하는 해의 것으로 (오늘 날짜에 기대지 않게)
+  const h = householdOf(input);
+  const c = h && checkPolicyLoans(h, new Date(`${rules.effectiveFrom}T12:00:00`)).find((x) => x.product.id === input.policyLoan!.id);
+  if (!c) return null;
+  const termYears = Math.max(1, Math.min(input.termYears, POLICY_MAX_YEARS));
+  const income = c.applicantIncome ?? input.annualIncome;
+  const existing = Math.max(0, input.otherAnnualDebt) + (Math.max(0, input.creditBalance) * input.creditRatePct) / 100;
+  const annualRoom = (income * c.dtiPct) / 100 - existing;
+  const limits: Record<LimitKind, number> = {
+    ltv: Math.max(0, (input.price * c.ltvPct) / 100 - c.room),
+    cap: c.cap,
+    dsr: principalFromAnnual(annualRoom, input.ratePct, termYears),
+    budget: (input.maxMonthlyPayment ?? 0) > 0 ? principalFromAnnual(input.maxMonthlyPayment! * 12, input.ratePct, termYears) : Infinity,
+  };
+  let binding: LimitKind = 'ltv';
+  for (const k of ORDER) if (limits[k] < limits[binding]) binding = k;
+  const loan = c.eligible ? Math.floor(limits[binding] / 100) * 100 : 0;
+  return {
+    ruleSetId: rules.id,
+    ltvPct: c.ltvPct,
+    limits,
+    loan,
+    binding,
+    termYears,
+    stressAddPct: 0,
+    dsrRatePct: input.ratePct,
+    dsrLimitPct: c.dtiPct,
+    dsrIncome: { amount: income, years: 1 },
+    existingAnnualDebt: existing,
+    annualRoom,
+    dsrAfterPct: income > 0 ? ((annualPayment(loan, input.ratePct, termYears) + existing) / income) * 100 : 0,
+    creditStressApplied: false,
+    policy: c,
+  };
+}
 
 /**
  * 주택구입 목적 주담대 한도.
  * 최종 한도 = min(LTV 한도, 시가별 총액 한도, 스트레스 DSR 한도), 100만원 단위 내림.
+ * input.policyLoan이 있으면 은행 주담대 대신 그 정책대출의 한도
  */
-export function calcLoanLimit(input: BorrowerInput & { price: number }, rules: RuleSet): LoanLimitResult {
+export function calcLoanLimit(input: LimitInput, rules: RuleSet): LoanLimitResult {
+  const policy = input.policyLoan && policyLimit(input, rules);
+  if (policy) return policy;
   const base = rules.ltv[input.region][input.owner];
   const ltvPct = lowMidOk(input, rules) && input.price <= rules.lowMidLtv.maxPrice ? Math.max(base, rules.lowMidLtv.pct) : base;
   const termYears = Math.max(1, Math.min(input.termYears, rules.maxTermYears[input.region]));

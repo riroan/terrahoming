@@ -1,5 +1,6 @@
 'use client';
 
+import { limitJosa, limitName } from '@/lib/policyLoan';
 import { DEAL_DATES_KEY as CHECK_KEY, addDays, loadDealDates } from '@/lib/dealDates';
 import { useOtherTab } from '@/lib/otherTab';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -485,7 +486,6 @@ const DOCS: Array<[string, string, string[]]> = [
 /* ───────── 지역별로 얼마까지 ───────── */
 const REGION_LABEL = { regulated: '규제지역', metro: '수도권 비규제', local: '지방' } as const;
 const REGION_EG = { regulated: '서울, 과천·분당 등', metro: '인천, 그 외 경기', local: '비수도권' } as const;
-const BIND_NAME = { ltv: 'LTV', cap: '총액 한도', dsr: 'DSR', budget: '내 월 상환 상한' } as const;
 
 export function RegionComparePanel({ input, rules }: { input: PurchaseInput; rules: RuleSet }) {
   const xs = useMemo(() => {
@@ -509,7 +509,7 @@ export function RegionComparePanel({ input, rules }: { input: PurchaseInput; rul
               <div className="h-full rounded-full bg-brick" style={{ width: `${(x.price / max) * 100}%` }} />
             </div>
             <p className="text-[13px] text-mute">
-              대출 {won(x.loan)} · LTV {x.ltvPct}% · {BIND_NAME[x.binding]}{x.binding === 'dsr' || x.binding === 'budget' ? '이' : '가'} 결정 · 만기 {x.termYears}년
+              대출 {won(x.loan)} · LTV {x.ltvPct}% · {limitName(x.binding, input.policyLoan)}{limitJosa(x.binding, input.policyLoan)} 결정 · 만기 {x.termYears}년
             </p>
           </div>
         ))}
@@ -631,6 +631,7 @@ function monthsBetween(a: string, b: string) {
 
 /** 총액 한도 구간 끝에 걸렸을 때: 왜 더 비싼 집이 안 되는지 */
 export const wallText = (w: PriceWall) =>
+  w.kind === 'policy' ? `${won(w.price)}을 넘는 집은 이 정책대출을 받을 수 없어요. 현금이 남아도 ${won(w.price)}이 최대예요.` :
   `${won(w.price)}을 넘는 집은 ${w.kind === 'ltv' ? `서민·실수요자 우대가 빠져 LTV가 ${w.below}%에서 ${w.above}%로` : `대출 총액 한도가 ${won(w.below)}에서 ${won(w.above)}으로`} 줄어요. 현금이 ${won(Math.ceil(w.cashToPass / 100) * 100)}이 될 때까지는 ${won(w.price)}이 최대예요.`;
 
 /* ───────── 보유 현금별 최대 매매가 ───────── */
@@ -680,7 +681,7 @@ export function CashLadder({ input, rules, extraNote }: { input: PurchaseInput; 
                 </td>
                 <td className="num hidden py-2 pl-3 text-right min-[420px]:table-cell">{r.loan > 0 ? won(r.loan) : '—'}</td>
                 <td className="num hidden py-2 pl-3 text-right sm:table-cell">{r.monthlyPayment > 0 ? won(r.monthlyPayment) : '—'}</td>
-                <td className="py-2 pl-3 pr-1 text-right text-[13px]">{r.loan > 0 ? BIND_NAME[r.binding] : '—'}</td>
+                <td className="py-2 pl-3 pr-1 text-right text-[13px]">{r.loan > 0 ? limitName(r.binding, input.policyLoan) : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -693,7 +694,7 @@ export function CashLadder({ input, rules, extraNote }: { input: PurchaseInput; 
         if (lent.length < 2 || lent.some((r) => r.loan !== lent[0]!.loan)) return null;
         return (
           <p className="mt-2 text-[13px] text-mute">
-            이 구간에서는 대출이 {won(lent[0]!.loan)}으로 같아요 ({BIND_NAME[lent[0]!.binding]} 한도). 현금을 더 모으면 세금·중개보수 몫을 빼고 그만큼만 집값이 올라요.
+            이 구간에서는 대출이 {won(lent[0]!.loan)}으로 같아요 ({limitName(lent[0]!.binding, input.policyLoan)} 한도). 현금을 더 모으면 세금·중개보수 몫을 빼고 그만큼만 집값이 올라요.
           </p>
         );
       })()}

@@ -394,7 +394,7 @@ test('정책대출: 그 대출로 살 수 있는 가장 비싼 집값으로 계�
   await page.locator('#income').fill('5000');
   await page.getByLabel('도구 묶음').getByRole('button', { name: '대출' }).click();
   await page.getByRole('tab', { name: '정책대출' }).click();
-  const tryBtn = page.getByRole('button', { name: /이 대출로는 최대 .+ 집까지 · 이 값으로 계산/ }).first();
+  const tryBtn = page.getByRole('button', { name: /최대 .+ 집까지 · 이 값으로 계산/ }).first();
   await expect(tryBtn).toBeVisible();
   const before = await page.locator('#price').inputValue();
   await tryBtn.click();
