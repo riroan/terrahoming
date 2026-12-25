@@ -37,7 +37,7 @@ export { checkPolicyLoans, policyIncomeCap, type HouseholdInput, type PolicyChec
 export { progressive, capitalGainsOnSale, saleGain, holdingTax, type SaleInput, type SaleResult, type HoldingTaxResult, type HoldingTaxOptions } from './tax';
 export { rentVsBuy, rentFromConversion, type RentVsBuyInput, type RentVsBuyResult } from './rentVsBuy';
 export { readiness, READINESS_STAGES, type Readiness, type ReadinessCheck, type ReadinessStage, type ReadinessOptions } from './readiness';
-export { rateShock, RATE_RESET_YEARS, type RateShock, type RateShockRow } from './rateShock';
+export { rateShock, monthlyAfterRateChange, RATE_RESET_YEARS, type RateShock, type RateShockRow } from './rateShock';
 export { prepay, type PrepayInput, type PrepayResult } from './prepay';
 export { affordableByRegion, affordableByCash, cashLevels, equityPath, type RegionAffordability, type CashAffordability, type EquityPoint } from './regionCompare';
 export { GIFT_2026, type GiftRules } from './rules/gift';

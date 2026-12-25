@@ -1,5 +1,6 @@
 import { purchaseCosts } from './costs';
 import { annualPayment, calcLoanLimit } from './loan';
+import { monthlyAfterRateChange } from './rateShock';
 import { DEAL_RULES } from './rules/deal';
 import type { PurchaseInput, PurchaseResult, RuleSet } from './types';
 
@@ -24,15 +25,16 @@ export function calcPurchase(input: PurchaseInput, rules: RuleSet): PurchaseResu
   const limit = calcLoanLimit(input, rules);
   const costs = purchaseCosts(input.price, input, rules);
   const cashNeeded = input.price - limit.loan + costs.total;
+  const monthlyPayment = annualPayment(limit.loan, input.ratePct, limit.termYears) / 12;
   return {
     ...limit,
     price: input.price,
     costs,
     cashNeeded,
     cashGap: input.cash - cashNeeded,
-    monthlyPayment: annualPayment(limit.loan, input.ratePct, limit.termYears) / 12,
-    // 만기까지 고정이면 시장 금리가 올라도 그대로다
-    monthlyPaymentPlus2: annualPayment(limit.loan, input.ratePct + (input.rateType === 'fixed' ? 0 : 2), limit.termYears) / 12,
+    monthlyPayment,
+    // 만기까지 고정이면 시장 금리가 올라도 그대로고, 혼합·주기형은 5년 뒤 남은 대출에 붙는다
+    monthlyPaymentPlus2: input.rateType === 'fixed' ? monthlyPayment : monthlyAfterRateChange(limit.loan, input.ratePct, limit.termYears, input.rateType, 2),
   };
 }
 

@@ -114,7 +114,6 @@ export function RateShockPanel({ input, result }: { input: PurchaseInput; result
             ? '변동형은 금리가 바뀌는 대로 월 상환액이 바로 바뀌어요.'
             : `${RATE_TYPE_NAME[input.rateType]}은 ${s.resetYear}년 뒤 남은 ${won(s.balanceAtReset)}에 새 금리가 붙어요.`}</Help></h3>
       {s.resetYear !== null && s.resetYear > 0 && (
-        // 계산기 본문의 '금리 +2%p면 월 상환'은 지금 바로 오르는 경우라 숫자가 다르다
         <p className="mt-1 text-[13px] text-mute">{s.resetYear}년 고정이 끝난 뒤 남은 대출 {won(s.balanceAtReset)}에 새 금리가 붙을 때의 월 상환액이에요.</p>
       )}
       <div className="mt-3 grid max-w-3xl gap-2">

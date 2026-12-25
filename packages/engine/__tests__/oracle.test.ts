@@ -1,6 +1,6 @@
 import {
   TAX_2026, amortize, basicAcquisitionRatePct, brokerageFee, calcLoanLimit, calcPurchase, capitalGainsOnSale, getRuleSetById, giftTax, holdingTax, leaseBrokerageFee,
-  maxAffordablePrice, prepay, subscriptionScore, takeHomePay, type OwnerStatus, type RateType, type Region,
+  maxAffordablePrice, monthlyAfterRateChange, prepay, rateShock, subscriptionScore, takeHomePay, type OwnerStatus, type RateType, type Region,
 } from '../src';
 
 /**
@@ -157,4 +157,19 @@ test('상환: 원금균등 이자 공식, 중도상환은 한 달씩 굴린 것�
   const got = prepay({ loan, ratePct, termYears, extraMonthly, lumpSum, lumpYear, feePct: 0, feeYears: 3, freePctPerYear: 0 });
   expect(got.months).toBe(months);
   near(got.totalInterest, interest, { loan, ratePct, termYears, extraMonthly, lumpSum, lumpYear }, 0.5);
+}));
+
+test("금리 +2%p: 첫 화면·준비 점검·한 달 살림(calcPurchase)과 '금리가 바뀌면' 표가 같은 값이다", () => many(300, () => {
+  const rateType = pick<RateType>(['variable', 'mixed', 'periodic', 'fixed']);
+  const x = { region: 'metro' as const, owner: 'noHome' as const, price: int(20000, 120000), cash: 30000, annualIncome: int(3000, 20000), ratePct: real(0, 7), termYears: pick([10, 20, 30, 40]), rateType, lender: 'bank' as const, creditBalance: 0, creditRatePct: 0, otherAnnualDebt: 0, over85: false };
+  const r = calcPurchase(x, R);
+  near(r.monthlyPaymentPlus2, rateShock(r.loan, x.ratePct, r.termYears, rateType, x.annualIncome).rows.find((k) => k.deltaPct === 2)!.monthly, x);
+  // 한 달씩 갚아 5년 뒤 남은 원금에 새 금리를 매긴 값
+  let left = r.loan;
+  const months = r.termYears * 12;
+  const wait = rateType === 'variable' ? 0 : 60;
+  const pay = payment(r.loan, x.ratePct, months);
+  for (let m = 0; m < wait; m++) left -= pay - (left * x.ratePct) / 1200;
+  near(r.monthlyPaymentPlus2, rateType === 'fixed' ? pay : payment(left, x.ratePct + 2, months - wait), x);
+  near(monthlyAfterRateChange(r.loan, x.ratePct, r.termYears, rateType, 0), pay, x);
 }));

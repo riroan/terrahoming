@@ -189,6 +189,6 @@ export interface PurchaseResult extends LoanLimitResult {
   cashGap: number;
   /** 월 상환액 (원리금균등, 실제 금리) */
   monthlyPayment: number;
-  /** 금리 2%p 상승 시 월 상환액 (만기까지 고정이면 그대로) */
+  /** 금리 2%p 상승 시 월 상환액. 금리가 처음 다시 정해질 때 기준 (만기까지 고정이면 그대로) */
   monthlyPaymentPlus2: number;
 }

@@ -657,7 +657,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
               <input id={`offer-name-${i}`} value={o.name} maxLength={20} onChange={(e) => patch(o.id, { name: e.target.value })} className={field} />
             </div>
             <NumberInput id={`offer-rate-${i}`} max={YEARLY_MAX} label="금리" unit="%" value={o.ratePct} step={0.05} required onChange={(v) => patch(o.id, { ratePct: v })} onClear={() => patch(o.id, { ratePct: null })} />
-            <MoneyInput id={`offer-amount-${i}`} label="한도 (비우면 지금 대출)" placeholder={won(result.loan)} value={o.amount} onChange={(v) => patch(o.id, { amount: v > 0 ? v : null })} onClear={() => patch(o.id, { amount: null })} steps={[1000, 5000]} />
+            <MoneyInput id={`offer-amount-${i}`} label="한도 (비우면 지금 대출)" placeholder={result.loan.toLocaleString('ko-KR')} value={o.amount} onChange={(v) => patch(o.id, { amount: v > 0 ? v : null })} onClear={() => patch(o.id, { amount: null })} steps={[1000, 5000]} />
             <NumberInput id={`offer-fee-${i}`} label="중도상환수수료" unit="%" value={o.prepayFeePct} step={0.1} onChange={(v) => patch(o.id, { prepayFeePct: v })} />
             <MoneyInput id={`offer-up-${i}`} label="처음 비용 (인지세·보증료 등)" value={o.upfront} onChange={(v) => patch(o.id, { upfront: v })} steps={[5, 10]} />
             {offers.length > 1 && (
