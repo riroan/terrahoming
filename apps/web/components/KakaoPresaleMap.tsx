@@ -6,7 +6,7 @@ import { Retry } from './Retry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AREA_BANDS, bandOf, comma, DEAL_RULES, placeOf, regionOf, formatManwon as won, median, PYEONG_M2, SUBSCRIPTION_SCORE, subscriptionScore, type AreaBand, type Trade } from '@terrahoming/engine';
 import { getItems, loadSdk, useCardFocus, markPin, savedView, short, usePickedPin, useStored, VIEW_KEY, type KMap, type KOverlay } from './KakaoMarketMap';
-import { saveDealDates } from '@/lib/dealDates';
+import { loadDealDates, saveDealDates } from '@/lib/dealDates';
 import { downloadIcs, type DayEvent } from './ics';
 import { presaleStage, typeLabel } from './presaleStage';
 import { Select } from './ui';
@@ -388,8 +388,10 @@ export function KakaoPresaleMap({ jsKey, maxPrice, cash = 0, onUsePrice, onNearb
                         disabled={m.price == null}
                         onClick={() => {
                           if (m.price == null) return;
-                          // 공고의 계약일과 입주 예정 달을 '돈 내는 일정'·'매수 절차'에 넣어 둔다
-                          saveDealDates({ presaleContract: picked.contractBegin ?? '', moveIn: picked.moveIn && /^\d{6}$/.test(picked.moveIn) ? `${picked.moveIn.slice(0, 4)}-${picked.moveIn.slice(4)}-01` : '' });
+                          // 공고의 계약일과 입주 예정 달을 '돈 내는 일정'·'매수 절차'에 넣어 둔다.
+                          // 같은 공고의 다른 주택형을 고른 것이면 직접 고친 날짜를 지우지 않게 그대로 둔다
+                          if (loadDealDates().presaleId !== picked.id)
+                            saveDealDates({ presaleId: picked.id, presaleContract: picked.contractBegin ?? '', moveIn: picked.moveIn && /^\d{6}$/.test(picked.moveIn) ? `${picked.moveIn.slice(0, 4)}-${picked.moveIn.slice(4)}-01` : '' });
                           onUsePrice({ aptName: picked.name, dong: '', jibun: '', areaM2: m.areaM2, floor: 0, price: m.price, date: picked.noticeDate ?? '', buildYear: 0 }, picked.address);
                         }}
                         className="flex min-h-10 w-full items-center justify-between gap-3 rounded-md px-1.5 text-left hover:bg-stone disabled:hover:bg-transparent"

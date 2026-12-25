@@ -4,7 +4,7 @@ import { LEASE_RULES, type LeaseRules } from './rules/lease';
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const parse = (s: string) => new Date(`${s}T00:00:00`);
 /** n개월 더한 날 (말일 넘치면 그 달 말일) */
-function addMonths(s: string, n: number): string {
+export function addMonths(s: string, n: number): string {
   const d = parse(s);
   const day = d.getDate();
   const t = new Date(d.getFullYear(), d.getMonth() + n, 1);
@@ -12,7 +12,7 @@ function addMonths(s: string, n: number): string {
   t.setDate(Math.min(day, last));
   return iso(t);
 }
-const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86_400_000);
+export const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86_400_000);
 
 export interface LeaseTiming {
   /** 나간다고 알려야 하는 마지막 날 */

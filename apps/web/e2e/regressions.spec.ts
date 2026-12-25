@@ -338,3 +338,23 @@ test('돈 내는 일정: 분양 일정을 캘린더 파일로 (회차마다 하�
   expect(ics).toContain('DTSTART;VALUE=DATE:20290617'); // 입주 45일 전
   expect(ics).toContain('DTSTART;VALUE=DATE:20290930'); // 잔금 후 60일
 });
+
+test('한도 늘리기: 지난 소득을 넣은 사람이 소득 10% 늘리기를 적용하면 적힌 만큼 한도가 는다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-10T12:00:00+09:00'));
+  await open(page, { 'homeready.calculator.v2': saved({ owner: 'noHome', annualIncome: 6000, incomeBefore: 5050, ratePct: 4.5, rateType: 'variable' }) }, 'levers');
+  const card = page.getByRole('listitem').filter({ hasText: '소득 10% 늘리기' });
+  await expect(card).toContainText('+2,900만→ 2억 2,300만살 수 있는 집 +2,800만');
+  await card.getByRole('button', { name: /^적용/ }).click();
+  await expect(page.locator('main')).toContainText('2억 2,300만');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.calculator.v2')!).input.incomeBefore)).toBe(5555);
+});
+
+test('분양 대금 나눠 내기: 이미 판 집 돈은 계약금에 쓸 수 있고, 후불 이자까지 치면 모자란다고 알린다', async ({ page }) => {
+  const calc = saved({ presale: true, cash: 1000, owner: 'oneHomeDispose' }, { sale: { salePrice: 60000, acquisitionCost: 60000, holdYears: 5, resideYears: 5, adjustedAtPurchase: false, loanBalance: 0, include: true } });
+  await open(page, { 'homeready.calculator.v2': calc }, 'schedule');
+  const box = page.getByRole('note', { name: '분양 대금 나눠 내기' });
+  await expect(box).toContainText('기존 집 판 돈은 나중에 들어와서 뺐어요.');
+  await page.getByLabel('이미 팔아서 돈을 받았어요').check();
+  await expect(box).toContainText('지금 현금으로 낼 수 있어요');
+  await expect(box).not.toContainText('나중에 들어와서');
+});

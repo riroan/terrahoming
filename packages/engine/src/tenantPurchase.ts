@@ -1,3 +1,4 @@
+import { addMonths, daysBetween } from './lease';
 import { annualPayment, calcLoanLimit } from './loan';
 import { calcPurchase } from './purchase';
 import { DEAL_RULES } from './rules/deal';
@@ -6,8 +7,9 @@ import type { PurchaseInput, RuleSet } from './types';
 export interface TenantPurchaseOptions {
   /** 세입자 보증금 (만원): 잔금에서 빼고, 세입자가 나갈 때 내가 돌려준다 */
   deposit: number;
-  /** 잔금(등기)부터 세입자가 나가는 날까지 일수 */
-  days: number;
+  /** 잔금(등기)일과 세입자가 나가는 날 'YYYY-MM-DD' */
+  balance: string;
+  moveOut: string;
   /** 그동안 매달 모으는 돈 (만원) */
   monthlySaving: number;
   /** 내가 입주할 때에야 들어오는 돈: 지금 사는 집 보증금 (만원, cash에 들어 있지 않은 돈) */
@@ -15,6 +17,8 @@ export interface TenantPurchaseOptions {
 }
 
 export interface TenantPurchase {
+  /** 세입자가 잔금 전에 나간다: 보통 매매와 같아 아래 값 대신 vacant를 본다 */
+  leavesFirst: boolean;
   deposit: number;
   /** 잔금까지 내 돈: 매매가 − 보증금 + 취득세·중개보수·법무비. 세입자가 있으면 주담대를 쓰지 않는다고 본다 */
   cashAtClosing: number;
@@ -57,12 +61,13 @@ export function tenantPurchase(input: PurchaseInput, rules: RuleSet, o: TenantPu
   const moveCosts = r.costs.moving + r.costs.interior;
   const cashAtClosing = input.price - deposit + r.costs.total - moveCosts;
 
-  const days = Math.max(0, o.days);
+  const days = Math.max(0, daysBetween(o.balance, o.moveOut));
   const months = Math.floor(days / MONTH_DAYS + 0.05);
   const saved = Math.max(0, o.monthlySaving) * months;
 
   const { purchaseWithinMonths, cap } = DEAL_RULES.tenantReturnLoan;
-  const asPurchaseLoan = days <= Math.floor(purchaseWithinMonths * MONTH_DAYS);
+  // 화면이 '이날부터 잔금을 치르면'이라고 알리는 날과 어긋나지 않게 만기에서 거꾸로 센다
+  const asPurchaseLoan = o.balance >= addMonths(o.moveOut, -purchaseWithinMonths);
   // 산 지 오래된 뒤의 대출은 '생애최초 구입' LTV를 쓰지 못한다
   const limit = asPurchaseLoan ? r.loan : calcLoanLimit({ ...input, owner: input.owner === 'firstTime' ? 'noHome' : input.owner }, rules).loan;
   const capped = !asPurchaseLoan && rules.capRegions.includes(input.region);
@@ -73,6 +78,7 @@ export function tenantPurchase(input: PurchaseInput, rules: RuleSet, o: TenantPu
   const late = Math.max(0, o.lateCash ?? 0);
   const gap = cashAtMove - left - late;
   return {
+    leavesFirst: o.moveOut < o.balance,
     deposit,
     cashAtClosing,
     shortAtClosing: Math.max(0, -left),

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useKept } from '@/lib/kept';
+import { SAVINGS_MODE_KEY } from '@/lib/monthlySaving';
 import {
   DEAL_RULES,
   amortize,
@@ -60,7 +61,12 @@ export function LeversPanel({ input, rules, result, onApply, ownCash = input.cas
       : {}),
     longerTerm: { termYears: rules.maxTermYears[input.region] },
     nonBank: { lender: 'nonBank' },
-    incomeUp: { annualIncome: Math.round(input.annualIncome * 1.1) },
+    // 엔진과 똑같이 지난 소득도 같이 올린다 (올해 소득만 오르면 평균으로 심사해 한도가 되레 준다)
+    incomeUp: {
+      annualIncome: Math.round(input.annualIncome * 1.1),
+      ...((input.incomeBefore ?? 0) > 0 ? { incomeBefore: Math.round(input.incomeBefore! * 1.1) } : {}),
+      ...((input.incomeBefore2 ?? 0) > 0 ? { incomeBefore2: Math.round(input.incomeBefore2! * 1.1) } : {}),
+    },
   };
   const maxGain = Math.max(1, ...levers.map((l) => l.gain));
   // 한도가 늘면 살 수 있는 최대 집값이 얼마나 오르는지 (현금이 드는 방법은 그만큼 빼고 계산)
@@ -502,7 +508,6 @@ export function RepaymentPanel({ input, result }: { input: PurchaseInput; result
 
 /* ───────── 저축 로드맵 ───────── */
 const SAVINGS_TARGET_KEY = 'homeready.savingsTarget.v1';
-const SAVINGS_MODE_KEY = 'homeready.savingsMode.v1';
 /** 저축 로드맵 처음 가정 (연 %): 모은 돈 수익률, 집값 상승, 소득 증가. 결과 안내의 '5년 안에 월 얼마'도 같은 가정 */
 export const SAVINGS_ASSUME = { annualReturnPct: 3, priceGrowthPct: 2, incomeGrowthPct: 3 } as const;
 /** 저축 비율별 달성 시점 표 */

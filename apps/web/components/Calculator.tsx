@@ -39,6 +39,8 @@ import {
 } from '@terrahoming/engine';
 import { Help, MoneyInput, NumberInput, Select, districtOptions, panel, YEARLY_MAX, focusNext } from './ui';
 import { BuyVsInvestPanel } from './panelInvest';
+import { useKept } from '@/lib/kept';
+import type { SaleTimingValue } from './SaleTiming';
 import { TenantPurchasePanel } from './tenantPurchasePanel';
 import { ComparePanel, LeversPanel, RepaymentPanel, SAVINGS_ASSUME, SavingsPanel, SchedulePanel, type Scenario } from './panels';
 import { QuickStart } from './QuickStart';
@@ -570,6 +572,8 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const saleResult = useMemo(() => capitalGainsOnSale(sale.missing?.length ? { ...sale, acquisitionCost: sale.salePrice } : sale, taxRulesOn()), [sale]);
   const saleNet = switching && sale.include && sale.salePrice > 0 ? saleResult.netProceeds : 0;
   const saleCash = Math.max(0, saleNet);
+  // 판 돈이 언제 들어오나: '돈 내는 일정'에서 고른 값
+  const [saleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
   // 팔아도 대출을 다 못 갚으면 모자란 만큼은 보유 현금에서 나간다 (현금보다 크면 음수로 두어 부족한 돈에 다 잡히게)
   const saleShort = Math.max(0, -saleNet);
   // 갈아타기면 기존 집을 팔고 남는 돈을 보유 현금에 더해 계산한다
@@ -1346,8 +1350,8 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             const deposit = ps.steps[0]!.amount;
             const ownMiddle = Math.round(middle - ps.middleLoan);
             const cashAtMoveIn = Math.max(0, result.cashNeeded - deposit - ownMiddle);
-            // 돌려받을 보증금과 기존 집 판 돈은 나중에 들어와 계약금·중도금에는 못 쓴다
-            const early = Math.max(0, rawInput.cash - saleShort);
+            // 돌려받을 보증금과 기존 집 판 돈은 나중에 들어와 계약금·중도금에는 못 쓴다 (이미 받았다고 고른 판 돈은 쓴다)
+            const early = Math.max(0, rawInput.cash - saleShort + (saleTiming === 'sold' ? saleCash : 0));
             const left = early - deposit;
             const laterNote = early < input.cash && <span className="block text-mute">{leaseDeposit > 0 ? '돌려받을 보증금은' : '기존 집 판 돈은'} 나중에 들어와서 뺐어요.</span>;
             return (
@@ -1373,7 +1377,8 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
                     ) : (
                       '보통 중도금 집단대출로 내요'
                     )}
-                    {ps.middleInterest > 0 && <span className="block text-mute">이자후불제면 입주 때 이자 약 {won(ps.middleInterest)}도 내요 (금리 {input.ratePct}%·입주까지 {DEAL_RULES.presaleTimeline.untilMoveIn}개월 어림, 무이자면 없음)</span>}
+                    {ps.middleInterest > 0 && <span className="block text-mute">이자후불제면 입주 때 이자 약 {won(ps.middleInterest)}도 내요 (금리 {input.ratePct}%·입주까지 {DEAL_RULES.presaleTimeline.untilMoveIn}개월 어림, 무이자면 없음)
+                      {result.cashGap >= 0 && result.cashGap < ps.middleInterest && <b className="text-brick"> 그러면 현금이 {won(ps.middleInterest - result.cashGap)} 모자라요.</b>}</span>}
                   </li>
                   <li>
                     ③ 입주 때 잔금 <b className="num">{won(result.price - deposit - middle)}</b>: {result.loan > 0 && <>주담대 <b className="num">{won(result.loan)}</b>과 </>}내 돈 <b className="num">{won(cashAtMoveIn)}</b>(취득세 등 포함)으로 잔금을 내고 중도금 대출을 갚아요
@@ -1601,7 +1606,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           {activeTab === 'invest' && <BuyVsInvestPanel input={effectiveInput} result={result} prefill={rentPrefill ?? undefined} dualIncome={state.household.dualIncome} />}
           {activeTab === 'rent' && <RentVsBuyPanel key={rentPrefill?.n ?? 0} input={effectiveInput} result={result} district={district} prefill={rentPrefill ?? undefined} dualIncome={state.household.dualIncome} />}
           {activeTab === 'fundplan' && <FundingPlanPanel input={effectiveInput} result={result} saleCash={saleCash} leaseDeposit={leaseDeposit} />}
-          {activeTab === 'tenant' && <TenantPurchasePanel input={effectiveInput} rules={rules} leaseDeposit={leaseDeposit} onSchedule={() => setTab('schedule')} />}
+          {activeTab === 'tenant' && <TenantPurchasePanel input={effectiveInput} rules={rules} leaseDeposit={leaseDeposit} saleCash={saleCash} onSchedule={() => setTab('schedule')} />}
           {activeTab === 'schedule' && <SchedulePanel input={effectiveInput} result={result} lateCash={leaseDeposit} saleCash={saleCash} rulesEnd={rules.effectiveTo} rulesLabel={rules.label} />}
           {activeTab === 'repay' && (
             <div className="grid gap-8">

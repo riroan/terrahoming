@@ -13,6 +13,8 @@ export interface DealDates {
   /** 분양: 계약일과 입주 예정일. 일반 매매 날짜와 섞이지 않게 따로 둔다 */
   presaleContract: string;
   moveIn: string;
+  /** 위 두 날짜를 가져온 분양 공고 */
+  presaleId: string;
   home: CurrentHome;
 }
 
@@ -44,6 +46,7 @@ export function loadDealDates(): DealDates {
     leaseEnd: day(saved.leaseEnd),
     presaleContract: day(saved.presaleContract) || local,
     moveIn: day(saved.moveIn),
+    presaleId: typeof saved.presaleId === 'string' ? saved.presaleId : '',
     home: { district: typeof h.district === 'string' ? h.district : '', areaM2: typeof h.areaM2 === 'number' && h.areaM2 > 0 ? h.areaM2 : 84, name: typeof h.name === 'string' ? h.name : '' },
   };
 }

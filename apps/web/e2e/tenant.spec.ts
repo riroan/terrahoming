@@ -29,10 +29,14 @@ test('세 낀 집: 잔금 때와 세입자가 나갈 때 드는 내 돈, 등기 
   await expect(p.getByRole('listitem').filter({ hasText: '세입자가 나갈 때 내 돈' })).toContainText('−1억');
   // 6억 − 4억 3,695만 + 300만 × 12 = 1억 9,905만 → 4억에서 2억 95만 모자란다
   await expect(p).toContainText('들어갈 때 2억 95만 모자라요');
-  await expect(p).toContainText('2027. 12. 10.~2028. 1. 10. 사이로 잡으면 3억 6,000만까지');
+  // 만기일을 넣기 전에는 잔금일을 권하지 않는다 (만기를 잔금 1년 뒤로 어림한 것이라 함께 밀린다)
+  await expect(p).toContainText('만기가 3개월 안에 오는 집이면 3억 6,000만까지');
   const row = (name: string) => p.getByRole('row', { name: new RegExp(`^${name}`) });
   await expect(row('내 돈 모두')).toContainText('8억 3,695만5억 7,695만');
   await expect(row('대출')).toContainText('1억3억 6,000만');
+
+  await page.locator('#tn-expiry').fill('2028-01-01');
+  await expect(p).toContainText('2027. 10. 1.~2027. 11. 1. 사이로 잡으면 3억 6,000만까지');
 
   // 만기가 등기 후 3개월 안이면 구입 대출 한도로 돌려준다
   await page.locator('#tn-expiry').fill('2027-06-01');
@@ -43,7 +47,7 @@ test('세 낀 집: 잔금 때와 세입자가 나갈 때 드는 내 돈, 등기 
   await page.locator('#tn-expiry').fill('2027-05-01');
   await expect(p).toContainText('세입자가 2년 더 살 수도 있어요');
   await page.locator('#tn-expiry').fill('2027-03-01');
-  await expect(p.getByRole('alert')).toContainText('만기가 잔금일보다 빨라요');
+  await expect(p.getByRole('alert')).toContainText('만기가 잔금일보다 빨라요. 세입자가 먼저 나가면 빈집을 사는 것과 같아, 내 돈 5억 7,695만과 주담대 3억 6,000만으로 사요.');
   // 넣은 값은 새로고침해도 남는다
   await page.reload();
   await expect(page.locator('#tn-expiry')).toHaveValue('2027-03-01');
@@ -63,4 +67,17 @@ test('세 낀 집: 갈아타기는 허가구역에서 입주를 미룰 수 없�
   await expect(page.getByRole('tabpanel')).toContainText('집이 있으면 허가구역에서 입주를 미룰 수 없어요');
   await page.getByLabel(/분양\(청약\)으로 사요/).check();
   await expect(page.getByRole('tab', { name: '세 낀 집 사기' })).toHaveCount(0);
+});
+
+test('세 낀 집: 매달 모을 돈은 저축 로드맵을 따르고(소득의 %), 먼저 사고 나중에 팔면 판 돈을 뺀다', async ({ page }) => {
+  const sale = { salePrice: 30000, acquisitionCost: 30000, holdYears: 5, resideYears: 5, adjustedAtPurchase: false, loanBalance: 0, include: true };
+  await page.addInitScript(() => localStorage.setItem('homeready.savingsMode.v1', JSON.stringify({ byPct: true, pct: 50, net: false })));
+  await open(page, saved({ owner: 'oneHomeDispose', cash: 40000 }, { sale }), { 'schedule.saleTiming': 'buyFirst' });
+  await expect(page.locator('#tn-saving')).toHaveValue('500');
+  const p = page.getByRole('tabpanel');
+  await expect(p).toContainText('은 뺐어요 (돈 내는 일정에서');
+  await expect(p).toContainText('잔금부터 3,695만 모자라요');
+  // 여기서 고친 값은 로드맵을 바꾸지 않는다
+  await page.locator('#tn-saving').fill('200');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.tools.v1')!)['savings.monthly'])).toBe(300);
 });

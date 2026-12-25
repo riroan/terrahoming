@@ -1,34 +1,38 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { DEAL_RULES, formatManwon as won, LEASE_RULES, leaseTiming, tenantPurchase, type PurchaseInput, type RuleSet } from '@terrahoming/engine';
+import { addMonths, DEAL_RULES, formatManwon as won, LEASE_RULES, leaseTiming, tenantPurchase, type PurchaseInput, type RuleSet } from '@terrahoming/engine';
 import { addDays, DEAL_DATES_EVENT, loadDealDates } from '@/lib/dealDates';
 import { useDecideShared } from '@/lib/decideShared';
 import { useKept } from '@/lib/kept';
+import { pctMonthlySaving } from '@/lib/monthlySaving';
+import type { SaleTimingValue } from './SaleTiming';
 import { Help, MoneyInput } from './ui';
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const ko = (s: string) => { const [y, m, d] = s.split('-').map(Number); return `${y}. ${m}. ${d}.`; };
-const addMonths = (s: string, n: number) => {
-  const [y, m, d] = s.split('-').map(Number) as [number, number, number];
-  const last = new Date(y, m + n, 0).getDate();
-  return iso(new Date(y, m - 1 + n, Math.min(d, last)));
-};
 
 /** 세입자가 있는 집을 사서, 세입자가 나갈 때 보증금을 돌려주고 들어가 살 때: 두 번에 나눠 드는 돈 */
-export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, onSchedule }: {
+export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, saleCash = 0, onSchedule }: {
   /** 현금에 지금 집 보증금이 더해져 있다 */
   input: PurchaseInput;
   rules: RuleSet;
   leaseDeposit?: number;
+  /** 현금에 더해진 기존 집 판 돈 */
+  saleCash?: number;
   onSchedule: () => void;
 }) {
-  // 지금 집 보증금은 들어가 살 때에야 돌려받으니 잔금에는 쓰지 못한다
-  const input = useMemo(() => ({ ...all, cash: Math.max(0, all.cash - leaseDeposit) }), [all, leaseDeposit]);
+  const [saleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
+  const saleOut = saleTiming === 'buyFirst' ? saleCash : 0;
+  // 지금 집 보증금은 들어가 살 때에야 돌려받으니 잔금에는 쓰지 못한다. 팔고도 빚이 남아 음수면 그대로 두어 모자란 돈에 다 잡히게 한다
+  const input = useMemo(() => ({ ...all, cash: all.cash - leaseDeposit - saleOut }), [all, leaseDeposit, saleOut]);
   const shared = useDecideShared();
   const [deposit, setDeposit] = useKept('tenant.deposit', shared.deposit !== null && shared.monthlyRent === 0 && shared.deposit < input.price ? shared.deposit : Math.round((input.price * 0.55) / 1000) * 1000);
-  // 저축 로드맵과 같은 값
-  const [saving, setSaving] = useKept('savings.monthly', Math.max(50, Math.round((input.annualIncome / 12) * 0.3 / 10) * 10));
+  // 여기서 고치기 전까지는 저축 로드맵의 값을 따른다 (금액으로 넣었으면 그 금액, 소득의 %면 그만큼)
+  const [roadmap] = useKept('savings.monthly', Math.max(50, Math.round((input.annualIncome / 12) * 0.3 / 10) * 10));
+  const [byPct, setByPct] = useState<number | null>(null);
+  useEffect(() => setByPct(pctMonthlySaving(input.annualIncome)), [input.annualIncome]);
+  const [saving, setSaving] = useKept('tenant.saving', byPct ?? roadmap);
   const [kept, setExpiry] = useKept<string>('tenant.expiry', '');
   const [balance, setBalance] = useState('');
   const [today, setToday] = useState('');
@@ -43,15 +47,17 @@ export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, onSch
     return () => window.removeEventListener(DEAL_DATES_EVENT, read);
   }, []);
   // 넣지 않으면 잔금 1년 뒤로 본다
-  const expiry = /^\d{4}-\d{2}-\d{2}$/.test(kept) ? kept : balance ? addMonths(balance, 12) : '';
-  const days = balance && expiry ? Math.round((Date.parse(expiry) - Date.parse(balance)) / 86_400_000) : 365;
-  const o = { deposit, monthlySaving: saving, lateCash: leaseDeposit };
-  const t = useMemo(() => tenantPurchase(input, rules, { ...o, days }), [input, rules, deposit, saving, leaseDeposit, days]); // eslint-disable-line react-hooks/exhaustive-deps
-  const soon = useMemo(() => tenantPurchase(input, rules, { ...o, days: 0 }), [input, rules, deposit, saving, leaseDeposit]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!balance || !expiry) return null;
+  const typed = /^\d{4}-\d{2}-\d{2}$/.test(kept);
+  const expiry = typed ? kept : balance ? addMonths(balance, 12) : '';
+  const t = useMemo(
+    () => (balance && expiry ? tenantPurchase(input, rules, { deposit, balance, moveOut: expiry, monthlySaving: saving, lateCash: leaseDeposit }) : null),
+    [input, rules, deposit, balance, expiry, saving, leaseDeposit],
+  );
+  if (!t) return null;
 
   const { tenantReturnLoan: back, permitDeferral, permit } = DEAL_RULES;
-  const late = days < 0;
+  /** 등기 후 3개월 안에 돌려줄 때 받을 수 있는 대출 (구입 대출 한도, 보증금까지) */
+  const soonLoan = Math.min(t.vacant.loan, Math.floor(t.deposit / 100) * 100);
   const timing = leaseTiming(expiry, balance, today);
   const capArea = rules.capRegions.includes(input.region);
   const switching = input.owner !== 'firstTime' && input.owner !== 'noHome';
@@ -100,11 +106,16 @@ export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, onSch
             잔금일은 {ko(balance)}로 봐요.{' '}
             <button type="button" onClick={onSchedule} className="min-h-9 font-bold underline underline-offset-2">잔금일 바꾸기</button>
           </p>
-          {late && <p role="alert" className="text-[13px] font-bold text-brick">만기가 잔금일보다 빨라요. 잔금 때 보증금까지 함께 정산하는 것으로 봐요.</p>}
         </div>
         <MoneyInput id="tn-saving" label="그동안 매달 모을 돈" value={saving} onChange={setSaving} steps={[10, 50]} />
       </div>
+      {t.leavesFirst ? (
+        <p role="alert" className="self-start border-l-[3px] border-line px-3 py-1.5 text-sm">
+          <b>만기가 잔금일보다 빨라요.</b> 세입자가 먼저 나가면 빈집을 사는 것과 같아, 내 돈 {won(t.vacant.own)}과 주담대 {won(t.vacant.loan)}으로 사요.
+        </p>
+      ) : (
       <div>
+        {saleOut > 0 && <p className="mb-3 text-[13px] text-mute">기존 집 판 돈 {won(saleOut)}은 뺐어요 (돈 내는 일정에서 &lsquo;먼저 사고 나중에 팔기&rsquo;를 골랐어요).</p>}
         <ol className="relative grid gap-0 border-l-2 border-ink pl-5">
           <Step
             when={ko(balance)}
@@ -114,7 +125,7 @@ export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, onSch
             short={t.shortAtClosing}
           />
           <Step
-            when={late ? ko(balance) : ko(expiry)}
+            when={ko(expiry)}
             title="세입자가 나갈 때 내 돈"
             total={t.cashAtMove}
             rows={[
@@ -150,10 +161,10 @@ export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, onSch
             세입자가 나갈 때까지 {[t.saved > 0 && `모을 돈 ${won(t.saved)}`, leaseDeposit > 0 && `돌려받을 내 보증금 ${won(leaseDeposit)}`].filter(Boolean).join('과 ')}을 보탰어요.
           </p>
         )}
-        {t.returnCapped && soon.loan > t.loan && (
+        {t.returnCapped && soonLoan > t.loan && (
           <p className="mt-3 rounded-xl border border-line px-3 py-2.5 text-sm" role="note">
             <b>보증금 돌려줄 대출은 {won(back.cap)}까지예요.</b>{' '}
-            수도권·규제지역은 등기하고 {back.purchaseWithinMonths}개월이 지나면 이만큼만 나와요. 잔금일을 {ko(addMonths(expiry, -back.purchaseWithinMonths))}~{ko(timing.noticeBy)} 사이로 잡으면 {won(soon.loan)}까지 나올 수 있으니 은행에 먼저 물어보세요.
+            수도권·규제지역은 등기하고 {back.purchaseWithinMonths}개월이 지나면 이만큼만 나와요. {typed ? `잔금일을 ${ko(addMonths(expiry, -back.purchaseWithinMonths))}~${ko(timing.noticeBy)} 사이로 잡으면` : `만기가 ${back.purchaseWithinMonths}개월 안에 오는 집이면`} {won(soonLoan)}까지 나올 수 있으니 은행에 먼저 물어보세요.
           </p>
         )}
         <table className="mt-4 w-full border-collapse text-sm">
@@ -187,6 +198,7 @@ export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, onSch
           {!capArea && t.loan < t.deposit && <li className="border-l-[3px] border-line px-3 py-1"><b className="block">대출은 은행마다 달라요</b>보증금 돌려줄 대출을 얼마까지 해 주는지 사기 전에 물어보세요.</li>}
         </ul>
       </div>
+      )}
     </div>
   );
 }

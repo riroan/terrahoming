@@ -265,6 +265,14 @@ test('분양 지도: 진행 중인 공고만 핀으로, 누르면 일정과 주�
   // 공고의 계약일과 입주 예정 달이 들어와 있다
   await expect(page.locator('#ps-movein')).toHaveValue('2029-06-01');
   await expect(page.locator('#ps-contract')).toHaveValue(kst(30));
+  // 고친 날짜는 같은 공고의 다른 주택형을 골라도 남는다
+  await page.locator('#ps-movein').fill('2029-07-20');
+  await page.goto('/map');
+  await page.getByRole('region', { name: '분양 공고 지도' }).waitFor();
+  await pins(page).getByRole('button', { name: /^새단지 / }).click();
+  await page.getByRole('dialog', { name: '새단지 분양 공고' }).getByRole('button', { name: /^84A · .*살 수 있나 보기/ }).click();
+  await expect(page.locator('#price')).toHaveValue('98,000');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.checklist.v1')!).moveIn)).toBe('2029-07-20');
   await page.getByLabel('도구 묶음').getByRole('button', { name: '살 준비' }).click();
   await page.getByRole('tab', { name: '매수 절차' }).click();
   await expect(page.getByText('분양 계약, 계약금 입금')).toBeVisible();
