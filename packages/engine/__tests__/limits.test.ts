@@ -2,7 +2,7 @@ import { TAX_2027_PROVISIONAL, capitalGainsOnSale, holdingTax, DEAL_RULES, LEASE
 
 /** 규칙 숫자가 잘못 바뀌면 바로 알 수 있게, 딱 상한이면 되고 1만 원만 넘어도 안 되는지 본다 (2026년 12월 기준) */
 const home: HouseholdInput = { owner: 'noHome', region: 'metro', price: 25_000, householdIncome: 3_000, newlywed: false, newborn: true, dualIncome: false, netAssets: 0 };
-const check = (id: string, h: Partial<HouseholdInput>) => checkPolicyLoans({ ...home, ...h }).find((p) => p.product.id === id)!;
+const check = (id: string, h: Partial<HouseholdInput>, on = new Date(2026, 11, 31)) => checkPolicyLoans({ ...home, ...h }, on).find((p) => p.product.id === id)!;
 
 describe('정책대출 상한', () => {
   test.each<[string, Partial<HouseholdInput>, 'householdIncome' | 'price' | 'netAssets' | 'areaM2', number]>([
@@ -44,6 +44,15 @@ describe('정책대출 상한', () => {
     ['bogeumjari', { price: 20_000, owner: 'firstTime' }, 14_000],
     ['bogeumjari', { price: 20_000, owner: 'firstTime', region: 'local' }, 16_000],
   ])('%s %j: 한도 %d', (id, h, amount) => expect(check(id, h).amount).toBe(amount));
+
+  test('순자산 상한은 2027년 1월 1일 신청부터 5억 3,900만', () => {
+    for (const id of ['newborn', 'didimdol'])
+      for (const on of [new Date(2027, 0, 1), new Date(2028, 5, 1)]) {
+        expect(check(id, { netAssets: 53_900 }, on).eligible).toBe(true);
+        expect(check(id, { netAssets: 53_901 }, on).reasons).toEqual(['순자산이 5억 3,900만원을 넘어요']);
+      }
+    expect(check('newborn', { netAssets: 51_101 }).eligible).toBe(false);
+  });
 
   test('신청 자격: 무주택, 2년 안 출산, 미혼 단독세대주 만 30세', () => {
     expect(check('newborn', { newborn: false }).eligible).toBe(false);

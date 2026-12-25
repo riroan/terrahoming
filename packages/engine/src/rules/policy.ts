@@ -13,8 +13,8 @@ export interface PolicyProduct {
   priceLimit: { base: number; newlywed?: number };
   /** 대출 한도 */
   cap: { base: number; firstTime?: number; newlywed?: number };
-  /** 순자산 상한 (없으면 심사 안 함) */
-  netAssetLimit?: number;
+  /** 순자산 상한 (없으면 심사 안 함). 해마다 가계금융복지조사 결과로 1월에 바뀐다: [신청하는 해, 상한], 빠른 해부터 */
+  netAssetLimit?: Array<[number, number]>;
   /** 무주택만 가능한지 (보금자리론은 처분조건부 1주택 가능) */
   noHomeOnly: boolean;
   /** 출생 2년 이내 자녀 필요 */
@@ -31,6 +31,16 @@ export interface PolicyProduct {
   officialSite: string;
 }
 
+/**
+ * 기금 구입자금 대출의 순자산 상한 (신청하는 해).
+ * 2027년: 주택도시기금 공지 보도(2026.12.15, 국제뉴스) — 2027.1.1 이후 신규 접수분부터 5.11억 → 5.39억. 보도는 신생아 특례를 예로 들었고,
+ * 일반 디딤돌도 같은 기준(소득 4분위 평균 순자산)을 써 와서 같이 올린다. 기금e든든 원문과는 대조하지 못했다
+ */
+const PURCHASE_NET_ASSET: Array<[number, number]> = [
+  [2026, 51_100],
+  [2027, 53_900],
+];
+
 export const POLICY_PRODUCTS: PolicyProduct[] = [
   {
     id: 'newborn',
@@ -39,7 +49,7 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     income: { base: 13_000, dualIncome: 20_000 },
     priceLimit: { base: 90_000 },
     cap: { base: 40_000 },
-    netAssetLimit: 51_100,
+    netAssetLimit: PURCHASE_NET_ASSET,
     noHomeOnly: true,
     requiresNewborn: true,
     maxAreaM2: 85,
@@ -55,7 +65,7 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     income: { base: 6_000, firstTime: 7_000, newlywed: 8_500 },
     priceLimit: { base: 50_000, newlywed: 60_000 },
     cap: { base: 20_000, firstTime: 24_000, newlywed: 32_000 },
-    netAssetLimit: 51_100,
+    netAssetLimit: PURCHASE_NET_ASSET,
     noHomeOnly: true,
     requiresNewborn: false,
     maxAreaM2: 85,

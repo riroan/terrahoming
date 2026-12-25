@@ -47,7 +47,8 @@ export function policyIncomeCap(annualIncome: number, otherAnnual: number, rateP
   return Math.floor(principalFromAnnual(room, ratePct, years) / 100) * 100;
 }
 
-export function checkPolicyLoans(h: HouseholdInput): PolicyCheck[] {
+/** on: 대출을 신청하는 날 (순자산 상한이 해마다 바뀐다) */
+export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): PolicyCheck[] {
   const firstTime = h.owner === 'firstTime';
   const noHome = h.owner === 'firstTime' || h.owner === 'noHome';
   const ltvPct = firstTime && h.region === 'local' ? POLICY_LTV.firstTimeLocal : POLICY_LTV.default;
@@ -76,7 +77,9 @@ export function checkPolicyLoans(h: HouseholdInput): PolicyCheck[] {
     if (h.householdIncome > incomeLimit) reasons.push(`${h.singleAge !== undefined && !h.newlywed ? '소득이' : '부부합산 소득이'} ${won(incomeLimit)}원을 넘어요`);
     if (h.price > priceLimit) reasons.push(`집값이 ${won(priceLimit)}원을 넘어요`);
     if (maxArea !== undefined && h.areaM2 !== undefined && h.areaM2 > maxArea) reasons.push(`전용 ${maxArea}㎡ 이하만 가능해요`);
-    if (p.netAssetLimit !== undefined && h.netAssets > p.netAssetLimit) reasons.push(`순자산이 ${won(p.netAssetLimit)}원을 넘어요`);
+    // 신청하는 해의 상한 (아직 모르는 해는 가장 가까운 앞 해 것으로)
+    const assetLimit = p.netAssetLimit && (p.netAssetLimit.filter(([y]) => y <= on.getFullYear()).at(-1) ?? p.netAssetLimit[0])?.[1];
+    if (assetLimit !== undefined && h.netAssets > assetLimit) reasons.push(`순자산이 ${won(assetLimit)}원을 넘어요`);
 
     const eligible = reasons.length === 0;
     const amount = eligible ? Math.floor(Math.min(cap, (h.price * ltvPct) / 100) / 100) * 100 : 0;
