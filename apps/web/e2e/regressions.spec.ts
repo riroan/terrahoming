@@ -308,3 +308,14 @@ test('돈 내는 일정: 분양 계약금이 모자라면 매달 모으라고 �
   await expect(page.getByText('계약금부터 4,000만 모자라요.')).toBeVisible();
   await expect(page.getByText(/계약 뒤 매달/)).toHaveCount(0);
 });
+
+test('분양 대금 나눠 내기: 돌려받을 보증금은 계약금·중도금 낼 현금으로 세지 않는다', async ({ page }) => {
+  await open(page, { 'homeready.calculator.v2': saved({ presale: true, cash: 5000 }, { leaseDeposit: 40000 }) });
+  const box = page.getByRole('note', { name: '분양 대금 나눠 내기' });
+  await expect(box).toContainText('지금 현금보다 4,000만 많아요');
+  await expect(box).toContainText('돌려받을 보증금은 나중에 들어와서 뺐어요.');
+  // 현금 2억: 계약금 9,000만을 내고 1억 1,000만이 남아, 내 돈으로 낼 중도금 1억 8,000만에 7,000만 모자란다
+  await retype(page, '#cash', '20000');
+  await expect(box).toContainText('지금 현금으로 낼 수 있어요');
+  await expect(box).toContainText('지금 현금으로는 7,000만 모자라요');
+});

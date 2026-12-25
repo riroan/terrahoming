@@ -1343,7 +1343,9 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             const deposit = ps.steps[0]!.amount;
             const ownMiddle = Math.round(middle - ps.middleLoan);
             const cashAtMoveIn = Math.max(0, result.cashNeeded - deposit - ownMiddle);
-            const left = input.cash - deposit;
+            // 돌려받을 보증금과 기존 집 판 돈은 나중에 들어와 계약금·중도금에는 못 쓴다
+            const early = Math.max(0, rawInput.cash - saleShort);
+            const left = early - deposit;
             return (
               <div className="mt-3 rounded-xl border border-line px-3 py-2.5 text-sm" role="note" aria-label="분양 대금 나눠 내기">
                 <p className="font-bold">
@@ -1354,12 +1356,14 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
                   <li>
                     ① 계약 때 계약금 <b className="num">{won(deposit)}</b>:{' '}
                     {left >= 0 ? <span className="text-ok">지금 현금으로 낼 수 있어요</span> : <b className="text-brick">지금 현금보다 {won(-left)} 많아요</b>}
+                    {left < 0 && early < input.cash && <span className="block text-mute">{leaseDeposit > 0 ? '돌려받을 보증금은' : '기존 집 판 돈은'} 나중에 들어와서 뺐어요.</span>}
                   </li>
                   <li>
                     ② 중도금 <b className="num">{won(middle)}</b>:{' '}
                     {ownMiddle > 0 ? (
                       <>
                         대출은 보통 분양가의 {loanPct}%인 {won(ps.middleLoan)}까지예요. 나머지 <b className="num">{won(ownMiddle)}</b>은 입주 전에 내 돈으로 내요
+                        {left >= 0 && left < ownMiddle && <b className="text-brick"> (지금 현금으로는 {won(ownMiddle - left)} 모자라요)</b>}
                       </>
                     ) : (
                       '보통 중도금 집단대출로 내요'

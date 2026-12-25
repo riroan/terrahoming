@@ -19,6 +19,9 @@ describe('분양 대금 내는 일정', () => {
       ['balance', 913, 81_000, 40_000, 41_000, 50_000],
       ['tax', 913, 3_000, 0, 3_000, 53_000],
     ]);
+    expect(s.steps.slice(1, 7).map((x) => x.label)).toEqual(['중도금 1회', '중도금 2회', '중도금 3회', '중도금 4회', '중도금 5회', '중도금 6회']);
+    // 금리가 0이면 '이자' 줄을 만들지 않는다
+    expect(presaleSchedule(r, 60_000, { ...o, way: 'monthly', ratePct: 0 }).steps.some((x) => x.id === 'interest')).toBe(false);
     expect(s).toMatchObject({ months: 30, middleInterest: 0, shortAtContract: 0, maxShort: 0, monthlyToSave: 0 });
   });
   test('모든 방법에서 쓰는 내 돈의 합 = 매매가 − 대출 + 부대비용 + 이자', () => {
