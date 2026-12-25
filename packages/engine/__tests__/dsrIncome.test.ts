@@ -23,7 +23,10 @@ describe('DSR 심사 소득 (8·13 대책, 2027.1.1부터)', () => {
     expect(dsrIncome({ annualIncome: 4_000, incomeBefore: 6_000, incomeBefore2: 6_000 }, now)).toEqual({ amount: 4_000, years: 1 });
     expect(dsrIncome({ annualIncome: 6_000, incomeBefore: 4_000 }, now)).toEqual({ amount: 5_000, years: 2 });
     // 재작년이 훨씬 많아도 평균이 지금 소득을 넘지 않는다
-    expect(dsrIncome({ annualIncome: 6_000, incomeBefore: 4_000, incomeBefore2: 20_000 }, now).amount).toBe(6_000);
+    expect(dsrIncome({ annualIncome: 6_000, incomeBefore: 4_000, incomeBefore2: 20_000 }, now)).toEqual({ amount: 5_000, years: 2 });
+    // 30% 넘게 올랐으면 2년·3년 평균 중 적은 쪽
+    expect(dsrIncome({ annualIncome: 10_000, incomeBefore: 6_000, incomeBefore2: 9_000 }, now)).toEqual({ amount: 8_000, years: 2 });
+    expect(dsrIncome({ annualIncome: 10_000, incomeBefore: 6_000, incomeBefore2: 5_000 }, now)).toEqual({ amount: 7_000, years: 3 });
   });
   test('2026년 규칙에는 없고, 2027년에는 평균 소득을 넣은 것과 한도가 같다', () => {
     expect(calcLoanLimit(x, before).limits.dsr).toBeCloseTo(calcLoanLimit({ ...x, incomeBefore: 0 }, before).limits.dsr, 6);

@@ -8,13 +8,14 @@ import { capitalGainsOnSale, holdingTax, progressive, type HoldingTaxOptions, ty
  */
 
 /** 공동명의 1주택의 보유세. 종부세는 각자 내는 방식과 한 사람 이름으로 보는 특례 중 적은 쪽 (2027년부터 국세청이 견줘 고지, 그 전에는 9월에 신청) */
-export function jointHoldingTax(price: number, assessedRatioPct: number, rules: TaxRules, opts: HoldingTaxOptions, sharePct: number): number {
+export function jointHoldingTax(price: number, assessedRatioPct: number | undefined, rules: TaxRules, opts: HoldingTaxOptions, sharePct: number): number {
   const one = holdingTax(price, assessedRatioPct, rules, opts);
   const c = rules.comprehensive;
   const p = rules.property;
   const topRate = p.standard[p.standard.length - 1]!.ratePct;
   const deduction = opts.resident ? c.jointDeduction.resident : c.jointDeduction.other;
   const each = [sharePct / 100, 1 - sharePct / 100].reduce((sum, share) => {
+    if (c.jointThreshold !== undefined && one.assessed * share <= c.jointThreshold) return sum;
     const base = Math.max(0, ((one.assessed * share - deduction) * c.fairRatioPct) / 100);
     // 재산세 중복분은 자기 지분의 재산세 안에서 뺀다. 고령자·장기보유 세액공제는 특례를 고를 때만 있다
     const credit = Math.min(one.property.tax * share, (base * one.property.fairRatioPct * topRate) / 10_000);
@@ -55,7 +56,8 @@ export interface OwnershipInput {
   /** 몇 년 뒤 파나 */
   years: number;
   priceGrowthPct: number;
-  assessedRatioPct: number;
+  /** 없으면 해마다 그때 시세 구간의 기본값 */
+  assessedRatioPct?: number;
   resident: boolean;
   /** 살 때 조정대상지역 */
   adjusted: boolean;

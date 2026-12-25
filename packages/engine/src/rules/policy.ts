@@ -13,6 +13,10 @@ export interface PolicyProduct {
     firstTime?: number;
     newlywed?: number;
     dualIncome?: number;
+    /** 맞벌이로 넓힌 상한을 쓸 때 부부 각자의 소득 상한 */
+    eachSpouse?: number;
+    /** 미성년 자녀 수(이상)별 상한, 적은 수부터 */
+    children?: Array<[number, number]>;
     /**
      * 신혼 맞벌이가 합산 상한을 넘어도 한 사람 소득이 이 이하면 그 사람이 신청할 수 있다 (2026.10.19 신청분부터, '결혼 페널티' 완화).
      * 상환 능력(DTI)은 신청하는 사람 소득으로만 본다. ratePct: 이 길로 받을 때 금리가 따로 높으면 그 가정 금리
@@ -20,9 +24,14 @@ export interface PolicyProduct {
     oneSpouse?: { limit: number; ratePct?: number };
   };
   /** 주택가격 상한 */
-  priceLimit: { base: number; newlywed?: number };
+  priceLimit: { base: number; newlywed?: number; twoChildren?: number };
   /** 대출 한도 */
-  cap: { base: number; firstTime?: number; newlywed?: number };
+  /** twoChildren·threeChildren: 미성년 자녀가 그만큼 이상 */
+  cap: { base: number; firstTime?: number; newlywed?: number; twoChildren?: number; threeChildren?: number };
+  /** 수도권 아파트는 LTV로 나온 금액에서 최우선변제금을 뺀다. 소득과 집값이 exempt 이하면 빼지 않는다 */
+  roomDeduction?: { exempt: { income: number; price: number } };
+  /** 규제지역에서 낮아지는 LTV·DTI. 생애최초와, 부부합산 소득이 keepIncome 이하인 무주택자는 그대로다 */
+  regulated?: { ltvPct: number; dtiPct: number; keepIncome: number };
   /** 순자산 상한 (없으면 심사 안 함). 해마다 가계금융복지조사 결과로 1월에 바뀐다: [신청하는 해, 상한], 빠른 해부터 */
   netAssetLimit?: Array<[number, number]>;
   /** 무주택만 가능한지 (보금자리론은 처분조건부 1주택 가능) */
@@ -56,7 +65,8 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     id: 'newborn',
     name: '신생아 특례 디딤돌',
     provider: '주택도시기금',
-    income: { base: 13_000, dualIncome: 20_000 },
+    // 맞벌이 2억이면 부부 각자 1.3억 이하 (국토부 2024.11 설명 보도)
+    income: { base: 13_000, dualIncome: 20_000, eachSpouse: 13_000 },
     priceLimit: { base: 90_000 },
     cap: { base: 40_000 },
     netAssetLimit: PURCHASE_NET_ASSET,
@@ -73,9 +83,11 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     name: '디딤돌 대출',
     provider: '주택도시기금',
     // 한 사람 기준이면 만기별 최고 금리에 0.3%p를 더한다 (기금 공지 2026.10.16을 옮긴 2차 자료, 원문 대조 전)
-    income: { base: 6_000, firstTime: 7_000, newlywed: 8_500, oneSpouse: { limit: 6_000, ratePct: 4.4 } },
-    priceLimit: { base: 50_000, newlywed: 60_000 },
-    cap: { base: 20_000, firstTime: 24_000, newlywed: 32_000 },
+    income: { base: 6_000, firstTime: 7_000, newlywed: 8_500, children: [[2, 7_000]], oneSpouse: { limit: 6_000, ratePct: 4.4 } },
+    priceLimit: { base: 50_000, newlywed: 60_000, twoChildren: 60_000 },
+    cap: { base: 20_000, firstTime: 24_000, newlywed: 32_000, twoChildren: 32_000 },
+    // 2024.12.2 신청분부터 수도권 아파트는 '방공제' 면제를 없앴다. 신생아 특례·지방·비아파트와 소득 4,000만 이하가 3억 이하 집을 살 때는 빼지 않는다
+    roomDeduction: { exempt: { income: 4_000, price: 30_000 } },
     netAssetLimit: PURCHASE_NET_ASSET,
     noHomeOnly: true,
     requiresNewborn: false,
@@ -92,24 +104,30 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     name: '보금자리론',
     provider: '한국주택금융공사',
     // 한 사람 7,000만: 한국주택금융공사 2026.9.28 발표 (언론 보도 다수)
-    income: { base: 7_000, newlywed: 8_500, oneSpouse: { limit: 7_000 } },
+    // 자녀 수별 상한은 2026년 자료 대부분이 1명 9,000만·2명 1억 (일부 자료는 8,000만·9,000만·3명 1억)
+    income: { base: 7_000, newlywed: 8_500, children: [[1, 9_000], [2, 10_000]], oneSpouse: { limit: 7_000 } },
     priceLimit: { base: 60_000 },
-    // 생애최초 4.2억 (다자녀·전세사기 피해자 4억은 화면에서 묻지 않아 뺐다)
-    cap: { base: 36_000, firstTime: 42_000 },
+    // 생애최초 4.2억, 다자녀 4억 (다자녀를 2명으로 적은 자료도 있어 3명부터로 본다)
+    cap: { base: 36_000, firstTime: 42_000, threeChildren: 40_000 },
+    // 10·15 대책 뒤 규제지역 아파트 LTV 70→60%, DTI 60→50%. 생애최초와 실수요자(무주택, 합산 7,000만 이하, 6억 이하)는 그대로 (서울경제 등 보도)
+    regulated: { ltvPct: 60, dtiPct: 50, keepIncome: 7_000 },
     noHomeOnly: false,
     requiresNewborn: false,
     // 2026년 12월 아낌e-보금자리론 연 5.0~5.3% (우대금리 최대 1.0%p 별도), 2026년 여섯 번 인상 (언론 보도)
     rateNote: '연 4%대 후반~5%대 고정금리 (2026년 12월, 우대금리 별도)',
     typicalRatePct: 5.0,
-    notes: ['처분조건부 1주택도 가능', '만기까지 고정금리', '신혼은 자녀가 하나면 합산 9,000만, 둘이면 1억까지'],
+    notes: ['처분조건부 1주택도 가능', '만기까지 고정금리', '미성년 자녀가 하나면 합산 9,000만, 둘이면 1억까지'],
     officialSite: '한국주택금융공사 (hf.go.kr)',
   },
 ];
 
-export const POLICY_VERIFY = ['income', 'priceLimit', 'cap', 'netAssetLimit', 'single', 'rateNote', 'typicalRatePct'];
+export const POLICY_VERIFY = ['income', 'roomDeduction', 'regulated', 'priceLimit', 'cap', 'netAssetLimit', 'single', 'rateNote', 'typicalRatePct'];
 
 /** 정책대출 심사에서 보는 총부채상환비율(DTI) %: 이 대출 원리금과 다른 대출 이자가 연소득에서 차지하는 비율 */
 export const POLICY_DTI_PCT = 60;
 
 /** 정책대출의 LTV: 생애최초는 지방 80%, 그 밖은 70% */
 export const POLICY_LTV = { firstTimeLocal: 80, default: 70 };
+
+/** 주택임대차보호법 최우선변제금 (방공제): 서울, 그 밖의 수도권. 수도권 외곽은 2,500~2,800만인 곳도 있어 큰 쪽으로 본다 */
+export const ROOM_DEDUCTION = { seoul: 5_500, capital: 4_800 };

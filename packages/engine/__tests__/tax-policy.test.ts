@@ -75,7 +75,7 @@ describe('양도소득세 (1세대 1주택)', () => {
 
 describe('보유세 (1세대 1주택)', () => {
   test('시세 9억: 재산세 특례세율, 종부세 없음', () => {
-    const r = holdingTax(90_000);
+    const r = holdingTax(90_000, 69);
     expect(r.assessed).toBeCloseTo(62_100, 6);
     expect(r.property.fairRatioPct).toBe(45);
     expect(r.property.special).toBe(true);
@@ -83,7 +83,7 @@ describe('보유세 (1세대 1주택)', () => {
     expect(r.comprehensive.total).toBe(0);
   });
   test('시세 25억: 공시 12억 초과분에 종부세', () => {
-    const r = holdingTax(250_000);
+    const r = holdingTax(250_000, 69);
     expect(r.property.special).toBe(false);
     expect(r.comprehensive.base).toBeCloseTo(31_500, 6);
     // 산출세액 160.5에서 재산세 중복분 31,500 × 45% × 0.4% = 56.7을 뺀다
@@ -128,7 +128,9 @@ describe('정책대출 자격', () => {
     const r = checkPolicyLoans({ ...h, price: 30_000, householdIncome: 6_500 });
     const d = byId(r, 'didimdol');
     expect(d.eligible).toBe(true);
-    expect(d.amount).toBe(21_000);
+    // 3억 × 70% = 2.1억에서 서울 최우선변제금 5,500만을 뺀다
+    expect(d.amount).toBe(15_500);
+    expect(d.roomDeduction).toBe(5_500);
     expect(byId(r, 'bogeumjari').amount).toBe(21_000);
   });
   test('보금자리론 생애최초는 4.2억, 그 밖은 3.6억', () => {

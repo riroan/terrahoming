@@ -33,7 +33,7 @@ test('총액 한도 벽: 15억에 걸리면 넘는 데 드는 현금을 알려 �
   const max = maxAffordablePrice(rest, R);
   expect(max.price).toBe(150_000);
   const w = priceWall(rest, max.price, R)!;
-  expect(w).toMatchObject({ price: 150_000, capBelow: 60_000, capAbove: 40_000 });
+  expect(w).toMatchObject({ price: 150_000, kind: 'cap', below: 60_000, above: 40_000 });
   expect(maxAffordablePrice({ ...rest, cash: w.cashToPass - 100 }, R).price).toBe(150_000);
   expect(maxAffordablePrice({ ...rest, cash: w.cashToPass + 200 }, R).price).toBeGreaterThan(150_000);
   expect(priceWall(rest, 149_000, R)).toBeNull();

@@ -50,7 +50,7 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
 }) {
   const [own, setV] = useState<Saved>(DEFAULTS);
   const shared = useDecideShared();
-  const [ratio] = useAssessedRatio();
+  const [ratio] = useAssessedRatio(result.price);
   const v: Saved = linked
     ? { ...own, growth: shared.growth, wolse: shared.monthlyRent > 0, rent: shared.monthlyRent, jeonseRate: shared.jeonseRate, deposit: shared.deposit }
     : own;

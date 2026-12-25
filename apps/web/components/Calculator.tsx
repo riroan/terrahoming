@@ -37,6 +37,7 @@ import {
   DEAL_RULES,
   pctBeside,
   dsrIncome,
+  lowMidOk,
 } from '@terrahoming/engine';
 import { Help, MoneyInput, NumberInput, Select, districtOptions, panel, YEARLY_MAX, focusNext } from './ui';
 import { BuyVsInvestPanel } from './panelInvest';
@@ -80,6 +81,7 @@ interface State {
 type ReqField = 'price' | 'cash' | 'annualIncome' | 'ratePct';
 /** 2027년부터 DSR 심사 소득을 평균으로 보는 기준 (안내용) */
 const INCOME_AVERAGING = getRuleSet(new Date(2027, 0, 2)).incomeAveraging;
+const averageText = (years: number) => (years > 2 ? `최근 2년과 ${years}년 평균 중 적은 쪽` : `최근 ${years}년 평균`);
 const REQ_NAME: Record<ReqField, string> = { price: '매매가', cash: '보유 현금', annualIncome: '연소득', ratePct: '주담대 금리' };
 
 /** 저장하거나 링크로 받은 빈칸 목록 (모르는 이름은 버린다) */
@@ -230,10 +232,11 @@ function merge(saved: Partial<State> | null): State {
   if (s.input.interior !== 'partial' && s.input.interior !== 'full') delete s.input.interior;
   if (s.input.areaM2 !== undefined && !(typeof s.input.areaM2 === 'number' && Number.isFinite(s.input.areaM2) && s.input.areaM2 > 0)) delete s.input.areaM2;
   if (s.input.presale !== undefined && typeof s.input.presale !== 'boolean') delete s.input.presale;
+  for (const k of ['lowMid', 'smallHome'] as const) if (s.input[k] !== undefined && typeof s.input[k] !== 'boolean') delete s.input[k];
   if (typeof s.scenario2027 !== 'boolean') s.scenario2027 = DEFAULT_STATE.scenario2027;
   const h = s.household as unknown as Record<string, unknown>;
   for (const k of ['newlywed', 'newborn', 'dualIncome', 'single'] as const) if (k in h && typeof h[k] !== 'boolean') h[k] = false;
-  for (const k of ['netAssets', 'age', 'lowerIncome'] as const) if (h[k] !== undefined && h[k] !== null && !(typeof h[k] === 'number' && Number.isFinite(h[k]) && h[k] >= 0)) h[k] = k === 'netAssets' ? null : undefined;
+  for (const k of ['netAssets', 'age', 'lowerIncome', 'children'] as const) if (h[k] !== undefined && h[k] !== null && !(typeof h[k] === 'number' && Number.isFinite(h[k]) && h[k] >= 0)) h[k] = k === 'netAssets' ? null : undefined;
   // 모르는 시·도나 시·구는 기본값으로 (구는 비워 두면 시·도 기준)
   if (!PROVINCES.some(([k]) => k === s.province)) {
     s.province = DEFAULT_STATE.province;
@@ -765,6 +768,9 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     newborn: state.household.newborn,
     dualIncome: state.household.dualIncome,
     lowerIncome: state.household.lowerIncome,
+    children: state.household.children,
+    seoul: province === 'seoul',
+    apartment: !(input.owner === 'firstTime' && input.smallHome),
     netAssets: state.household.netAssets ?? Math.max(0, input.cash),
     areaM2: input.over85 ? 85.01 : undefined,
     singleAge: singleAgeOf(state.household),
@@ -848,9 +854,14 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   /** 처음 그대로인 예시 조건인지 */
   const isExample = province === DEFAULT_STATE.province && district === DEFAULT_STATE.district && (Object.keys(DEFAULT_STATE.input) as Array<keyof PurchaseInput>).every((k) => rawInput[k] === DEFAULT_STATE.input[k]);
 
+  /** 서민·실수요자 우대 LTV를 물어볼 조건인지 (무주택 세대주·부부합산 소득은 본인이 확인) */
+  const lowMidAsk = lowMidOk({ ...input, lowMid: true }, rules);
+  /** 소형 연립·다세대 감면을 물어볼 집값인지 */
+  const smallHomeAsk = input.owner === 'firstTime' && !input.over85 && (Boolean(input.smallHome) || (result.price > 0 && result.price <= (rules.firstTimeTaxRelief.smallHome?.maxPrice[input.region] ?? 0)));
   /** LTV가 막을 때 지금보다 LTV가 높아지는 길만 권한다 */
   const ltvTips = [
     ...(input.owner === 'noHome' && rules.ltv[input.region].firstTime > result.ltvPct ? [`생애최초 우대(LTV ${rules.ltv[input.region].firstTime}%) 대상인지`] : []),
+    ...(lowMidAsk && !input.lowMid && effectiveInput.price <= rules.lowMidLtv.maxPrice ? [`서민·실수요자 우대(무주택 세대주·부부합산 ${won(rules.lowMidLtv.maxIncome)} 이하, LTV ${rules.lowMidLtv.pct}%) 대상인지`] : []),
     ...(input.region !== 'local' && rules.ltv.local[input.owner] > result.ltvPct ? [`비규제지역(지방은 LTV ${rules.ltv.local[input.owner]}%)도`] : []),
   ];
 
@@ -881,6 +892,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   if (burden > 40) notes.push({ tone: 'bad', text: '월 상환액이 월소득의 40%를 넘어요. 금리가 오르면 부담이 커져요.' });
   if (result.termYears < input.termYears) notes.push({ tone: 'bad', text: `이 지역 주담대는 만기를 ${result.termYears}년까지만 인정해서 ${result.termYears}년으로 계산했어요.` });
   if (input.owner === 'firstTime' && input.region !== 'local') notes.push({ tone: 'ok', text: `생애최초 우대 LTV ${rules.ltv[input.region].firstTime}%를 적용했어요. 수도권·규제지역은 6개월 안에 전입해야 해요.` });
+  if (lowMidOk(input, rules) && result.price <= rules.lowMidLtv.maxPrice) notes.push({ tone: 'ok', text: `서민·실수요자 우대 LTV ${rules.lowMidLtv.pct}%를 적용했어요. 은행이 무주택 세대주인지와 부부합산 소득을 확인해요.` });
   if (input.owner === 'oneHomeDispose') notes.push({ tone: 'ok', text: `기존 주택을 정해진 기한(보통 6개월) 안에 판다는 조건으로 계산했어요.${input.region === 'local' ? '' : ' 새 집에는 대출받고 6개월 안에 전입해야 해요.'}` });
   if (input.owner === 'noHome' && input.region !== 'local' && result.loan > 0) notes.push({ tone: 'ok', text: '수도권·규제지역은 주담대를 받고 6개월 안에 전입해야 해요.' });
   if (input.owner === 'oneHomeDispose' && sale.loanBalance > 0 && input.otherAnnualDebt === 0)
@@ -888,6 +900,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   if (saleCash > 0) notes.push({ tone: 'ok', text: '기존 집 판 돈을 새 집 잔금 전에 받는다고 보고 계산했어요. 먼저 사고 나중에 팔면 잔금에 쓸 수 없어요.' });
   if (input.region === 'local' && input.termYears < rules.maxTermYears.local && result.binding === 'dsr') notes.push({ tone: 'ok', text: `지방 주담대는 만기 ${rules.maxTermYears.local}년까지 인정돼요. 만기를 늘리면 DSR 한도가 커져요.` });
   if (result.creditStressApplied) notes.push({ tone: 'bad', text: `신용대출이 ${won(rules.creditLoan.stressThreshold)}을 넘어 신용대출에도 스트레스 금리 ${rules.creditLoan.stressRatePct}%를 더했어요.` });
+  if (input.region === 'regulated' && input.creditBalance > DEAL_RULES.creditLoanRecall.over) notes.push({ tone: 'bad', text: `신용대출이 ${won(DEAL_RULES.creditLoanRecall.over)}을 넘으면 받은 지 ${DEAL_RULES.creditLoanRecall.months / 12}년 안에는 규제지역 집을 살 수 없어요. 그 안에 사면 신용대출을 갚아야 해요.` });
   // 조금만 깎으면 대출 한도·부대비용이 계단식으로 바뀌는 경계 (협상 포인트). 분양가는 깎을 수 없다
   if (mode === 'forward' && input.price > 0 && !input.presale)
     for (const c of priceCliffs(input, rules).slice(0, 2)) {
@@ -1199,7 +1212,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             onChange={(v) => set('annualIncome', v)}
             {...req('annualIncome')}
             steps={[100, 1_000]}
-            help={<Help term="DSR">모든 대출의 1년 원리금 ÷ 연소득. 은행은 40%까지 허용해요. 부부가 공동 차주면 합산 소득을 쓸 수 있어요. 모든 대출을 합쳐 1억 이하면 DSR 규제는 받지 않지만 은행이 소득을 따로 심사해요.{INCOME_AVERAGING && ` 2027년부터는 1년 새 소득이 ${INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 오르면 최근 ${x.years}년 평균`).join(', ')} 소득으로 심사해요. 크게 올랐다면 '다른 대출·추가 조건'에 1년 전 연소득을 넣으세요.`}</Help>}
+            help={<Help term="DSR">모든 대출의 1년 원리금 ÷ 연소득. 은행은 40%까지 허용해요. 부부가 공동 차주면 합산 소득을 쓸 수 있어요. 모든 대출을 합쳐 1억 이하면 DSR 규제는 받지 않지만 은행이 소득을 따로 심사해요.{INCOME_AVERAGING && ` 2027년부터는 1년 새 소득이 ${INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 오르면 ${averageText(x.years)}`).join(', ')} 소득으로 심사해요. 크게 올랐다면 '다른 대출·추가 조건'에 1년 전 연소득을 넣으세요.`}</Help>}
           />
           {/* 휴대폰에서는 금리와 만기를 한 줄에 */}
           <div className="grid grid-cols-2 items-start gap-x-3.5 sm:contents">
@@ -1245,7 +1258,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             />
             {INCOME_AVERAGING && (
               <div className="grid content-start gap-3">
-                <MoneyInput id="incomeBefore" label="1년 전 연소득" value={input.incomeBefore ?? 0} onChange={(v) => set('incomeBefore', v)} steps={[100, 1_000]} help={<Help term="1년 전 연소득">선택 사항. 승진·이직으로 소득이 크게 올랐을 때만 넣으세요. {INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 올랐으면 최근 ${x.years}년 평균`).join(', ')} 소득으로 대출 한도를 정해요(2027년부터). 부부 합산이면 은행이 각자 따로 따져서 실제와 다를 수 있어요.</Help>} />
+                <MoneyInput id="incomeBefore" label="1년 전 연소득" value={input.incomeBefore ?? 0} onChange={(v) => set('incomeBefore', v)} steps={[100, 1_000]} help={<Help term="1년 전 연소득">선택 사항. 승진·이직으로 소득이 크게 올랐을 때만 넣으세요. {INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 올랐으면 ${averageText(x.years)}`).join(', ')} 소득으로 대출 한도를 정해요(2027년부터). 금감원 예고안은 1월 25일 시행이고, 그 전에 계약금을 냈으면 예전 기준이에요. 부부 합산이면 은행이 각자 따로 따져서 실제와 다를 수 있어요.</Help>} />
                 {pastYears > 2 && <MoneyInput id="incomeBefore2" label="2년 전 연소득" value={input.incomeBefore2 ?? 0} onChange={(v) => set('incomeBefore2', v)} steps={[100, 1_000]} />}
                 {(input.incomeBefore ?? 0) > 0 && (
                   <p className="text-[13px] text-mute" role="status">
@@ -1272,7 +1285,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             <input type="checkbox" className="h-5 w-5 shrink-0 accent-brick" checked={input.over85} onChange={(e) => {
               const on = e.target.checked;
               // 넣어 둔 면적과 어긋나면 그 면적은 지운다
-              patch({ over85: on, ...(input.areaM2 !== undefined && input.areaM2 > 85 !== on ? { areaM2: undefined } : {}) });
+              patch({ over85: on, ...(on ? { smallHome: undefined } : {}), ...(input.areaM2 !== undefined && input.areaM2 > 85 !== on ? { areaM2: undefined } : {}) });
             }} />
             전용 85㎡ 초과 (농어촌특별세 추가)
           </label>
@@ -1284,7 +1297,21 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             <label className="flex min-h-11 items-center gap-2 text-[15px] sm:col-span-2">
               <input type="checkbox" className="h-5 w-5 shrink-0 accent-brick" checked={Boolean(input.depopulated)} onChange={(e) => set('depopulated', e.target.checked)} />
               인구감소지역 주택 (생애최초 취득세 감면 300만 원까지)
-              <Help term="인구감소지역">행정안전부가 정한 인구감소지역(지방 시·군 대부분과 경기 가평·연천, 인천 강화·옹진 등)의 주택을 생애최초로 사면 2026년부터 취득세를 최대 300만 원까지 감면해요. 다른 곳은 200만 원까지예요.</Help>
+              <Help term="인구감소지역">행정안전부가 정한 인구감소지역(지방 시·군 대부분과 경기 가평·연천, 인천 강화·옹진 등)의 주택을 생애최초로 사면 2026년부터 취득세를 최대 300만 원까지 감면해요.</Help>
+            </label>
+          )}
+          {smallHomeAsk && rules.firstTimeTaxRelief.smallHome && (
+            <label className="flex min-h-11 items-center gap-2 text-[15px] sm:col-span-2">
+              <input type="checkbox" className="h-5 w-5 shrink-0 accent-brick" checked={Boolean(input.smallHome)} onChange={(e) => set('smallHome', e.target.checked || undefined)} />
+              전용 60㎡ 이하 빌라 (취득세 감면 {won(rules.firstTimeTaxRelief.smallHome.maxRelief)}까지)
+              <Help term="소형 빌라 감면">아파트가 아닌 연립·다세대·도시형생활주택을 생애최초로 살 때예요. 집값이 수도권 {won(rules.firstTimeTaxRelief.smallHome.maxPrice.metro)}, 지방 {won(rules.firstTimeTaxRelief.smallHome.maxPrice.local)} 이하여야 해요. 그 밖의 집은 {won(rules.firstTimeTaxRelief.maxRelief)}까지예요.</Help>
+            </label>
+          )}
+          {lowMidAsk && (
+            <label className="flex min-h-11 items-center gap-2 text-[15px] sm:col-span-2">
+              <input type="checkbox" className="h-5 w-5 shrink-0 accent-brick" checked={Boolean(input.lowMid)} onChange={(e) => set('lowMid', e.target.checked || undefined)} />
+              무주택 세대주, 부부합산 {won(rules.lowMidLtv.maxIncome)} 이하 (LTV {rules.lowMidLtv.pct}%)
+              <Help term="서민·실수요자">규제지역에서도 LTV를 {rules.lowMidLtv.pct}%까지 받아요. 세대원 모두 무주택이고 집값이 {won(rules.lowMidLtv.maxPrice)} 이하여야 해요. 9억까지로 적은 자료도 있으니 은행에 확인하세요.</Help>
             </label>
           )}
           {current.provisional ? (
@@ -1704,7 +1731,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           <PanelBoundary key={activeTab}>
           {activeTab === 'levers' && <LeversPanel reverse={mode === 'reverse'} input={effectiveInput} ownCash={Math.max(0, rawInput.cash - saleShort)} rules={rules} result={result} onApply={(p) => { patch(p.cash !== undefined ? { ...p, cash: Math.max(0, rawInput.cash + (p.cash - effectiveInput.cash)) } : p); setToast('적용했어요. 위 결과가 바뀌었어요.', state); // 누른 줄이 사라지므로 포커스를 도구 영역에 둔다
             requestAnimationFrame(() => { if (document.activeElement === document.body) toolsRef.current?.focus({ preventScroll: true }); }); }} />}
-          {activeTab === 'policy' && <PolicyPanel input={effectiveInput} result={result} household={state.household} onHousehold={(h) => setState((st) => ({ ...st, household: h }))} onTryPrice={(price) => { fill(['price']); setState((st) => ({ ...st, mode: 'forward', input: { ...st.input, price } })); setToast(`${won(price)}짜리 집을 살 수 있는지 계산했어요.`, state); }} />}
+          {activeTab === 'policy' && <PolicyPanel input={effectiveInput} seoul={province === 'seoul'} result={result} household={state.household} onHousehold={(h) => setState((st) => ({ ...st, household: h }))} onTryPrice={(price) => { fill(['price']); setState((st) => ({ ...st, mode: 'forward', input: { ...st.input, price } })); setToast(`${won(price)}짜리 집을 살 수 있는지 계산했어요.`, state); }} />}
           {activeTab === 'sale' && <SalePanel sale={sale} result={saleResult} rules={saleRules} onChange={(next) => setState((st) => ({ ...st, sale: next }))} />}
           {activeTab === 'holding' && <HoldingPanel input={effectiveInput} result={result} />}
           {activeTab === 'offers' && <OffersPanel input={effectiveInput} result={result} />}

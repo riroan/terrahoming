@@ -26,8 +26,8 @@ import { Help, LineChart, MoneyInput, NumberInput, focusNext, span } from './ui'
 
 export const RATE_TYPE_NAME = { variable: '변동형', mixed: '혼합형', periodic: '주기형', fixed: '고정형' } as const;
 
-/** 중도상환수수료율 기본값 (%, 2025년부터 은행권 주담대는 대체로 0.5~0.7%대) */
-export const PREPAY_FEE_PCT = 0.6;
+/** 중도상환수수료율 기본값 (%, 2025년부터 은행권 주담대는 대체로 0.5~0.9%대, 2026년 보도) */
+export const PREPAY_FEE_PCT = 0.7;
 
 /* ───────── 자산 준비 단계 ───────── */
 export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onForward, saveHint }: { /** 현금이 모자랄 때: n년 안에 모으려면 매달 얼마 */ saveHint?: { years: number; monthly: number; pctOfIncome: number | null } | null; r: Readiness; onGo: (tab: 'savings' | 'levers' | 'checklist' | 'policy') => void; /** 정책대출이 의미 있는 조건(무주택, 9억 이하)인지 */ policyRelevant?: boolean; /** '얼마짜리까지' 모드면 그 최대 매매가 (이 단계는 그 집값 기준이라 늘 살 수 있음으로 나온다) */ maxPrice?: number; onForward?: () => void }) {
@@ -194,7 +194,7 @@ export function PrepayPanel({ input, result }: { input: PurchaseInput; result: P
             value={fee}
             step={0.1}
             onChange={(v) => setFee(Math.max(0, v))}
-            help={<Help term="중도상환수수료">대출 후 3년 안에 원금을 미리 갚으면 붙어요. 남은 기간에 비례해 줄어들어 3년이 지나면 0이에요. 2025년부터 은행권 주담대는 대체로 0.5~0.7%대지만 은행·상품마다 다르니 대출 약정서를 확인하세요.</Help>}
+            help={<Help term="중도상환수수료">대출 후 3년 안에 원금을 미리 갚으면 붙어요. 남은 기간에 비례해 줄어들어 3년이 지나면 0이에요. 2025년부터 은행권 주담대는 대체로 0.5~0.9%대지만 은행·상품마다 다르니 대출 약정서를 확인하세요.</Help>}
           />
           <NumberInput
             id="pp-free"
@@ -631,7 +631,7 @@ function monthsBetween(a: string, b: string) {
 
 /** 총액 한도 구간 끝에 걸렸을 때: 왜 더 비싼 집이 안 되는지 */
 export const wallText = (w: PriceWall) =>
-  `${won(w.price)}을 넘는 집은 대출 총액 한도가 ${won(w.capBelow)}에서 ${won(w.capAbove)}으로 줄어요. 현금이 ${won(Math.ceil(w.cashToPass / 100) * 100)}이 될 때까지는 ${won(w.price)}이 최대예요.`;
+  `${won(w.price)}을 넘는 집은 ${w.kind === 'ltv' ? `서민·실수요자 우대가 빠져 LTV가 ${w.below}%에서 ${w.above}%로` : `대출 총액 한도가 ${won(w.below)}에서 ${won(w.above)}으로`} 줄어요. 현금이 ${won(Math.ceil(w.cashToPass / 100) * 100)}이 될 때까지는 ${won(w.price)}이 최대예요.`;
 
 /* ───────── 보유 현금별 최대 매매가 ───────── */
 export function CashLadder({ input, rules, extraNote }: { input: PurchaseInput; rules: RuleSet; /** 보유 현금에 더한 돈 설명 (보증금·집 판 돈) */ extraNote?: string }) {

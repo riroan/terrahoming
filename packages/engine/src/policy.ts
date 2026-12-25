@@ -1,6 +1,6 @@
 import { formatManwon as won } from './format';
 import { principalFromAnnual } from './loan';
-import { POLICY_DTI_PCT, POLICY_LTV, POLICY_PRODUCTS, type PolicyProduct } from './rules/policy';
+import { POLICY_DTI_PCT, POLICY_LTV, POLICY_PRODUCTS, ROOM_DEDUCTION, type PolicyProduct } from './rules/policy';
 import type { OwnerStatus, Region } from './types';
 
 export interface HouseholdInput {
@@ -17,6 +17,12 @@ export interface HouseholdInput {
   dualIncome: boolean;
   /** 맞벌이 둘 중 적은 쪽 연소득 (모르면 비워 둔다). 신혼은 합산 상한을 넘어도 한 사람 기준으로 될 수 있다 */
   lowerIncome?: number;
+  /** 미성년 자녀 수 */
+  children?: number;
+  /** 빌라·단독처럼 아파트가 아니면 false (방공제가 없다) */
+  apartment?: boolean;
+  /** 서울이 아닌 것을 알면 false (방공제가 적다). 규제지역은 모르면 서울로 본다 */
+  seoul?: boolean;
   /** 가구 순자산 (부동산·금융자산 − 부채) */
   netAssets: number;
   /** 전용면적 (㎡). 모르면 비워 두고 면적 조건은 따지지 않는다 */
@@ -38,6 +44,10 @@ export interface PolicyCheck {
   /** 대출 가능액 = min(상품 한도, 매매가 × LTV), 자격이 없으면 0 */
   amount: number;
   ltvPct: number;
+  /** 심사에 쓰는 DTI (%) */
+  dtiPct: number;
+  /** 수도권 아파트라 LTV 금액에서 뺀 최우선변제금 (이 때문에 줄었을 때만) */
+  roomDeduction?: number;
   /** 합산 소득은 넘지만 한 사람 소득으로 되는 경우: 신청하는 사람의 연소득 (상환 능력도 이 소득으로만 본다) */
   applicantIncome?: number;
   /** 계산에 쓸 가정 금리 */
@@ -48,8 +58,8 @@ export interface PolicyCheck {
  * 소득으로 본(DTI) 정책대출 가능액. 상품 한도(amount)와 따로 두고, 이보다 많으면 '줄어들 수 있다'고 알리는 데 쓴다.
  * otherAnnual: 다른 대출에 1년 동안 내는 돈
  */
-export function policyIncomeCap(annualIncome: number, otherAnnual: number, ratePct: number, years: number): number {
-  const room = (Math.max(0, annualIncome) * POLICY_DTI_PCT) / 100 - Math.max(0, otherAnnual);
+export function policyIncomeCap(annualIncome: number, otherAnnual: number, ratePct: number, years: number, dtiPct = POLICY_DTI_PCT): number {
+  const room = (Math.max(0, annualIncome) * dtiPct) / 100 - Math.max(0, otherAnnual);
   return Math.floor(principalFromAnnual(room, ratePct, years) / 100) * 100;
 }
 
@@ -57,7 +67,8 @@ export function policyIncomeCap(annualIncome: number, otherAnnual: number, rateP
 export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): PolicyCheck[] {
   const firstTime = h.owner === 'firstTime';
   const noHome = h.owner === 'firstTime' || h.owner === 'noHome';
-  const ltvPct = firstTime && h.region === 'local' ? POLICY_LTV.firstTimeLocal : POLICY_LTV.default;
+  const baseLtv = firstTime && h.region === 'local' ? POLICY_LTV.firstTimeLocal : POLICY_LTV.default;
+  const children = Math.max(0, h.children ?? 0);
 
   return POLICY_PRODUCTS.map((p) => {
     const reasons: string[] = [];
@@ -65,10 +76,13 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
     if (firstTime && p.income.firstTime) incomeLimit = Math.max(incomeLimit, p.income.firstTime);
     if (h.newlywed && p.income.newlywed) incomeLimit = Math.max(incomeLimit, p.income.newlywed);
     if (h.dualIncome && p.income.dualIncome) incomeLimit = Math.max(incomeLimit, p.income.dualIncome);
-    let priceLimit = h.newlywed && p.priceLimit.newlywed ? p.priceLimit.newlywed : p.priceLimit.base;
+    for (const [n, limit] of p.income.children ?? []) if (children >= n) incomeLimit = Math.max(incomeLimit, limit);
+    let priceLimit = Math.max(p.priceLimit.base, (h.newlywed && p.priceLimit.newlywed) || 0, (children >= 2 && p.priceLimit.twoChildren) || 0);
     let cap = p.cap.base;
     if (firstTime && p.cap.firstTime) cap = Math.max(cap, p.cap.firstTime);
     if (h.newlywed && p.cap.newlywed) cap = Math.max(cap, p.cap.newlywed);
+    if (children >= 2 && p.cap.twoChildren) cap = Math.max(cap, p.cap.twoChildren);
+    if (children >= 3 && p.cap.threeChildren) cap = Math.max(cap, p.cap.threeChildren);
     let maxArea = p.maxAreaM2;
     const single = p.single && h.singleAge !== undefined && !h.newlywed ? p.single : undefined;
     if (single) {
@@ -94,6 +108,11 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
         else applicantIncome = higher <= one.limit ? higher : lower;
       }
     }
+    // 맞벌이로 넓힌 상한은 부부 각자의 소득도 본다 (적은 쪽 소득을 넣었을 때만 안다)
+    if (p.income.eachSpouse && h.dualIncome && h.lowerIncome !== undefined && h.householdIncome <= incomeLimit && h.householdIncome > p.income.base) {
+      const higher = h.householdIncome - Math.min(h.lowerIncome, h.householdIncome / 2);
+      if (higher > p.income.eachSpouse) reasons.push(`부부 중 한 사람 소득이 ${won(p.income.eachSpouse)}원을 넘어요`);
+    }
     if (h.price > priceLimit) reasons.push(`집값이 ${won(priceLimit)}원을 넘어요`);
     if (maxArea !== undefined && h.areaM2 !== undefined && h.areaM2 > maxArea) reasons.push(`전용 ${maxArea}㎡ 이하만 가능해요`);
     // 신청하는 해의 상한 (아직 모르는 해는 가장 가까운 앞 해 것으로)
@@ -101,7 +120,13 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
     if (assetLimit !== undefined && h.netAssets > assetLimit) reasons.push(`순자산이 ${won(assetLimit)}원을 넘어요`);
 
     const eligible = reasons.length === 0;
-    const amount = eligible ? Math.floor(Math.min(cap, (h.price * ltvPct) / 100) / 100) * 100 : 0;
-    return { product: p, eligible, reasons, incomeLimit, priceLimit, maxAreaM2: maxArea, amount, ltvPct, applicantIncome: eligible ? applicantIncome : undefined, ratePct: (applicantIncome !== undefined && one?.ratePct) || p.typicalRatePct };
+    const strict = p.regulated && h.region === 'regulated' && !firstTime && !(noHome && h.householdIncome <= p.regulated.keepIncome) ? p.regulated : undefined;
+    const ltvPct = strict?.ltvPct ?? baseLtv;
+    const byLtv = (h.price * ltvPct) / 100;
+    const free = p.roomDeduction?.exempt;
+    const room = free && h.apartment !== false && h.region !== 'local' && !(h.householdIncome <= free.income && h.price <= free.price) ? (h.region === 'regulated' && h.seoul !== false ? ROOM_DEDUCTION.seoul : ROOM_DEDUCTION.capital) : 0;
+    const amount = eligible ? Math.floor(Math.max(0, Math.min(cap, byLtv - room)) / 100) * 100 : 0;
+    const cut = eligible && room > 0 && byLtv - room < cap;
+    return { product: p, eligible, reasons, incomeLimit, priceLimit, maxAreaM2: maxArea, amount, ltvPct, dtiPct: strict?.dtiPct ?? POLICY_DTI_PCT, ...(cut ? { roomDeduction: room } : {}), applicantIncome: eligible ? applicantIncome : undefined, ratePct: (applicantIncome !== undefined && one?.ratePct) || p.typicalRatePct };
   });
 }

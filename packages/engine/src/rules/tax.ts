@@ -63,6 +63,8 @@ export interface TaxRules {
     taxThreshold?: number;
     /** 부부 공동명의 1주택을 각자 과세할 때 한 사람의 공제 (실거주·비거주) */
     jointDeduction: { resident: number; other: number };
+    /** 각자 과세할 때 한 사람 몫의 공시가격이 이 이하면 거주 여부와 관계없이 종부세가 없다 (없으면 공제액이 곧 기준선) */
+    jointThreshold?: number;
     fairRatioPct: number;
     brackets: Bracket[];
     /** 농어촌특별세 (종부세의 %) */
@@ -78,8 +80,8 @@ export interface TaxRules {
     /** 두 공제 합산 금액 한도 (1년, 없으면 한도 없음) */
     creditMaxAmount?: number;
   };
-  /** 공동주택 공시가격 ÷ 시세 기본 가정 (%) */
-  assessedRatioPct: number;
+  /** 공동주택 공시가격 ÷ 시세 기본 가정: [시세 미만, %], 마지막은 상한 없음(null) */
+  assessedRatio: Array<[number | null, number]>;
   /** 발표·의결됐지만 시행령 전이라 가정이 섞인 규칙 */
   provisional?: boolean;
   verify: string[];
@@ -148,8 +150,9 @@ export const TAX_2026: TaxRules = {
     longHoldCredit: [[5, 20], [10, 40], [15, 50]],
     creditMaxPct: 80,
   },
-  assessedRatioPct: 69,
-  verify: ['property.fairRatio', 'assessedRatioPct', 'comprehensive.brackets'],
+  // 2026·2027년 공동주택 시세반영률 (국토부 2027년 부동산 가격공시 추진방안, 2026.11.20 중앙부동산가격공시위원회): 평균 69%, 15억 이상은 75.3%
+  assessedRatio: [[90_000, 68.1], [150_000, 69.2], [null, 75.3]],
+  verify: ['property.fairRatio', 'property.special (2027년 연장 법안 국회 계류, 2026.12.25)', 'comprehensive.brackets'],
 };
 
 /**
@@ -169,6 +172,8 @@ export const TAX_2027_PROVISIONAL: TaxRules = {
     taxThreshold: 140_000,
     // 본회의 가결 보도 여러 곳 (비거주는 정부안 4억이 아니라 6억)
     jointDeduction: { resident: 90_000, other: 60_000 },
+    // 1세대 1주택자가 아닌 개인(각자 과세하는 부부 포함)은 9억을 넘어야 납세의무가 있다 (종부세법 7조, 2026.12.22 공포. 세무법인 해설)
+    jointThreshold: 90_000,
     fairRatioPct: 70,
     brackets: [
       { upTo: 30_000, ratePct: 0.5 },

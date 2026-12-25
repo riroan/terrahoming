@@ -24,6 +24,9 @@ const H2_2026: RuleSet = {
     metro: { firstTime: 70, noHome: 70, oneHomeDispose: 70, oneHomeKeep: 0, multiHome: 0 },
     local: { firstTime: 80, noHome: 70, oneHomeDispose: 70, oneHomeKeep: 60, multiHome: 60 },
   },
+  // 서민·실수요자 60%: 무주택 세대주, 부부합산 9,000만 이하 (10·15 대책 뒤에도 유지, 2026.6.30 규제지역 추가 지정 Q&A 보도).
+  // 집값 상한은 자료마다 8억(대부분)과 투기과열지구 9억(금융위 2022년 자료·KB)으로 갈려 낮은 쪽으로 본다
+  lowMidLtv: { region: 'regulated', pct: 60, maxPrice: 80_000, maxIncome: 9_000 },
   capTiers: [
     [150_000, 60_000],
     [250_000, 40_000],
@@ -42,10 +45,11 @@ const H2_2026: RuleSet = {
   // 지방은 2단계 유지라 유형별 비율도 2단계: 혼합형 60%, 주기형 30% (30년 만기·고정 기간이 가장 짧은 구간)
   rateTypeRatioPctByRegion: { local: { variable: 100, mixed: 60, periodic: 30, fixed: 0 } },
   creditLoan: { stressThreshold: 10_000, stressRatePct: 1.5, dsrTermYears: 5 },
-  // 2028.12.31까지 연장. 인구감소지역은 2026.1.1부터 300만
-  firstTimeTaxRelief: { maxPrice: 120_000, maxRelief: 200, maxReliefDepopulated: 300 },
+  // 2028.12.31까지 연장. 인구감소지역은 2026.1.1부터 300만.
+  // 전용 60㎡ 이하 연립·다세대·도시형생활주택은 3억(수도권 6억) 이하면 300만 (지방세특례제한법 36조의3, 회계사무소 해설 등 2차 자료)
+  firstTimeTaxRelief: { maxPrice: 120_000, maxRelief: 200, maxReliefDepopulated: 300, smallHome: { maxRelief: 300, maxPrice: { regulated: 60_000, metro: 60_000, local: 30_000 } } },
   // 화면에 노출하지 않는 다주택 LTV와 감면 연장은 원문 대조 전
-  verify: ['ltv.local.oneHomeKeep', 'ltv.local.multiHome', 'firstTimeTaxRelief'],
+  verify: ['ltv.local.oneHomeKeep', 'ltv.local.multiHome', 'firstTimeTaxRelief', 'lowMidLtv.maxPrice'],
 };
 
 /**
@@ -61,7 +65,9 @@ const H1_2027: RuleSet = {
   provisional: false,
   label: '2027년 상반기 현행 규제',
   sources: [...H2_2026.sources, '금융위원회 관계기관 합동 가계부채 점검회의: 지방 주담대 2단계 스트레스 DSR 2027년 상반기까지 적용 (2026.12.10)'],
-  // 8·13 대책의 DSR 소득산정 합리화 (금융위 카드뉴스: 2027.1.1 시행). 지난 소득을 넣은 사람에게만 적용한다. 시행세칙 원문은 확인하지 못했다
+  // 8·13 대책의 DSR 소득산정 합리화 (금융위 카드뉴스: 2027.1.1 시행). 지난 소득을 넣은 사람에게만 적용한다.
+  // 금감원 시행세칙 사전예고(2026.12.11, 2차 자료): 2027.1.25 시행 목표, 30% 초과는 2년·3년 평균 중 적은 쪽,
+  // 1.24까지 계약하고 계약금을 냈거나 대출 신청이 접수됐으면 예전 기준. 확정 전이라 1월 1일부터 적용해 한도를 크게 잡지 않는다
   incomeAveraging: [
     { overPct: 20, years: 2 },
     { overPct: 30, years: 3 },

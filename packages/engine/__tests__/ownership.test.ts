@@ -15,12 +15,13 @@ describe('공동명의 보유세', () => {
     // 한 사람 1억×70% = 7,000만×0.5% = 35만 − 7,000만×45%×0.4% = 12.6만 → 22.4만, 둘이 44.8만 + 농특세 20%
     expect(jointHoldingTax(200_000, 100, TAX_2027_PROVISIONAL, live, 50) - one.property.total).toBeCloseTo(44.8 * 1.2, 5);
   });
-  test('공시 18억까지는 실거주 공동명의에 종부세가 없고, 비거주는 14억까지(특례 기준선)만 없다', () => {
+  test('공시 18억까지는 실거주 공동명의에 종부세가 없고, 비거주도 각자 9억(과세 기준선)까지는 없다', () => {
     const joint = (v: number, resident: boolean) => jointHoldingTax(v, 100, TAX_2027_PROVISIONAL, { resident, holdYears: 0 }, 50) - holdingTax(v, 100, TAX_2027_PROVISIONAL).property.total;
     expect(joint(180_000, true)).toBeCloseTo(0, 6);
     expect(joint(181_000, true)).toBeGreaterThan(0);
-    expect(joint(140_000, false)).toBeCloseTo(0, 6);
-    expect(joint(141_000, false)).toBeGreaterThan(0);
+    expect(joint(180_000, false)).toBeCloseTo(0, 6);
+    // 넘으면 6억만 빼고 매겨 바로 크게 붙는다
+    expect(joint(181_000, false)).toBeGreaterThan(joint(181_000, true) + 100);
   });
   test('세액공제가 크면 특례(단독 기준)를 골라 단독과 같고, 어느 해·지분이든 단독보다 많지 않다', () => {
     const old = { age: 75, holdYears: 15, resident: true };

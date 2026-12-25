@@ -139,13 +139,16 @@ export interface HoldingTaxOptions {
 const stepPct = (v: number | undefined, table: Array<[number, number]>) =>
   v === undefined ? 0 : table.reduce((acc, [from, pct]) => (v >= from ? pct : acc), 0);
 
+/** 시세에 맞는 공시가격 비율 기본값 (%) */
+export const assessedRatioOf = (price: number, rules: TaxRules = TAX_2026): number => rules.assessedRatio.find(([lim]) => lim === null || price < lim)![1];
+
 /**
  * 1세대 1주택 보유세 추정. 종부세에서 재산세 중복분을 빼고, 세부담 상한은 반영하지 않는다(첫해 기준).
  * @param price 시세
- * @param assessedRatioPct 공시가격 ÷ 시세 (%)
+ * @param assessedRatioPct 공시가격 ÷ 시세 (%). 없으면 시세 구간별 기본값
  */
 export function holdingTax(price: number, assessedRatioPct?: number, rules: TaxRules = TAX_2026, opts: HoldingTaxOptions = {}): HoldingTaxResult {
-  const ratio = assessedRatioPct ?? rules.assessedRatioPct;
+  const ratio = assessedRatioPct ?? assessedRatioOf(price, rules);
   const assessed = (price * ratio) / 100;
   const p = rules.property;
   const fairRatioPct = p.fairRatio.find(([lim]) => lim === null || assessed <= lim)![1];

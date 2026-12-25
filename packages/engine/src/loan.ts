@@ -46,7 +46,7 @@ export function existingAnnualDebt(input: BorrowerInput, rules: RuleSet): { annu
 
 /**
  * DSR 심사 소득. 1년 새 정해진 비율 넘게 올랐으면 최근 2년·3년 평균으로 본다 (규칙에 있을 때만).
- * 3년 평균이어야 하는데 2년 전 소득을 모르면 2년 평균으로 본다. 평균이 최근 소득보다 클 수는 없다 (소득이 줄면 최근 1년으로 심사)
+ * 3년 평균을 볼 때는 2년 평균과 견줘 적은 쪽을 쓴다. 3년 평균이어야 하는데 2년 전 소득을 모르면 2년 평균으로 본다. 평균이 최근 소득보다 클 수는 없다 (소득이 줄면 최근 1년으로 심사)
  */
 export function dsrIncome(input: Pick<BorrowerInput, 'annualIncome' | 'incomeBefore' | 'incomeBefore2'>, rules: Pick<RuleSet, 'incomeAveraging'>): { amount: number; years: number } {
   const now = input.annualIncome;
@@ -56,14 +56,20 @@ export function dsrIncome(input: Pick<BorrowerInput, 'annualIncome' | 'incomeBef
   // 넘은 기준 중 가장 높은 것
   const rule = (rules.incomeAveraging ?? []).filter((x) => (now - past[0]!) * 100 > past[0]! * x.overPct).at(-1);
   if (!rule) return asIs;
-  const used = [now];
-  for (const x of past.slice(0, rule.years - 1)) {
+  let best = asIs;
+  let sum = now;
+  for (const [k, x] of past.slice(0, rule.years - 1).entries()) {
     if (!(x > 0)) break;
-    used.push(x);
+    sum += x;
+    const amount = sum / (k + 2);
+    if (amount < best.amount) best = { amount, years: k + 2 };
   }
-  const amount = used.reduce((a, b) => a + b, 0) / used.length;
-  return amount < now ? { amount, years: used.length } : asIs;
+  return best;
 }
+
+/** 서민·실수요자 우대 LTV를 받을 수 있는지 (집값은 따로 본다) */
+export const lowMidOk = (input: Pick<BorrowerInput, 'region' | 'owner' | 'annualIncome' | 'lowMid'>, rules: RuleSet): boolean =>
+  Boolean(input.lowMid) && input.owner === 'noHome' && input.region === rules.lowMidLtv.region && input.annualIncome <= rules.lowMidLtv.maxIncome;
 
 const ORDER: LimitKind[] = ['ltv', 'cap', 'dsr', 'budget'];
 
@@ -72,7 +78,8 @@ const ORDER: LimitKind[] = ['ltv', 'cap', 'dsr', 'budget'];
  * 최종 한도 = min(LTV 한도, 시가별 총액 한도, 스트레스 DSR 한도), 100만원 단위 내림.
  */
 export function calcLoanLimit(input: BorrowerInput & { price: number }, rules: RuleSet): LoanLimitResult {
-  const ltvPct = rules.ltv[input.region][input.owner];
+  const base = rules.ltv[input.region][input.owner];
+  const ltvPct = lowMidOk(input, rules) && input.price <= rules.lowMidLtv.maxPrice ? Math.max(base, rules.lowMidLtv.pct) : base;
   const termYears = Math.max(1, Math.min(input.termYears, rules.maxTermYears[input.region]));
   const stressAddPct = mortgageStressAdd(input, rules);
   const dsrRatePct = input.ratePct + stressAddPct;

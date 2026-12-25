@@ -17,7 +17,7 @@ export function OwnershipPanel({ input, result }: { input: PurchaseInput; result
   const [loanBy, setLoanBy] = useKept<LoanBy>('names.loanBy', 'both', ['me', 'both', 'spouse']);
   const [years, setYears] = useKept('names.years', 10);
   const [resident, setResident] = useKept('holding.resident', true);
-  const [ratio] = useAssessedRatio();
+  const [ratio] = useAssessedRatio(result.price);
   const { growth } = useDecideShared();
   const x = useMemo(() => {
     const now = new Date();

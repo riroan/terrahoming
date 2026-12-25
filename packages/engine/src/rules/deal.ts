@@ -50,4 +50,6 @@ export const DEAL_RULES = {
    * (금융위 10·15 대책 FAQ, 2026.6.30 규제지역 추가 지정 FAQ. 직장·교육·봉양 같은 예외는 은행이 따로 본다)
    */
   jeonseLoanRecall: { regulatedAptOver: 30_000 },
+  /** 신용대출이 이 금액(만원)을 넘으면 받은 날부터 이 개월 안에 규제지역 집을 사지 못하고, 사면 대출을 갚아야 한다 (10·15 대책, 언론 보도 기준) */
+  creditLoanRecall: { over: 10_000, months: 12 },
 } as const;

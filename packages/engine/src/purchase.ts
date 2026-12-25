@@ -1,5 +1,5 @@
 import { purchaseCosts } from './costs';
-import { annualPayment, calcLoanLimit } from './loan';
+import { annualPayment, calcLoanLimit, lowMidOk } from './loan';
 import { monthlyAfterRateChange } from './rateShock';
 import type { PurchaseInput, PurchaseResult, RuleSet } from './types';
 
@@ -38,7 +38,9 @@ export function maxAffordablePrice(
 
   let best = 0;
   // 구간 경계마다 필요 현금이 뛰므로 경계로 나뉜 각 구간에서 따로 탐색하고 가장 큰 값을 고른다.
-  const bounds = [0, ...rules.capTiers.map(([p]) => p).filter((p): p is number => p !== null), upper];
+  const bounds = [0, ...rules.capTiers.map(([p]) => p), lowMidOk(input, rules) ? rules.lowMidLtv.maxPrice : null, upper]
+    .filter((p): p is number => p !== null && p <= upper)
+    .sort((a, b) => a - b);
   for (let i = 0; i < bounds.length - 1; i++) {
     let lo = bounds[i]!;
     let hi = bounds[i + 1]!;
@@ -58,11 +60,13 @@ export function maxAffordablePrice(
 }
 
 export interface PriceWall {
-  /** 총액 한도가 바뀌는 집값 (이 값까지는 살 수 있다) */
+  /** 한도가 바뀌는 집값 (이 값까지는 살 수 있다) */
   price: number;
-  /** 그 값까지의 총액 한도와 그 위의 총액 한도 */
-  capBelow: number;
-  capAbove: number;
+  /** 무엇이 줄어드나: 총액 한도(만원) 또는 LTV(%) */
+  kind: 'cap' | 'ltv';
+  /** 그 값까지의 한도와 그 위의 한도 */
+  below: number;
+  above: number;
   /** 바로 위 집값(100만원 비싼 집)을 사려면 있어야 하는 현금 */
   cashToPass: number;
 }
@@ -71,9 +75,12 @@ export interface PriceWall {
 export function priceWall(input: Omit<PurchaseInput, 'price'>, maxPrice: number, rules: RuleSet): PriceWall | null {
   const i = rules.capTiers.findIndex(([p]) => p === maxPrice);
   const next = rules.capTiers[i + 1];
-  if (i < 0 || !next || !rules.capRegions.includes(input.region)) return null;
+  const ltv = lowMidOk(input, rules) && maxPrice === rules.lowMidLtv.maxPrice;
+  if (!ltv && (i < 0 || !next || !rules.capRegions.includes(input.region))) return null;
   const cashToPass = calcPurchase({ ...input, price: maxPrice + 100 }, rules).cashNeeded;
   // 구간이 아니라 현금이 막고 있으면 (한 칸 위가 대출이 줄어 비싸진 게 아니면) 벽이 아니다
   if (cashToPass - calcPurchase({ ...input, price: maxPrice }, rules).cashNeeded < 1_000) return null;
-  return { price: maxPrice, capBelow: rules.capTiers[i]![1], capAbove: next[1], cashToPass };
+  return ltv
+    ? { price: maxPrice, kind: 'ltv', below: rules.lowMidLtv.pct, above: rules.ltv[input.region][input.owner], cashToPass }
+    : { price: maxPrice, kind: 'cap', below: rules.capTiers[i]![1], above: next![1], cashToPass };
 }

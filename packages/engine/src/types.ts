@@ -59,13 +59,15 @@ export interface RuleSet {
   sources: string[];
   /** 주택구입 목적 주담대 LTV (%) */
   ltv: Record<Region, Record<OwnerStatus, number>>;
+  /** 서민·실수요자 우대 LTV: 무주택 세대주이고 부부합산 소득과 집값이 이 이하면 이 지역에서 pct까지 */
+  lowMidLtv: { region: Region; pct: number; maxPrice: number; maxIncome: number };
   /** 시가 구간별 주담대 총액 한도. [시가 상한(포함), 한도] 오름차순, 마지막은 상한 없음(null) */
   capTiers: Array<[number | null, number]>;
   /** 총액 한도가 적용되는 지역 */
   capRegions: Region[];
   /** DSR 산정 시 인정하는 최장 만기 (년) */
   maxTermYears: Record<Region, number>;
-  /** DSR 심사 소득: 1년 새 이만큼(%) 넘게 오르면 최근 몇 년 평균으로 본다 (없으면 최근 1년 소득). 낮은 비율부터 */
+  /** DSR 심사 소득: 1년 새 이만큼(%) 넘게 오르면 최근 몇 년 평균으로 본다 (없으면 최근 1년 소득). 낮은 비율부터. 3년이면 2년 평균과 견줘 적은 쪽 */
   incomeAveraging?: Array<{ overPct: number; years: number }>;
   /** DSR 한도 (%) */
   dsrLimitPct: Record<Lender, number>;
@@ -84,7 +86,7 @@ export interface RuleSet {
   };
   /** 생애최초 취득세 감면 */
   /** 생애최초 취득세 감면. 인구감소지역은 한도가 더 크다 (2026.1.1부터) */
-  firstTimeTaxRelief: { maxPrice: number; maxRelief: number; maxReliefDepopulated?: number };
+  firstTimeTaxRelief: { maxPrice: number; maxRelief: number; maxReliefDepopulated?: number; /** 전용 60㎡ 이하 연립·다세대·도시형생활주택(아파트 제외): 집값이 이 이하면 이 한도까지 */ smallHome?: { maxRelief: number; maxPrice: Record<Region, number> } };
   /** 원문 대조가 끝나지 않은 값의 경로 */
   verify: VerifyPath[];
 }
@@ -92,6 +94,8 @@ export interface RuleSet {
 export interface BorrowerInput {
   region: Region;
   owner: OwnerStatus;
+  /** 무주택 세대주이고 부부합산 연소득이 서민·실수요자 기준 이하 (본인이 확인) */
+  lowMid?: boolean;
   /** 연소득 (세전, 만원). 최근 1년 */
   annualIncome: number;
   /** 그 전 1년의 연소득 (만원). 0이거나 없으면 크게 오르지 않은 것으로 본다 (DSR 심사 소득을 평균으로 보는 규칙용) */
@@ -123,6 +127,8 @@ export interface PurchaseInput extends BorrowerInput {
   over85: boolean;
   /** 인구감소지역 주택 (생애최초 취득세 감면 한도 300만) */
   depopulated?: boolean;
+  /** 전용 60㎡ 이하 연립·다세대·도시형생활주택 (생애최초 취득세 감면 한도 300만, 집값 상한 있음) */
+  smallHome?: boolean;
   /** 이사·입주 청소·간단한 수리 등 잔금 무렵 따로 드는 돈 (만원, 선택) */
   movingCost?: number;
   /** 인테리어: 부분·전체 수리 (평당 비용은 COST_RULES.interiorPerPyeong). 없으면 안 함 */

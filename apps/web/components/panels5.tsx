@@ -47,7 +47,7 @@ export function BudgetPanel({ input, result, rules, dualIncome = false }: { inpu
   const [saved, setSaved] = useState<BudgetSaved>({});
   const [mgmt, setMgmtRaw] = useState(25);
   // 보유 비용 탭에 넣은 나이·보유 기간(종부세 공제)을 같이 쓴다
-  const [ratio] = useAssessedRatio();
+  const [ratio] = useAssessedRatio(result.price);
   const [resident] = useKept('holding.resident', true);
   const [holdOpts, setHoldOpts] = useState({ age: 0, holdYears: 0 });
   useEffect(() => {
@@ -740,7 +740,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
 const FUNDPLAN_KEY = 'homeready.fundingPlan.v1';
 /** 내가 직접 넣는 칸 (예금·주담대·처분대금은 지금 조건으로 채운다) */
 const PLAN_FIELDS = [
-  ['stock', '자기자금', '주식·채권 매각대금', '주식 매도 확인서'],
+  ['stock', '자기자금', '주식·채권·코인 매각대금', '매도 확인서, 거래 내역'],
   ['gift', '자기자금', '증여·상속', '증여세 신고서 (부모님 지원 탭에서 세금을 미리 볼 수 있어요)'],
   ['otherCash', '자기자금', '현금 등 그 밖의 자금', '집에 둔 현금 등. 많으면 출처를 물어볼 수 있어요'],
   ['credit', '차입금', '신용대출 (집값에 쓸 것)', '대출 약정서'],
