@@ -54,3 +54,18 @@ test('저장해 둔 파일은 다시 써도 사라지지 않고, 쓴 것이 맨 
   await expect.poll(async () => (await list()).at(-1)).toBe(first);
   expect([...(await list())].sort()).toEqual([...before].sort());
 });
+
+test('처음 한 번 열어 본 뒤 바로 오프라인이 돼도 계산기가 움직인다', async ({ page, context }) => {
+  await page.goto('/');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  // 브라우저가 따로 받아 둔 것 말고 워커가 저장한 것만으로 열리는지 본다
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Network.clearBrowserCache');
+  await context.setOffline(true);
+  const next = await context.newPage();
+  await next.goto('/');
+  await next.getByRole('button', { name: /얼마짜리까지 되나/ }).first().click();
+  await expect(next.getByRole('button', { name: /얼마짜리까지 되나/ }).first()).toHaveAttribute('aria-pressed', 'true');
+  await context.setOffline(false);
+});

@@ -17,11 +17,23 @@ self.addEventListener('install', (e) => {
   // 로그인 전이면 '/'가 로그인 화면으로 넘어간다: 그 화면을 계산기 자리에 저장하지 않는다
   e.waitUntil(
     caches.open(SHELL)
-      .then((c) => fetch('/').then((res) => (storable(res) ? c.put('/', res) : undefined)))
+      .then((c) => fetch('/').then(async (res) => {
+        if (!storable(res)) return;
+        const html = await res.clone().text();
+        await c.put('/', res);
+        await saveFilesOf(html);
+      }))
       .catch(() => {})
       .then(() => self.skipWaiting()),
   );
 });
+
+/** 첫 방문 때는 워커가 켜지기 전에 스크립트를 이미 받아 저장되지 않는다: 계산기 화면이 쓰는 파일을 함께 저장해 곧바로 오프라인이 돼도 열리게 (브라우저가 갓 받아 둔 것이라 다시 내려받지 않는다) */
+async function saveFilesOf(html) {
+  const files = [...new Set(html.match(/\/_next\/static\/[\w\-./~%]+\.(?:js|css)/g))];
+  const cache = await caches.open(STATIC);
+  await Promise.all(files.map((f) => fetch(f).then((res) => (storable(res) ? safePut(cache, f, res) : undefined), () => {})));
+}
 
 self.addEventListener('activate', (e) => {
   const keep = new Set([SHELL, STATIC, DATA]);
@@ -118,8 +130,8 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.startsWith('/api/auth/')) return;
   if (req.mode === 'navigate') {
     // 주소의 ?gu= 같은 조건은 화면이 브라우저에서 읽으므로 화면마다 하나로 저장한다 (받아 둔 /map 이면 /map?gu=… 도 오프라인에서 열린다).
-    // 단지 페이지만 서버가 조건마다 다른 내용을 그리므로 주소 그대로 저장한다
-    e.respondWith(networkFirst(e, SHELL, url.pathname === '/complex' ? req : url.pathname, NAV_TIMEOUT));
+    // 단지 페이지만 서버가 조건마다 다른 내용을 그리므로 주소 그대로, 끝없이 쌓이지 않게 개수를 제한하는 쪽에 저장한다
+    e.respondWith(url.pathname === '/complex' ? networkFirst(e, DATA, req, NAV_TIMEOUT) : networkFirst(e, SHELL, url.pathname, NAV_TIMEOUT));
     return;
   }
   if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/fonts/')) {
