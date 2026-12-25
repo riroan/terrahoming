@@ -62,6 +62,26 @@ describe('세 낀 집 사기', () => {
       expect([moveOut, tenantPurchase(base, rules, { deposit: 50_000, balance, moveOut, monthlySaving: 0 }).asPurchaseLoan]).toEqual([moveOut, true]);
     }
   });
+  test('경계: 인테리어비도 들어갈 때 내고, 만기와 잔금이 같은 날이면 바로 이어지며, 보증금이 딱 1억이면 상한 탓이 아니다', () => {
+    const o = { deposit: 50_000, ...year, monthlySaving: 0 };
+    const full = calcPurchase({ ...base, interior: 'full', areaM2: 84 }, rules).costs.interior;
+    expect(full).toBeGreaterThan(0);
+    expect(tenantPurchase({ ...base, interior: 'full', areaM2: 84 }, rules, o).moveCosts).toBe(500 + full);
+    expect(tenantPurchase(base, rules, { ...o, balance: '2027-03-01', moveOut: '2027-03-01' })).toMatchObject({ leavesFirst: false, months: 0, monthlyToSave: null, asPurchaseLoan: true });
+    expect(tenantPurchase(base, rules, { ...o, balance: '2027-03-01', moveOut: '2027-03-31' }).monthlyToSave).not.toBeNull();
+    expect(tenantPurchase(base, rules, { ...o, deposit: DEAL_RULES.tenantReturnLoan.cap })).toMatchObject({ loan: 10_000, returnCapped: false });
+  });
+  test('경계: 잔금에 딱 맞거나 만원 안쪽으로 모자라면 살 수 있는 것으로 보고, 만원이 모자라면 알린다', () => {
+    const o = { deposit: 50_000, ...year, monthlySaving: 0 };
+    const need = 40_000 + closingCosts(base);
+    for (const cash of [need, need - 0.4]) {
+      const t = tenantPurchase({ ...base, cash }, rules, o);
+      expect(t.shortAtClosing).toBe(0);
+      expect(t.monthlyToSave).toBe(Math.ceil((40_500 - (cash - need)) / 12));
+    }
+    expect(tenantPurchase({ ...base, cash: need - 1 }, rules, o)).toMatchObject({ monthlyToSave: null });
+    expect(tenantPurchase({ ...base, cash: need - 1 }, rules, o).shortAtClosing).toBeCloseTo(1, 6);
+  });
   test('기준값', () => {
     expect(DEAL_RULES.tenantReturnLoan).toEqual({ purchaseWithinMonths: 3, cap: 10_000 });
   });

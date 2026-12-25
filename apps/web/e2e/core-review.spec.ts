@@ -110,3 +110,21 @@ test('지방에서 켠 유예 종료 가정은 서울로 바꾸면 쓰지 않는
   await expect(page.getByText(/발표 전 가정/)).toHaveCount(0);
   await expect(page.getByText(/2026년 하반기.*기준/).first()).toBeVisible();
 });
+
+test('정책대출: 신혼 맞벌이는 합산 소득을 넘어도 한 사람 소득으로 되고, 한도도 그 소득으로 본다', async ({ page }) => {
+  await open(page, calc({ region: 'metro', owner: 'firstTime', price: 60000, annualIncome: 11000 }, { province: 'incheon', district: '', household: { newlywed: true, newborn: false, dualIncome: false, netAssets: 30000 } }), 'policy');
+  const card = page.getByRole('tabpanel').getByRole('listitem').filter({ hasText: '보금자리론' }).first();
+  await expect(card).toContainText('맞벌이 중 한 사람이 7,000만원 이하면 돼요');
+  await page.getByRole('checkbox', { name: '맞벌이' }).check();
+  await page.locator('#lower-income').fill('4000');
+  await page.locator('#lower-income').blur();
+  await expect(card).toContainText('최대 4억 2,000만');
+  await expect(card).toContainText('연소득 7,000만인 사람이 혼자 빌리면 돼요');
+  const didimdol = page.getByRole('tabpanel').getByRole('listitem').filter({ hasText: '디딤돌 대출' }).first();
+  await expect(didimdol).toContainText('연소득 4,000만인 사람이 혼자 빌리면 돼요');
+  await expect(didimdol).toContainText('금리는 연 4.4%쯤으로 높아져요');
+  // 새로고침해도 남는다
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('#lower-income')).toHaveValue('4,000');
+});

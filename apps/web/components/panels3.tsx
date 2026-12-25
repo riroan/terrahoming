@@ -8,7 +8,7 @@ import { useToday } from '@/lib/useToday';
 import {
   DEAL_RULES,
   LEASE_RULES,
-  priceWall, type PriceWall, affordableByCash,
+  priceWall, type PriceWall, type RepaymentMethod, affordableByCash,
   affordableByRegion,
   DEFAULT_SCHEDULE,
   formatManwon as won,
@@ -110,6 +110,7 @@ export function RateShockPanel({ input, result }: { input: PurchaseInput; result
     () => rateShock(result.loan, input.ratePct, result.termYears, input.rateType, input.annualIncome),
     [result.loan, input.ratePct, result.termYears, input.rateType, input.annualIncome],
   );
+  const [method] = useKept<RepaymentMethod>('repay.method', 'equalPayment', ['equalPayment', 'equalPrincipal']);
   if (result.loan <= 0) return null;
   const maxBurden = Math.max(...s.rows.map((r) => r.monthly));
   return (
@@ -119,6 +120,7 @@ export function RateShockPanel({ input, result }: { input: PurchaseInput; result
           : s.resetYear === 0
             ? '변동형은 금리가 바뀌는 대로 월 상환액이 바로 바뀌어요.'
             : `${RATE_TYPE_NAME[input.rateType]}은 ${s.resetYear}년 뒤 남은 ${won(s.balanceAtReset)}에 새 금리가 붙어요.`}</Help></h3>
+      {method === 'equalPrincipal' && <p className="mt-1 text-[13px] text-mute">원리금균등으로 갚을 때 기준이에요.</p>}
       {s.resetYear !== null && s.resetYear > 0 && (
         <p className="mt-1 text-[13px] text-mute">{s.resetYear}년 고정이 끝난 뒤 남은 대출 {won(s.balanceAtReset)}에 새 금리가 붙을 때의 월 상환액이에요.</p>
       )}
@@ -171,6 +173,7 @@ export function PrepayPanel({ input, result }: { input: PurchaseInput; result: P
       }),
     [result.loan, input.ratePct, result.termYears, extra, lump, lumpYear, fee, free],
   );
+  const [method] = useKept<RepaymentMethod>('repay.method', 'equalPayment', ['equalPayment', 'equalPrincipal']);
   if (result.loan <= 0) return null;
   const saved = x.baseMonths - x.months;
   const years = x.baseBalances.length;
@@ -178,6 +181,7 @@ export function PrepayPanel({ input, result }: { input: PurchaseInput; result: P
   return (
     <div>
       <h3 className="flex items-center gap-0.5 text-base font-bold">더 갚으면<Help term="중도상환 계산">월 상환액은 그대로 두고 만기를 줄이는 방식으로 계산해요.</Help></h3>
+      {method === 'equalPrincipal' && <p className="mt-1 text-[13px] text-mute">원리금균등으로 갚을 때 기준이에요.</p>}
       <div className="mt-3 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div className="grid content-start gap-3">
           <MoneyInput id="pp-extra" label="매달 더 갚을 돈" value={extra} onChange={setExtra} steps={[10, 50]} help={<Help term="매달 더 갚을 돈">예시로 50만 원을 넣어 두었어요. 매달 여유 있게 더 낼 수 있는 금액으로 바꿔 보세요.</Help>} />
@@ -349,7 +353,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
       : []),
   ];
   const items: Item[] = input.presale ? [...presaleItems, ...after(0, 'moveIn')] : [
-    { id: 'budget', when: '계약 전', day: null, title: '예산과 대출 한도 확정', detail: '이 계산기로 한도·필요 현금을 정하고, 잔금 후 비상금이 남는지 확인해요.' },
+    { id: 'budget', when: '계약 전', day: null, title: '예산과 대출 한도 확정', detail: '이 계산기로 한도·필요 현금을 정하고, 잔금 후 비상금이 남는지 확인해요. 부부라면 누구 이름으로 살지도 정해요.' },
     { id: 'bank', when: '계약 전', day: null, title: '은행 2~3곳 대출 사전 상담', detail: '금리, 실제 한도, 금리 유형, 중도상환수수료를 비교해요. 소득 인정 방식에 따라 한도가 달라져요.' },
     ...(input.region === 'regulated'
       ? [{ id: 'permit', when: '계약 전', day: null, title: '토지거래허가구역인지 확인', detail: `허가구역 아파트는 계약 전에 구청 허가를 받아야 해요(업무일 ${DEAL_RULES.permit.reviewBusinessDays}일까지 걸려요). 허가받고 ${DEAL_RULES.permit.closeWithinMonths}개월 안에 잔금·등기를 마치고 들어가 2년 살아야 해요.${canDefer ? ` 세입자가 있는 집은 ${dayKo(defer.noHomeSince)}부터 계속 무주택이면 계약이 끝날 때까지 입주를 미룰 수 있어요 (${dayKo(defer.applyUntil)}까지 신청, 조건은 구청에서 확인).` : ' 그래서 새로 전세를 끼고 살 수 없어요.'}` }]

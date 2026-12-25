@@ -45,7 +45,7 @@ function savedMaxPrice(presale: boolean, region: Region): number {
   }
 }
 
-type SavedHousehold = { newlywed?: boolean; newborn?: boolean; dualIncome?: boolean; netAssets?: number | null; single?: boolean; age?: number };
+type SavedHousehold = { lowerIncome?: number; newlywed?: boolean; newborn?: boolean; dualIncome?: boolean; netAssets?: number | null; single?: boolean; age?: number };
 /** 구 시세 '예산 안의 단지'의 필요 현금·월 상환·정책대출 (계산기에 저장된 조건으로) */
 function savedEvaluate(): { evaluate: Evaluate; annualIncome: number | null } {
   const none: Evaluate = () => ({ cashGap: 0, monthly: 0, policy: [] });
@@ -64,7 +64,7 @@ function savedEvaluate(): { evaluate: Evaluate; annualIncome: number | null } {
         const r = calcPurchase({ ...input, region: MARKET_REGION, price, over85: areaM2 > 85, presale: undefined }, rules);
         const policy = checkPolicyLoans({
           owner: input.owner, region: MARKET_REGION, price, householdIncome: input.annualIncome,
-          newlywed: Boolean(h.newlywed), newborn: Boolean(h.newborn), dualIncome: Boolean(h.dualIncome),
+          newlywed: Boolean(h.newlywed), newborn: Boolean(h.newborn), dualIncome: Boolean(h.dualIncome), lowerIncome: h.lowerIncome,
           netAssets: h.netAssets ?? Math.max(0, input.cash), areaM2, singleAge: h.single && !h.newlywed ? (h.age ?? 0) : undefined,
         }).filter((p) => p.eligible).map((p) => p.product.name);
         return { cashGap: r.cashGap, monthly: r.monthlyPayment, policy };

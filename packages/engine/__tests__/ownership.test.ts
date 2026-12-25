@@ -1,4 +1,4 @@
-import { capitalGainsOnSale, GIFT_2026, holdingTax, jointHoldingTax, jointSaleTax, ownershipCompare, TAX_2026, TAX_2027_PROVISIONAL, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL, type OwnershipInput } from '../src';
+import { capitalGainsOnSale, GIFT_2026, holdingTax, jointHoldingTax, jointSaleTax, ownershipCompare, progressive, TAX_2026, TAX_2027_PROVISIONAL, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL, type OwnershipInput } from '../src';
 
 const all = [TAX_2026, TAX_2027_PROVISIONAL, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL];
 const live = { resident: true, holdYears: 0 };
@@ -79,5 +79,43 @@ describe('단독·공동명의 비교', () => {
     expect(r.single.total).toBeCloseTo(r.single.holding + r.single.sale + r.single.gift.tax, 6);
     expect(r.jointSaves).toBeCloseTo(r.single.total - r.joint.total, 6);
     expect(r.salePrice).toBeCloseTo(250_000 * 1.04 ** 5, 4);
+  });
+  test('보유세는 산 해부터 n번, 해마다 그 해 규칙·집값·나이·보유 기간으로 낸다', () => {
+    const rules = [TAX_2026, TAX_2027_PROVISIONAL, TAX_2028_PROVISIONAL];
+    const r = ownershipCompare({ ...base, price: 300_000, years: 3, priceGrowthPct: 5, age: 58, holdingRules: (k) => rules[k]! });
+    const each = (f: typeof holdingTax | typeof jointHoldingTax) =>
+      rules.reduce((sum, rule, k) => {
+        const opts = { age: 58 + k, holdYears: k, resident: true };
+        const v = (f as typeof jointHoldingTax)(300_000 * 1.05 ** k, 69, rule, opts, 50);
+        return sum + (typeof v === 'number' ? v : (v as { total: number }).total);
+      }, 0);
+    expect(r.single.holding).toBeCloseTo(each(holdingTax), 6);
+    expect(r.joint.holding).toBeCloseTo(each(jointHoldingTax), 6);
+    // 나이를 넣으면 세액공제가 붙어 단독 보유세가 준다 (60살이 되는 셋째 해)
+    expect(r.single.holding).toBeLessThan(ownershipCompare({ ...base, price: 300_000, years: 3, priceGrowthPct: 5, holdingRules: (k) => rules[k]! }).single.holding);
+  });
+  test('10년 거주 큰 기본공제는 두 사람이 각자 쓰고, 보유 기간보다 긴 거주 기간은 보유 기간까지만 본다', () => {
+    const lr = TAX_2029_PROVISIONAL.capitalGains.longResident!;
+    const at = (years: number, salePrice = lr.maxSalePrice, resideYears = years) => {
+      const s = { salePrice, acquisitionCost: 80_000, holdYears: years, resideYears, adjustedAtPurchase: true, loanBalance: 0 };
+      const one = capitalGainsOnSale(s, TAX_2029_PROVISIONAL);
+      return { s, one, joint: jointSaleTax(s, TAX_2029_PROVISIONAL, 50) };
+    };
+    const hand = (one: ReturnType<typeof capitalGainsOnSale>, basic: number) => {
+      const cap = TAX_2029_PROVISIONAL.capitalGains.ltdMaxAmount!;
+      const g = one.taxableGain / 2;
+      const b = Math.max(0, g - Math.min((g * one.ltdPct) / 100, cap / 2) - basic);
+      return progressive(b, TAX_2029_PROVISIONAL.capitalGains.brackets) * 2 * 1.1;
+    };
+    const ten = at(lr.minResideYears);
+    expect(ten.joint).toBeCloseTo(hand(ten.one, lr.basicDeduction), 6);
+    const nine = at(lr.minResideYears - 1, lr.maxSalePrice, 30);
+    expect(nine.joint).toBeCloseTo(hand(nine.one, 250), 6);
+    const dear = at(lr.minResideYears, lr.maxSalePrice + 1);
+    expect(dear.joint).toBeCloseTo(hand(dear.one, 250), 6);
+    // 공제 한도에 걸리는 큰 차익
+    const huge = at(12, 900_000);
+    expect(huge.joint).toBeCloseTo(hand(huge.one, 250), 4);
+    expect((huge.one.taxableGain * huge.one.ltdPct) / 100).toBeGreaterThan(TAX_2029_PROVISIONAL.capitalGains.ltdMaxAmount!);
   });
 });

@@ -68,3 +68,24 @@ test('빚 정리: DSR이 막을 때만 주담대 한도도 는다고 말한다',
   expect(readiness(dsr, byDsr)).toMatchObject({ stage: 1, debtLimits: true });
   expect(readiness(dsr, byDsr).next).toContain('한도도 늘어나요');
 });
+
+test('한도 늘리기(얼마짜리까지): 갚는 돈만큼 현금이 줄어 LTV에 막히는 집은 대출이 덜 는다', () => {
+  // 현금이 집값을 정하는(LTV) 무주택: 신용대출을 갚으면 현금이 줄어 대출은 오히려 준다 → 방법에 나오지 않는다
+  const x = { ...seoul, owner: 'noHome' as const, annualIncome: 15_000, cash: 30_000, creditBalance: 5_000 };
+  const { price: _p, ...rest } = x;
+  const base = maxAffordablePrice(rest, R);
+  expect(base.binding).toBe('ltv');
+  const ids = findLevers({ ...x, price: base.price }, R, true).map((l) => l.id);
+  expect(ids).not.toContain('repayCredit');
+  expect(ids).not.toContain('halfCredit');
+});
+
+test('한도 늘리기: 신용대출 절반 갚기는 2,000만부터, 만기는 최대보다 짧을 때만', () => {
+  const dsr = { ...seoul, price: 120_000, annualIncome: 6_000 };
+  const ids = (x: PurchaseInput) => findLevers(x, R).map((l) => l.id);
+  expect(ids({ ...dsr, creditBalance: 2_000 })).toContain('halfCredit');
+  expect(ids({ ...dsr, creditBalance: 1_999 })).not.toContain('halfCredit');
+  expect(ids(dsr)).not.toContain('repayCredit');
+  expect(ids({ ...dsr, termYears: 20 })).toContain('longerTerm');
+  expect(ids({ ...dsr, termYears: R.maxTermYears.regulated })).not.toContain('longerTerm');
+});

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
+import { useOtherTab } from '@/lib/otherTab';
 import { typeLabel } from './presaleStage';
 import {
   SUBSCRIPTION_SCORE,
@@ -214,7 +215,7 @@ const SUB_EMPTY: SubState = { age: null, married: false, marriedYears: null, dep
 /** knownAge: 정책대출 탭에서 이미 넣은 만 나이 (청약 나이가 비어 있으면 채워 둔다) */
 export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {}) {
   const [v, setV] = useState<SubState>(SUB_EMPTY);
-  useEffect(() => {
+  const read = () => {
     let next = SUB_EMPTY;
     try {
       const raw = localStorage.getItem(SUB_KEY);
@@ -224,9 +225,11 @@ export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {
     }
     if (next.age === null && knownAge) next = { ...next, age: knownAge };
     setV(next);
-    // 처음 열 때 한 번만 채운다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  };
+  // 처음 열 때 한 번만 채운다
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(read, []);
+  useOtherTab(SUB_KEY, read);
   const set = <K extends keyof SubState>(k: K, x: SubState[K]) => {
     const next = { ...v, [k]: x };
     setV(next);
@@ -287,10 +290,10 @@ export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {
     : [];
   const tips: string[] = [];
   if (s) {
-    if (s.homeless < 32) tips.push(`무주택 기간 점수는 1년마다 2점씩 올라요 (지금 ${s.homelessYearsCounted.toFixed(0)}년 인정, ${soldBefore ? '집을 판 날부터' : '미혼이면 만 30세부터'} 세어요).`);
+    if (s.homeless < 32) tips.push(`무주택 기간 점수는 1년마다 2점씩 올라요 (지금 ${Math.floor(s.homelessYearsCounted)}년 인정, ${soldBefore ? '집을 판 날부터' : '미혼이면 만 30세부터'} 세어요).`);
     if (s.account + s.spouseBonus < 17) tips.push('청약통장은 해지하지 말고 유지하세요. 1년마다 1점씩 올라요.');
     if (s.total < 40) tips.push('지금 점수로는 가점제 당첨이 어려워요. 추첨제 물량이나 생애최초·신혼부부 특별공급(소득·자산 기준과 추첨)을 함께 노려 보세요.');
-    if (married && !spouseAccount) tips.push('배우자 청약통장 기간도 절반(최대 3점)까지 더해져요.');
+    if (married && !spouseAccount && s.account < 17) tips.push('배우자 청약통장 기간도 절반(최대 3점)까지 더해져요.');
   }
   const num = (k: 'age' | 'marriedYears' | 'dependents' | 'account' | 'spouseAccount' | 'homelessYears', round: boolean) => ({
     value: v[k],

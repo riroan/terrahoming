@@ -73,6 +73,12 @@ export function dropMapRent() {
   if (cur.fromMap) setDecideShared({ deposit: null, monthlyRent: 0 });
 }
 
+export function getDecideShared(): DecideShared {
+  if (!blocked) loaded = false;
+  load();
+  return cur;
+}
+
 export function useDecideShared(): DecideShared {
   return useSyncExternalStore(
     subscribe,

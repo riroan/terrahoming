@@ -5,7 +5,7 @@ import { formatManwon as won, GIFT_2026, holdingRulesOn, ownershipCompare, taxRu
 import { setDecideShared, useDecideShared } from '@/lib/decideShared';
 import { useKept } from '@/lib/kept';
 import { Check, savedHoldingAge, useAssessedRatio } from './panels2';
-import { Help, MoneyInput, NumberInput, Select } from './ui';
+import { Help, MoneyInput, NumberInput, Select, YEARLY_MAX } from './ui';
 
 const LOAN_BY = { me: 0, both: 50, spouse: 100 } as const;
 type LoanBy = keyof typeof LOAN_BY;
@@ -22,7 +22,7 @@ export function OwnershipPanel({ input, result }: { input: PurchaseInput; result
   const x = useMemo(() => {
     const now = new Date();
     return ownershipCompare({
-      price: result.price, costs: result.costs.total - result.costs.interior, loan: result.loan, sharePct: share, spouseCash, spouseLoanPct: LOAN_BY[loanBy], years, priceGrowthPct: growth,
+      price: result.price, costs: result.costs.total - result.costs.interior - result.costs.moving, loan: result.loan, sharePct: share, spouseCash, spouseLoanPct: LOAN_BY[loanBy], years, priceGrowthPct: growth,
       assessedRatioPct: ratio, resident, adjusted: input.region === 'regulated', age: savedHoldingAge() ?? undefined,
       holdingRules: (k) => holdingRulesOn(now, k), saleRules: taxRulesOn(new Date(now.getFullYear() + years, now.getMonth(), now.getDate())),
     });
@@ -57,7 +57,7 @@ export function OwnershipPanel({ input, result }: { input: PurchaseInput; result
         {result.loan > 0 && <Select id="nm-loan" label="대출은 누가 갚나" value={loanBy} onChange={(v) => setLoanBy(v as LoanBy)} options={[['both', '둘이 반씩'], ['me', '나 혼자'], ['spouse', '배우자 혼자']]} />}
         <div className="grid grid-cols-2 gap-3">
           <NumberInput id="nm-years" label="파는 때" unit="년 뒤" value={years} step={1} onChange={(v) => setYears(Math.max(1, Math.min(30, Math.round(v))))} />
-          <NumberInput id="nm-growth" label="집값 상승률" unit="%/년" value={growth} step={0.5} min={-20} onChange={(v) => setDecideShared({ growth: v })} />
+          <NumberInput id="nm-growth" max={YEARLY_MAX} label="집값 상승률" unit="%/년" value={growth} step={0.5} min={-20} onChange={(v) => setDecideShared({ growth: v })} />
         </div>
         <Check id="nm-res" label="들어가 살아요" checked={resident} onChange={setResident} />
       </div>

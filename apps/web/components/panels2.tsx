@@ -6,6 +6,8 @@ import {
   LEASE_RULES,
   annualPayment,
   checkPolicyLoans,
+  POLICY_PRODUCTS,
+  type TaxRules,
   policyIncomeCap,
   POLICY_DTI_PCT,
   formatManwon as won,
@@ -18,7 +20,6 @@ import {
   TAX_2029_PROVISIONAL,
   capitalGainsOnSale,
   holdingRulesOn,
-  taxRulesOn,
   YEAR_END_RULES,
   type PurchaseInput,
   type PurchaseResult,
@@ -59,7 +60,11 @@ export interface Household {
   single?: boolean;
   /** 단독세대주일 때 만 나이 */
   age?: number;
+  /** 맞벌이 둘 중 적은 쪽 연소득 */
+  lowerIncome?: number;
 }
+/** 신혼 합산 소득 상한: 이보다 많으면 한 사람 소득을 물어본다 */
+const NEWLYWED_INCOME = Math.min(...POLICY_PRODUCTS.flatMap((p) => (p.income.oneSpouse && p.income.newlywed ? [p.income.newlywed] : [])));
 export const DEFAULT_HOUSEHOLD: Household = { newlywed: false, newborn: false, dualIncome: false, netAssets: null };
 /** 정책대출 심사에 넘길 단독세대주 나이 (신혼이면 해당 없음) */
 /** 나이를 아직 안 넣었으면 0으로 본다 (만 30세 조건에 걸려 '해당 안 됨'으로 나온다) */
@@ -73,7 +78,7 @@ export function PolicyPanel({ input, result, household, onHousehold, onTryPrice 
   /** 집값 상한 때문에 안 되는 상품을 그 상한 가격으로 계산해 보기 */
   onTryPrice?: (price: number) => void;
 }) {
-  const { newlywed, newborn, dualIncome } = household;
+  const { newlywed, newborn, dualIncome, lowerIncome } = household;
   const netAssets = household.netAssets ?? Math.max(0, input.cash);
   const set = (p: Partial<Household>) => onHousehold({ ...household, ...p });
   const singleAge = singleAgeOf(household);
@@ -87,12 +92,13 @@ export function PolicyPanel({ input, result, household, onHousehold, onTryPrice 
         newlywed,
         newborn,
         dualIncome,
+        lowerIncome,
         netAssets,
         // '전용 85㎡ 초과'를 켰으면 85㎡ 넘는 집으로 본다
         areaM2: input.over85 ? 85.01 : undefined,
         singleAge,
       }),
-    [input.owner, input.region, input.price, input.annualIncome, newlywed, newborn, dualIncome, netAssets, input.over85, singleAge],
+    [input.owner, input.region, input.price, input.annualIncome, newlywed, newborn, dualIncome, lowerIncome, netAssets, input.over85, singleAge],
   );
   // 집값만 낮추면 되는 상품: 상한 가격으로 다시 보면 해당되는 경우
   const priceOnly = useMemo(() => {
@@ -101,15 +107,15 @@ export function PolicyPanel({ input, result, household, onHousehold, onTryPrice 
       if (c.eligible || !(c.priceLimit < input.price)) continue;
       const again = checkPolicyLoans({
         owner: input.owner, region: input.region, price: c.priceLimit, householdIncome: input.annualIncome,
-        newlywed, newborn, dualIncome, netAssets, areaM2: input.over85 ? 85.01 : undefined, singleAge,
+        newlywed, newborn, dualIncome, lowerIncome, netAssets, areaM2: input.over85 ? 85.01 : undefined, singleAge,
       }).find((x) => x.product.id === c.product.id);
       if (again?.eligible) out.add(c.product.id);
     }
     return out;
-  }, [checks, input.owner, input.region, input.price, input.annualIncome, newlywed, newborn, dualIncome, netAssets, input.over85, singleAge]);
+  }, [checks, input.owner, input.region, input.price, input.annualIncome, newlywed, newborn, dualIncome, lowerIncome, netAssets, input.over85, singleAge]);
   // 상품 한도는 되지만 소득으로 보면(DTI) 그만큼 안 나올 수 있다
   const years = Math.min(input.termYears, 30);
-  const incomeCap = (c: (typeof checks)[number]) => policyIncomeCap(input.annualIncome, input.otherAnnualDebt + (input.creditBalance * input.creditRatePct) / 100, c.product.typicalRatePct, years);
+  const incomeCap = (c: (typeof checks)[number]) => policyIncomeCap(c.applicantIncome ?? input.annualIncome, input.otherAnnualDebt + (input.creditBalance * input.creditRatePct) / 100, c.ratePct, years);
   const loanOf = (c: (typeof checks)[number]) => Math.min(c.amount, incomeCap(c));
   const best = checks.filter((c) => c.eligible).sort((a, b) => loanOf(b) - loanOf(a) || b.amount - a.amount)[0];
   const byIncome = best ? incomeCap(best) : 0;
@@ -124,6 +130,11 @@ export function PolicyPanel({ input, result, household, onHousehold, onTryPrice 
         <Check id="nb" label="2년 안에 출산(입양)" checked={newborn} onChange={(v) => set({ newborn: v })} />
         {newborn && <p className="-mt-1 mb-1 pl-8 text-[13px] text-mute">출산 예정이면 아이가 태어난 뒤에 신청할 수 있어요. 잔금일을 출산 뒤로 잡을 수 있는지 확인하세요.</p>}
         <Check id="di" label="맞벌이" checked={dualIncome} onChange={(v) => set({ dualIncome: v })} />
+        {newlywed && dualIncome && input.annualIncome > NEWLYWED_INCOME && (
+          <div className="mb-1 pl-8">
+            <MoneyInput id="lower-income" label="둘 중 적은 쪽 연소득" value={lowerIncome ?? null} onChange={(v) => set({ lowerIncome: v })} onClear={() => set({ lowerIncome: undefined })} required showMissing steps={[100, 1_000]} />
+          </div>
+        )}
         {!newlywed && <Check id="single" label="미혼 1인 가구 (단독세대주)" checked={Boolean(household.single)} onChange={(v) => set({ single: v })} />}
         {!newlywed && household.single && (
           <div className="mb-1 pl-8">
@@ -191,11 +202,16 @@ export function PolicyPanel({ input, result, household, onHousehold, onTryPrice 
                   ))}
                 </ul>
               )}
+              {c.applicantIncome !== undefined && (
+                <p className="mt-1.5 text-sm">
+                  합산 소득은 넘지만 연소득 <b className="num">{won(c.applicantIncome)}</b>인 사람이 혼자 빌리면 돼요. 한도도 그 소득으로만 봐요.{c.ratePct > c.product.typicalRatePct && ` 금리는 연 ${c.ratePct}%쯤으로 높아져요.`}
+                </p>
+              )}
               {c.eligible && c.amount > 0 && loanOf(c) <= 0 && c !== best && <p className="mt-1.5 text-sm font-bold text-brick">지금 소득으로는(DTI {POLICY_DTI_PCT}%) 받기 어려워요.</p>}
               {c.eligible && loanOf(c) > 0 && (() => {
                 const loan = loanOf(c);
                 // 정책대출은 은행 주담대와 함께 받을 수 없어 이 대출만 쓴다고 본다
-                const monthly = annualPayment(loan, c.product.typicalRatePct, years) / 12;
+                const monthly = annualPayment(loan, c.ratePct, years) / 12;
                 const cash = Math.max(0, input.price - loan) + result.costs.total;
                 // 화면에 보이는 반올림 값끼리 뺀다 (53만 → 48만이 −4만으로 보이지 않게)
                 const dCash = Math.round(cash) - Math.round(result.cashNeeded);
@@ -215,7 +231,7 @@ export function PolicyPanel({ input, result, household, onHousehold, onTryPrice 
                         </span>
                       );
                     })()}
-                    <span className="block text-[13px] text-mute">괄호는 지금 계산(일반 주담대)과의 차이 · 연 {c.product.typicalRatePct}% {years}년 원리금균등 가정</span>
+                    <span className="block text-[13px] text-mute">괄호는 지금 계산(일반 주담대)과의 차이 · 연 {c.ratePct}% {years}년 원리금균등 가정</span>
                   </p>
                 );
               })()}
@@ -275,17 +291,16 @@ export const DEFAULT_SALE: SaleState = {
   missing: ['acquisitionCost', 'holdYears', 'resideYears'],
 };
 
-export function SalePanel({ sale, result, onChange }: { sale: SaleState; result: SaleResult; onChange: (s: SaleState) => void }) {
+export function SalePanel({ sale, result, rules: now, onChange }: { sale: SaleState; result: SaleResult; /** 파는 날의 세금 규칙 */ rules: TaxRules; onChange: (s: SaleState) => void }) {
   // 값을 넣으면 그 칸은 '넣지 않음'에서 뺀다
   const set = <K extends keyof SaleState>(k: K, v: SaleState[K]) => onChange({ ...sale, [k]: v, missing: sale.missing?.filter((m) => m !== k) });
   const missing = sale.missing ?? [];
   const isMissing = (k: SaleField) => missing.includes(k);
   const clear = (k: SaleField) => () => onChange({ ...sale, missing: [...missing.filter((m) => m !== k), k] });
-  const now = taxRulesOn();
   const cg = now.capitalGains;
   // 장기보유특별공제가 2028·2029년에 거주 중심으로 바뀐다: 그때 팔면 달라지는 세금 (보유·거주 기간과 값은 그대로 두고 비교)
   const later = missing.length > 0 || result.totalTax === 0 ? [] : ([['2028년에', TAX_2028_PROVISIONAL], ['2029년부터', TAX_2029_PROVISIONAL]] as const)
-    .filter(([, r]) => r !== now)
+    .filter(([, r]) => r !== now && now !== TAX_2029_PROVISIONAL)
     .map(([when, r]) => [when, capitalGainsOnSale(sale, r)] as const);
   const laterMatters = later.some(([, r]) => r.totalTax - result.totalTax >= 1);
   return (

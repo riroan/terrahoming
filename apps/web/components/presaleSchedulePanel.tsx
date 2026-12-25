@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { addMonths, DEAL_RULES, formatManwon as won, presaleSchedule, type MiddleWay, type PresaleStep, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
+import { DEAL_RULES, formatManwon as won, presaleSchedule, type MiddleWay, type PresaleStep, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
 import { useKept } from '@/lib/kept';
+import { presaleDays, usePresaleTerms } from '@/lib/presaleTerms';
 import { downloadIcs, type DayEvent } from './ics';
 import { addDays as addDealDays, loadDealDates, saveDealDates } from '@/lib/dealDates';
 import { SaleTiming, type SaleTimingValue } from './SaleTiming';
@@ -23,12 +24,7 @@ const paidWith = (s: PresaleStep) => [s.fromLoan > 0 && `대출 ${won(s.fromLoan
 /** 분양(청약)으로 살 때 돈 내는 일정: 계약금 → 중도금 여러 회 → 입주 때 잔금 */
 export function PresaleSchedulePanel({ input, result, lateCash = 0, saleCash = 0 }: { input: PurchaseInput; result: PurchaseResult; lateCash?: number; saleCash?: number }) {
   const [saleTiming, setSaleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
-  const [depositPct, setDeposit] = useKept('presale.deposit', DEAL_RULES.presaleDepositPct);
-  const [middlePct, setMiddle] = useKept('presale.middle', DEAL_RULES.presaleMiddlePct);
-  const [way, setWay] = useKept<MiddleWay>('presale.way', 'deferred', WAYS.map(([v]) => v));
-  // 손대지 않으면 지역을 따라간다 (규제지역은 분양가의 40%까지)
-  const usualLoanPct = DEAL_RULES.presaleMiddleLoanPct[input.region];
-  const [loanPct, setLoanPct] = useKept('presale.loanPct', usualLoanPct);
+  const { depositPct, setDeposit, middlePct, setMiddle, way, setWay, loanPct, setLoanPct } = usePresaleTerms(input.region);
   const [contract, setContract] = useState('');
   const [moveIn, setMoveIn] = useState('');
   useEffect(() => {
@@ -37,10 +33,8 @@ export function PresaleSchedulePanel({ input, result, lateCash = 0, saleCash = 0
     setMoveIn(d.moveIn);
   }, []);
 
-  const usual = contract ? new Date(`${addMonths(contract, DEAL_RULES.presaleTimeline.untilMoveIn)}T00:00:00`) : null;
   const gap = contract && moveIn ? Math.round((Date.parse(moveIn) - Date.parse(contract)) / 86_400_000) : null;
-  // 입주일을 모르거나 계약일보다 앞서면 흔한 기간으로 본다
-  const days = gap !== null && gap > 0 ? gap : contract && usual ? Math.round((Date.parse(iso(usual)) - Date.parse(contract)) / 86_400_000) : 913;
+  const days = presaleDays(contract, moveIn);
   const cash = input.cash - (saleTiming === 'buyFirst' ? saleCash : 0);
   const late = lateCash + (saleTiming === 'sellFirst' ? saleCash : 0);
   const s = useMemo(() => presaleSchedule(result, cash, { days, depositPct, middlePct, way, ratePct: input.ratePct, loanPct }, late), [result, cash, days, depositPct, middlePct, way, loanPct, input.ratePct, late]);

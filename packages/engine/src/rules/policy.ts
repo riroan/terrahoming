@@ -8,7 +8,17 @@ export interface PolicyProduct {
   name: string;
   provider: string;
   /** 부부합산 연소득 상한 */
-  income: { base: number; firstTime?: number; newlywed?: number; dualIncome?: number };
+  income: {
+    base: number;
+    firstTime?: number;
+    newlywed?: number;
+    dualIncome?: number;
+    /**
+     * 신혼 맞벌이가 합산 상한을 넘어도 한 사람 소득이 이 이하면 그 사람이 신청할 수 있다 (2026.10.19 신청분부터, '결혼 페널티' 완화).
+     * 상환 능력(DTI)은 신청하는 사람 소득으로만 본다. ratePct: 이 길로 받을 때 금리가 따로 높으면 그 가정 금리
+     */
+    oneSpouse?: { limit: number; ratePct?: number };
+  };
   /** 주택가격 상한 */
   priceLimit: { base: number; newlywed?: number };
   /** 대출 한도 */
@@ -62,7 +72,8 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     id: 'didimdol',
     name: '디딤돌 대출',
     provider: '주택도시기금',
-    income: { base: 6_000, firstTime: 7_000, newlywed: 8_500 },
+    // 한 사람 기준이면 만기별 최고 금리에 0.3%p를 더한다 (기금 공지 2026.10.16을 옮긴 2차 자료, 원문 대조 전)
+    income: { base: 6_000, firstTime: 7_000, newlywed: 8_500, oneSpouse: { limit: 6_000, ratePct: 4.4 } },
     priceLimit: { base: 50_000, newlywed: 60_000 },
     cap: { base: 20_000, firstTime: 24_000, newlywed: 32_000 },
     netAssetLimit: PURCHASE_NET_ASSET,
@@ -80,7 +91,8 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     id: 'bogeumjari',
     name: '보금자리론',
     provider: '한국주택금융공사',
-    income: { base: 7_000, newlywed: 8_500 },
+    // 한 사람 7,000만: 한국주택금융공사 2026.9.28 발표 (언론 보도 다수)
+    income: { base: 7_000, newlywed: 8_500, oneSpouse: { limit: 7_000 } },
     priceLimit: { base: 60_000 },
     // 생애최초 4.2억 (다자녀·전세사기 피해자 4억은 화면에서 묻지 않아 뺐다)
     cap: { base: 36_000, firstTime: 42_000 },
@@ -89,7 +101,7 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     // 2026년 12월 아낌e-보금자리론 연 5.0~5.3% (우대금리 최대 1.0%p 별도), 2026년 여섯 번 인상 (언론 보도)
     rateNote: '연 4%대 후반~5%대 고정금리 (2026년 12월, 우대금리 별도)',
     typicalRatePct: 5.0,
-    notes: ['처분조건부 1주택도 가능', '만기까지 고정금리'],
+    notes: ['처분조건부 1주택도 가능', '만기까지 고정금리', '신혼은 자녀가 하나면 합산 9,000만, 둘이면 1억까지'],
     officialSite: '한국주택금융공사 (hf.go.kr)',
   },
 ];

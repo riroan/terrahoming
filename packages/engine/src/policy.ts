@@ -15,6 +15,8 @@ export interface HouseholdInput {
   newborn: boolean;
   /** 맞벌이 */
   dualIncome: boolean;
+  /** 맞벌이 둘 중 적은 쪽 연소득 (모르면 비워 둔다). 신혼은 합산 상한을 넘어도 한 사람 기준으로 될 수 있다 */
+  lowerIncome?: number;
   /** 가구 순자산 (부동산·금융자산 − 부채) */
   netAssets: number;
   /** 전용면적 (㎡). 모르면 비워 두고 면적 조건은 따지지 않는다 */
@@ -36,6 +38,10 @@ export interface PolicyCheck {
   /** 대출 가능액 = min(상품 한도, 매매가 × LTV), 자격이 없으면 0 */
   amount: number;
   ltvPct: number;
+  /** 합산 소득은 넘지만 한 사람 소득으로 되는 경우: 신청하는 사람의 연소득 (상환 능력도 이 소득으로만 본다) */
+  applicantIncome?: number;
+  /** 계산에 쓸 가정 금리 */
+  ratePct: number;
 }
 
 /**
@@ -74,7 +80,20 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
 
     if (p.noHomeOnly && !noHome) reasons.push('무주택 가구만 신청할 수 있어요');
     if (p.requiresNewborn && !h.newborn) reasons.push('2년 안에 출산(입양)한 가구만 신청할 수 있어요');
-    if (h.householdIncome > incomeLimit) reasons.push(`${h.singleAge !== undefined && !h.newlywed ? '소득이' : '부부합산 소득이'} ${won(incomeLimit)}원을 넘어요`);
+    const one = h.newlywed ? p.income.oneSpouse : undefined;
+    let applicantIncome: number | undefined;
+    if (h.householdIncome > incomeLimit) {
+      const over = `${h.singleAge !== undefined && !h.newlywed ? '소득이' : '부부합산 소득이'} ${won(incomeLimit)}원을 넘어요`;
+      if (!one) reasons.push(over);
+      else if (!h.dualIncome || h.lowerIncome === undefined) reasons.push(`${over} (맞벌이 중 한 사람이 ${won(one.limit)}원 이하면 돼요)`);
+      else {
+        const lower = Math.min(h.lowerIncome, h.householdIncome / 2);
+        const higher = h.householdIncome - lower;
+        if (lower > one.limit) reasons.push(`부부합산 소득이 ${won(incomeLimit)}원을, 한 사람 소득도 ${won(one.limit)}원을 넘어요`);
+        // 둘 다 되면 소득이 많은 쪽이 신청하는 편이 한도에 유리하다
+        else applicantIncome = higher <= one.limit ? higher : lower;
+      }
+    }
     if (h.price > priceLimit) reasons.push(`집값이 ${won(priceLimit)}원을 넘어요`);
     if (maxArea !== undefined && h.areaM2 !== undefined && h.areaM2 > maxArea) reasons.push(`전용 ${maxArea}㎡ 이하만 가능해요`);
     // 신청하는 해의 상한 (아직 모르는 해는 가장 가까운 앞 해 것으로)
@@ -83,6 +102,6 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
 
     const eligible = reasons.length === 0;
     const amount = eligible ? Math.floor(Math.min(cap, (h.price * ltvPct) / 100) / 100) * 100 : 0;
-    return { product: p, eligible, reasons, incomeLimit, priceLimit, maxAreaM2: maxArea, amount, ltvPct };
+    return { product: p, eligible, reasons, incomeLimit, priceLimit, maxAreaM2: maxArea, amount, ltvPct, applicantIncome: eligible ? applicantIncome : undefined, ratePct: (applicantIncome !== undefined && one?.ratePct) || p.typicalRatePct };
   });
 }

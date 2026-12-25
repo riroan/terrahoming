@@ -73,6 +73,8 @@ export function tenantPurchase(input: PurchaseInput, rules: RuleSet, o: TenantPu
   const capped = !asPurchaseLoan && rules.capRegions.includes(input.region);
   const loan = Math.min(limit, capped ? cap : Infinity, Math.floor(deposit / 100) * 100);
 
+  // 화면이 만원까지만 보이니 만원이 안 되는 차이는 모자란 것으로 보지 않는다
+  const lack = (v: number) => (v < 0.5 ? 0 : v);
   const cashAtMove = deposit + moveCosts - loan;
   const left = input.cash - cashAtClosing;
   const late = Math.max(0, o.lateCash ?? 0);
@@ -81,7 +83,7 @@ export function tenantPurchase(input: PurchaseInput, rules: RuleSet, o: TenantPu
     leavesFirst: o.moveOut < o.balance,
     deposit,
     cashAtClosing,
-    shortAtClosing: Math.max(0, -left),
+    shortAtClosing: lack(-left),
     months,
     saved,
     asPurchaseLoan,
@@ -89,8 +91,8 @@ export function tenantPurchase(input: PurchaseInput, rules: RuleSet, o: TenantPu
     returnCapped: capped && loan === cap && Math.min(limit, deposit) > cap,
     moveCosts,
     cashAtMove,
-    shortAtMove: Math.max(0, gap - saved),
-    monthlyToSave: left < 0 || months < 1 ? null : Math.max(0, Math.ceil(gap / months)),
+    shortAtMove: lack(gap - saved),
+    monthlyToSave: lack(-left) > 0 || months < 1 ? null : Math.ceil(lack(gap) / months),
     monthlyPayment: annualPayment(loan, input.ratePct, r.termYears) / 12,
     totalOwn: cashAtClosing + cashAtMove,
     vacant: { own: r.cashNeeded, loan: r.loan },

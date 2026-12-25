@@ -59,7 +59,7 @@ export interface MapBasis {
   /** 매매가를 뺀 계산 입력 (cash는 보증금·판 돈을 더한 값) */
   input: Omit<PurchaseInput, 'price'>;
   rulesId: string;
-  household?: { newlywed?: boolean; newborn?: boolean; dualIncome?: boolean; netAssets?: number | null; single?: boolean; age?: number };
+  household?: { lowerIncome?: number; newlywed?: boolean; newborn?: boolean; dualIncome?: boolean; netAssets?: number | null; single?: boolean; age?: number };
 }
 
 /** 저장된 조건 (없거나 필수 칸이 비었으면 null). 소득 0은 대출 없이 현금으로 사는 조건으로 본다 (빈칸이면 계산기가 저장하지 않는다) */

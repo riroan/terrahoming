@@ -4,6 +4,7 @@ import { cliffText } from '@/lib/cliffText';
 import { useOtherTab } from '@/lib/otherTab';
 import { useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
+import type { SaleTimingValue } from './SaleTiming';
 import {
   compareLoanOffers,
   COST_RULES,
@@ -750,6 +751,7 @@ type PlanKey = (typeof PLAN_FIELDS)[number][0];
 
 export function FundingPlanPanel({ input, result, saleCash, leaseDeposit }: { input: PurchaseInput; result: PurchaseResult; saleCash: number; leaseDeposit: number }) {
   const [vals, setVals] = useState<Partial<Record<PlanKey, number>>>({});
+  const [saleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
   const read = () => {
     try {
       const raw = JSON.parse(localStorage.getItem(FUNDPLAN_KEY) ?? 'null') as Record<string, unknown> | null;
@@ -774,8 +776,10 @@ export function FundingPlanPanel({ input, result, saleCash, leaseDeposit }: { in
   const price = result.price;
   // 매매가 중 대출이 아닌 부분을 내 돈으로 채운다
   const need = Math.max(0, price - result.loan);
-  const disposal = Math.min(saleCash + leaseDeposit, need);
   const entered = PLAN_FIELDS.reduce((n, [k]) => n + v(k), 0);
+  // 먼저 사고 나중에 팔면 판 돈은 이 집 잔금에 쓰지 못한다. 직접 넣은 돈이 있으면 처분대금은 남은 만큼만
+  const saleOut = saleTiming === 'buyFirst' && saleCash > 0;
+  const disposal = Math.min((saleOut ? 0 : saleCash) + leaseDeposit, Math.max(0, need - entered));
   // 예금은 남은 부분을 채운다고 보고, 내가 가진 예금(보유 현금에서 판 돈·보증금을 뺀 것)과 비교한다
   const deposit = Math.max(0, need - disposal - entered);
   const myDeposit = Math.max(0, input.cash - saleCash - leaseDeposit);
@@ -834,6 +838,7 @@ export function FundingPlanPanel({ input, result, saleCash, leaseDeposit }: { in
         ) : (
           <p className="mt-2 text-sm text-ok">합계가 매매가와 같아요.</p>
         )}
+        {saleOut && <p className="mt-2 text-[13px] text-mute">기존 집 판 돈 {won(saleCash)}은 뺐어요 (돈 내는 일정에서 &lsquo;먼저 사고 나중에 팔기&rsquo;를 골랐어요).</p>}
         <p className="mt-3 text-[13px] text-mute">
           계획서에는 매매가만 적어요. 부대비용 {won(result.costs.total)}은 따로 현금이 있어야 해요.
         </p>

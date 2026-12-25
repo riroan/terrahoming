@@ -335,7 +335,7 @@ export function buyVsInvest(r: PurchaseResult, i: BuyVsInvestInput, taxRules: Ta
   let crossIdx = -1;
   for (let k = points.length - 1; k >= 1 && points[k]!.buy >= points[k]!.invest; k--) crossIdx = k;
   return {
-    shortfall: Math.max(0, r.cashNeeded - i.cash),
+    shortfall: r.cashNeeded - i.cash < 0.5 ? 0 : r.cashNeeded - i.cash,
     buy: end.buy,
     invest: end.invest,
     buyAdvantage: end.buy.net - end.invest.net,

@@ -31,6 +31,7 @@ import { Help, LineChart, NumberInput, MoneyInput, Select, field, labelCls, YEAR
 import { downloadIcs, type DayEvent } from './ics';
 import { RATE_TYPE_NAME, addDealDays, fmtDealDate, isWeekend, loadDealDates, saveDealDates, type CurrentHome } from './panels3';
 import { PresaleSchedulePanel } from './presaleSchedulePanel';
+import type { SaleState } from './panels2';
 import { SaleTiming, type SaleTimingValue } from './SaleTiming';
 import { useJson } from './marketData';
 
@@ -851,6 +852,8 @@ export interface Scenario {
   district: string;
   /** effectiveInput.cash에 들어 있는 돌려받을 보증금 */
   leaseDeposit?: number;
+  /** 판 돈·보증금을 더하기 전의 보유 현금과 기존 집 (예전에 저장한 조건에는 없다) */
+  own?: { cash: number; sale?: SaleState };
 }
 
 export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemove }: {
