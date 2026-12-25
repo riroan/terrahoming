@@ -44,3 +44,10 @@ export function parseManwon(text: string): number | null {
     return parts.reduce((sum, m) => sum + Number(m[1]) * (m[2] === '천' ? 1000 : m[2] === '백' ? 100 : 1), 0) / 10_000;
   return parts.reduce((sum, m) => sum + Number(m[1]) * (m[2] ? KO_UNITS[m[2]]! : 1), 0);
 }
+
+/** 정수 %로 반올림하되, 기준과 같아 보이면 소수 한 자리로 어느 쪽인지 드러낸다 (35.4%가 '35%, 기준 초과'로, 99.6%가 '100%, 부족'으로 보이지 않게) */
+export function pctBeside(pct: number, limit: number): string {
+  const tenths = Number((pct * 10).toFixed(6));
+  if (Math.round(pct) !== limit || tenths === limit * 10) return `${Math.round(pct)}%`;
+  return `${((pct > limit ? Math.ceil(tenths) : Math.floor(tenths)) / 10).toFixed(1)}%`;
+}

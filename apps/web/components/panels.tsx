@@ -976,7 +976,7 @@ function ReverseJeonse({ deposit, home }: { deposit: number; home: CurrentHome }
   }, [home.name]);
   const lawd = LAWD_CODES[home.district];
   const load = useJson<{ bench: { median: number; samples: number; windowMonths: number; scope: keyof typeof SCOPE_NAME; ambiguous?: { count: number; names: string[] } } | null }>(
-    lawd && home.areaM2 > 0 ? `/api/market/jeonse-check?lawd=${lawd}&area=${Math.round(home.areaM2)}${name.trim() ? `&name=${encodeURIComponent(name.trim())}` : ''}` : null,
+    lawd && home.areaM2 > 0 ? `/api/market/jeonse-check?lawd=${lawd}&area=${home.areaM2}${name.trim() ? `&name=${encodeURIComponent(name.trim())}` : ''}` : null,
   );
   if (!load || load.state === 'loading') return <p className="mb-4 text-sm text-mute">주변 전세 시세를 불러오는 중…</p>;
   if (load.state !== 'ok' || !load.data.bench) return <p className="mb-4 text-sm text-mute">주변 전세 자료가 없어 보증금 점검을 못 했어요.</p>;

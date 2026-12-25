@@ -1069,6 +1069,10 @@ test('돈 내는 일정: 지금 사는 집 주변 신규 전세가 보증금의 
   );
   await page.locator('#home-name').fill('현대');
   await expect(note.getByText(/단지가 5곳\(상계동 현대1차, 상계동 현대2차, 하계동 현대 등\)이라/)).toBeVisible();
+  // 60.4㎡를 60으로 보내면 60㎡ 이하 전세와 비교된다
+  const exact = page.waitForRequest((r) => r.url().includes('jeonse-check') && new URL(r.url()).searchParams.get('area') === '60.4');
+  await page.locator('#home-area').fill('60.4');
+  await exact;
   await page.locator('#home-name').fill('래미안');
   // 다시 열어도 지금 사는 집이 남는다
   await page.reload();

@@ -1,4 +1,4 @@
-import { formatManwon as won, type ComplexAreaStat } from '@terrahoming/engine';
+import { formatManwon as won, pctBeside, type ComplexAreaStat } from '@terrahoming/engine';
 
 /**
  * 면적별 매매·전세 중앙값 표 (단지 페이지, 지도 단지 카드). 서버 화면에서도 쓰므로 훅을 쓰지 않는다.
@@ -32,7 +32,7 @@ export function AreaTable({ areas, maxPrice = 0, caption }: { areas: ComplexArea
             <td className="py-1.5 pl-2 text-right">{price(a.sale, a.saleCount, a.sale != null && maxPrice > 0 && a.sale <= maxPrice)}</td>
             <td className="py-1.5 pl-2 text-right">{price(a.jeonse, a.jeonseCount)}</td>
             <td className={`py-1.5 pl-2 text-right ${a.sale && a.jeonse && a.jeonse / a.sale >= 0.8 ? 'font-bold text-brick' : ''}`}>
-              {a.sale && a.jeonse ? `${Math.round((a.jeonse / a.sale) * 100)}%` : '–'}
+              {a.sale && a.jeonse ? pctBeside((a.jeonse / a.sale) * 100, 80) : '–'}
             </td>
           </tr>
         ))}

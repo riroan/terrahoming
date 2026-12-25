@@ -21,7 +21,7 @@ export {
 } from './costs';
 export { calcPurchase, maxAffordablePrice, presalePlan } from './purchase';
 export { priceCliffs, type PriceCliff } from './cliffs';
-export { comma, comma2, formatManwon, parseManwon } from './format';
+export { comma, comma2, formatManwon, parseManwon, pctBeside } from './format';
 export { REGULATED_AREAS, PROVINCES, GYEONGGI_OTHER, LOCAL_AREAS, regionOf, districtsOf, placeOf, type Province } from './areas';
 export { findLevers, type Lever } from './levers';
 export { leaseTiming, type LeaseTiming } from './lease';

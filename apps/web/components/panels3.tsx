@@ -18,6 +18,7 @@ import {
   type Readiness,
   type ReadinessStage,
   type RuleSet,
+  pctBeside,
 } from '@terrahoming/engine';
 import { Help, LineChart, MoneyInput, NumberInput, focusNext, span } from './ui';
 
@@ -40,7 +41,7 @@ export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onFor
         <p className="text-sm text-mute">
           내 집 준비 단계 <b className="num text-ink">{r.stage}/5</b>
         </p>
-        <p className="text-[13px] text-mute">필요 현금의 {r.cashProgressPct.toFixed(0)}% 확보</p>
+        <p className="text-[13px] text-mute">필요 현금의 {pctBeside(r.cashProgressPct, 100)} 확보</p>
       </div>
       <ol className="mt-2 grid grid-cols-5 gap-1.5" aria-hidden>
         {stages.map((s) => (
@@ -127,7 +128,7 @@ export function RateShockPanel({ input, result }: { input: PurchaseInput; result
               <div className={`h-full rounded ${r.burdenPct > 40 ? 'bg-brick' : r.deltaPct === 0 ? 'bg-ink' : 'bg-ink/35'}`} style={{ width: `${(r.monthly / maxBurden) * 100}%` }} />
             </div>
             <span className="num text-right">
-              {won(r.monthly)} <span className="text-mute">{Number.isFinite(r.burdenPct) ? `${r.burdenPct.toFixed(0)}%` : ''}</span>
+              {won(r.monthly)} <span className="text-mute">{Number.isFinite(r.burdenPct) ? pctBeside(r.burdenPct, 40) : ''}</span>
             </span>
           </div>
         ))}

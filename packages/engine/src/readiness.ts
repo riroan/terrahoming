@@ -1,5 +1,5 @@
 import type { PurchaseInput, PurchaseResult } from './types';
-import { formatManwon } from './format';
+import { formatManwon, pctBeside } from './format';
 
 export type ReadinessStage = 1 | 2 | 3 | 4 | 5;
 
@@ -65,7 +65,7 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
       id: 'seed',
       label: '필요 현금의 절반 이상',
       ok: cashProgressPct >= 50,
-      detail: `필요 현금의 ${cashProgressPct.toFixed(0)}%를 모았어요.`,
+      detail: `필요 현금의 ${pctBeside(cashProgressPct, 50)}를 모았어요.`,
     },
     {
       id: 'cash',
@@ -83,13 +83,13 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
       id: 'burden',
       label: `월 상환 ≤ 월소득 ${maxBurden}%`,
       ok: burden <= maxBurden,
-      detail: r.loan <= 0 ? '대출이 없어 갚을 돈이 없어요.' : Number.isFinite(burden) ? `지금 월소득의 ${burden.toFixed(0)}%예요.` : '소득이 없어요.',
+      detail: r.loan <= 0 ? '대출이 없어 갚을 돈이 없어요.' : Number.isFinite(burden) ? `지금 월소득의 ${pctBeside(burden, maxBurden)}예요.` : '소득이 없어요.',
     },
     {
       id: 'shock',
       label: '금리 2%p 올라도 월소득 40% 이내',
       ok: burdenShock <= 40,
-      detail: r.loan <= 0 ? '대출이 없어 갚을 돈이 없어요.' : Number.isFinite(burdenShock) ? `그때 월소득의 ${burdenShock.toFixed(0)}%예요.` : '소득이 없어요.',
+      detail: r.loan <= 0 ? '대출이 없어 갚을 돈이 없어요.' : Number.isFinite(burdenShock) ? `그때 월소득의 ${pctBeside(burdenShock, 40)}예요.` : '소득이 없어요.',
     },
   ];
   const ok = (id: ReadinessCheck['id']) => checks.find((c) => c.id === id)!.ok;

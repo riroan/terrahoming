@@ -34,6 +34,7 @@ import {
   type RateType,
   COST_RULES,
   DEAL_RULES,
+  pctBeside,
 } from '@terrahoming/engine';
 import { Help, MoneyInput, NumberInput, Select, districtOptions, panel, YEARLY_MAX, focusNext } from './ui';
 import { BuyVsInvestPanel } from './panelInvest';
@@ -1301,7 +1302,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               ['월 상환액', won(result.monthlyPayment), ''],
               ['금리 +2%p면 월 상환', won(result.monthlyPaymentPlus2), ''],
               // 준비 점검(월소득 대비 부담)을 통과하지 못하면 빨갛게
-              ['월 상환 ÷ 월소득', `${burden.toFixed(0)}%`, ready.checks.find((c) => c.id === 'burden')?.ok === false ? 'text-brick' : ''],
+              ['월 상환 ÷ 월소득', pctBeside(burden, 35), ready.checks.find((c) => c.id === 'burden')?.ok === false ? 'text-brick' : ''],
               ['스트레스 가산', `+${result.stressAddPct.toFixed(2)}%p`, ''],
             ].map(([k, v, tone]) => (
               <div key={k} className="rounded-xl bg-stone/70 px-2.5 py-2.5 sm:px-3">
