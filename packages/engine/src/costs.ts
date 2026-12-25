@@ -14,8 +14,8 @@ export function basicAcquisitionRatePct(price: number): number {
   const a = COST_RULES.acquisition;
   if (price <= a.flatUpTo) return a.flatPct;
   if (price > a.topOver) return a.topPct;
-  const pct = ((price / 10_000) * 2) / 3 - 3;
-  return Math.round(pct * 100) / 100;
+  // 한 번만 나눠서 반올림한다: 억으로 먼저 나누면 8억 5,575만 원처럼 딱 2.705%인 값이 2.70499…가 되어 2.7%로 내려간다
+  return Math.round((price * 2) / 300 - 300) / 100;
 }
 
 /**
