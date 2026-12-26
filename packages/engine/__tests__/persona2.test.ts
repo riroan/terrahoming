@@ -172,7 +172,7 @@ test('기다리는 사이 지방 유예가 끝나면 그 규칙으로 본다', (
 
 describe('아직 안 판 기존 집', () => {
   const sale = { salePrice: 85_000, acquisitionCost: 42_600, holdYears: 11, resideYears: 11, adjustedAtPurchase: false, loanBalance: 11_000 };
-  const home = { sale, ratePct: 3.9, termYears: 17 };
+  const home = { sale, ratePct: 3.9, termYears: 17, livingThere: true };
   const x: PurchaseInput = { ...base, owner: 'oneHomeDispose', price: 130_000, cash: 18_000 + capitalGainsOnSale(sale).netProceeds, annualIncome: 11_000 };
   test('지금 값은 매도 계산과 같고, 집값을 따라 오르며 대출은 준다', () => {
     expect(oldHomeNet(home, 5, 0)).toBeCloseTo(capitalGainsOnSale(sale).netProceeds, 6);
@@ -181,6 +181,11 @@ describe('아직 안 판 기존 집', () => {
     expect(y5).toBeGreaterThan(99_000);
     expect(y5).toBeLessThan(100_000);
     expect(oldHomeNet({ ...home, gainUnknown: true }, 5, 17 * 12)).toBeGreaterThan(180_000);
+  });
+  test('살고 있지 않으면 기다려도 거주 기간은 늘지 않는다', () => {
+    const away = { sale: { salePrice: 100_000, acquisitionCost: 50_000, holdYears: 5, resideYears: 0, adjustedAtPurchase: true, loanBalance: 0 }, ratePct: 0, termYears: 20, livingThere: false };
+    expect(oldHomeNet(away, 0, 24)).toBeCloseTo(capitalGainsOnSale({ ...away.sale, holdYears: 7 }).netProceeds, 6);
+    expect(oldHomeNet({ ...away, livingThere: true }, 0, 24)).toBeGreaterThan(oldHomeNet(away, 0, 24) + 10_000);
   });
   test('집값만 오르고 저축이 없어도 판 돈이 같이 오른다', () => {
     const plan = { monthlySaving: 0, annualReturnPct: 0, priceGrowthPct: 5, incomeGrowthPct: 0 };

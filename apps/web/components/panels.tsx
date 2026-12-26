@@ -215,9 +215,11 @@ function DealSchedule({ input, result, lateCash = 0, saleCash = 0, oldLoan = 0, 
     setHomeRaw(d.home);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsPermit(input)]);
+  /** 날짜를 고치는 동안 잠깐 빈 값 (다 지우고 나가면 기본 날짜로 돌아간다) */
+  const [contractText, setContractText] = useState<string | null>(null);
   const setContractDate = (v: string) => {
     saveDealDates({ contract: v });
-    // 지우면 위 결과처럼 기본 날짜로 본다
+    setContractText(null);
     setContract(loadDealDates(input).contract);
   };
   const setBalanceDays = (v: number) => {
@@ -265,7 +267,7 @@ function DealSchedule({ input, result, lateCash = 0, saleCash = 0, oldLoan = 0, 
             계약일 (예정)
             <Help term="계약일">넣지 않으면 2주 뒤, 허가를 받아야 하는 규제지역은 4주 뒤로 봐요. '매수 절차'와 같은 날짜를 써요.</Help>
           </label>
-          <input id="sch-contract" type="date" value={contract ?? ''} onChange={(e) => setContractDate(e.target.value)} className={`${field} w-full`} />
+          <input id="sch-contract" type="date" value={contractText ?? contract ?? ''} onChange={(e) => (e.target.value ? setContractDate(e.target.value) : setContractText(''))} onBlur={() => contractText === '' && setContractDate('')} className={`${field} w-full`} />
         </div>
         <NumberInput
           id="bal"
@@ -982,7 +984,7 @@ export interface Scenario {
   /** effectiveInput.cash에 들어 있는 돌려받을 보증금 */
   leaseDeposit?: number;
   /** 판 돈·보증금을 더하기 전의 보유 현금과 기존 집 (예전에 저장한 조건에는 없다) */
-  own?: { cash: number; sale?: SaleState; /** 정책대출로 저장했을 때 가구 조건과 직접 넣은 금리 (안 넣었으면 없음) */ household?: Household; policyRate?: number; /** 부모님 지원 */ parents?: ParentsCash };
+  own?: { cash: number; /** 먼저 살 때 더한 기존 집 대출을 뺀 '기타 대출 연 원리금' */ otherAnnualDebt?: number; sale?: SaleState; /** 정책대출로 저장했을 때 가구 조건과 직접 넣은 금리 (안 넣었으면 없음) */ household?: Household; policyRate?: number; /** 부모님 지원 */ parents?: ParentsCash };
 }
 
 export function ComparePanel({ scenarios, current, rules, leaseLate, buyFirst, onSave, onLoad, onRemove }: {

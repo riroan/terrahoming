@@ -374,13 +374,19 @@ test('갈아타기, 먼저 사기: 기존 집 대출 원리금을 한 번에 더
   const p = page.getByRole('tabpanel');
   await expect(p.getByText(/기존 집을 먼저 팔 때 기준이에요/)).toBeVisible();
   await expect(page.getByLabel('자산 준비 단계')).toContainText('늦게 들어올 돈 포함');
-  const note = page.getByText(/원리금\(연 .+쯤, 금리 3\.9%·남은 17년으로 어림\)도 DSR에 들어가요/);
-  await expect(note).toContainText('더하면 한도가 줄어요');
-  await page.getByRole('button', { name: '더하기', exact: true }).click();
-  await expect(page.getByText(/에 더하면 한도가 줄어요/)).toHaveCount(0);
-  const other = await page.evaluate((k) => (JSON.parse(localStorage.getItem(k)!) as { input: { otherAnnualDebt: number } }).input.otherAnnualDebt, V);
-  expect(other).toBeGreaterThan(850);
-  expect(other).toBeLessThan(950);
+  await expect(page.getByText(/원리금\(연 .+쯤, 금리 3\.9%·남은 17년으로 어림\)도 DSR에 들어가요/)).toBeVisible();
+  const loan = page.getByRole('region', { name: '계산 결과' }).getByText(/^주담대 /);
+  const before = await loan.textContent();
+  await page.getByRole('button', { name: '넣어서 계산' }).click();
+  await expect(loan).not.toHaveText(before!);
+  await expect(page.locator('#other')).toHaveValue('0');
+  // 다시 먼저 파는 것으로 바꾸면 그 원리금은 빠진다
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await page.getByRole('tab', { name: '돈 내는 일정' }).click();
+  await page.getByRole('radio', { name: /먼저 팔고/ }).check();
+  await expect(loan).toHaveText(before!);
+  await page.getByRole('radio', { name: /먼저 사고 나중에 팔기/ }).check();
+  await expect(loan).not.toHaveText(before!);
   await page.getByLabel('도구 묶음').getByRole('button', { name: '살 준비' }).click();
   await page.getByRole('tab', { name: '매수 절차' }).click();
   await expect(p.getByText(/2년\(기존 집이 규제지역이 아니면 3년\) 안에 팔아야/)).toBeVisible();
@@ -402,6 +408,8 @@ test('자금조달계획서: 먼저 팔아도 계약금은 내 예금에서 나�
 test('공유 링크: 날짜를 안 넣은 사람이 보내면 받는 사람 날짜를 지우지 않고, 지금 대출 금리·기간은 같이 간다', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page, { [V]: TRADE(), 'homeready.tools.v1': JSON.stringify({ 'moveup.rate': 3.9, 'moveup.term': 17 }) });
+  // 매수 절차를 열기만 해도 기본 일수가 저장된다
+  await page.evaluate(() => localStorage.setItem('homeready.checklist.v1', JSON.stringify({ balanceDays: 60, done: {} })));
   await page.getByRole('button', { name: '조건 링크 복사' }).click();
   const link = await page.evaluate(() => navigator.clipboard.readText());
   await page.evaluate(() => {
@@ -414,4 +422,21 @@ test('공유 링크: 날짜를 안 넣은 사람이 보내면 받는 사람 날�
   await expect(page.locator('#price')).toHaveValue('130,000');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.checklist.v1')!))).toMatchObject({ contract: '2027-01-20', leaseEnd: '2027-04-10', balanceDays: 75 });
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.tools.v1')!))).toMatchObject({ 'moveup.rate': 3.9, 'moveup.term': 17 });
+});
+
+test('공유 링크로 처음 온 사람이 되돌리면 빠른 시작으로 돌아가고 예시값을 저장하지 않는다', async ({ page, context, browser }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page, { [V]: saved(), 'homeready.checklist.v1': JSON.stringify({ contract: '2027-03-02' }) });
+  await page.getByRole('button', { name: '조건 링크 복사' }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const other = await browser.newContext();
+  const q = await other.newPage();
+  await q.goto(link);
+  await q.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(q.locator('#price')).toHaveValue('60,000');
+  await q.getByRole('status').getByRole('button', { name: '되돌리기' }).click();
+  await expect(q.locator('#qs-cash')).toBeVisible();
+  await q.reload();
+  await expect(q.locator('#qs-cash')).toBeVisible();
+  await other.close();
 });

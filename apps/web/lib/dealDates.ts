@@ -89,8 +89,8 @@ export function sharedDates(v: unknown = rawDates()): SharedDates | null {
   if (!v || typeof v !== 'object') return null;
   const d = v as Record<string, unknown>;
   const n = Number(d.balanceDays);
-  const out = { contract: day(d.contract), leaseEnd: day(d.leaseEnd), presaleContract: day(d.presaleContract), moveIn: day(d.moveIn), balanceDays: n >= 30 && n <= 180 ? Math.round(n) : 0 };
-  // 넣은 날짜가 하나도 없으면 받는 사람 날짜를 건드리지 않는다
+  const out = { contract: day(d.contract), leaseEnd: day(d.leaseEnd), presaleContract: day(d.presaleContract), moveIn: day(d.moveIn), balanceDays: n >= 30 && n <= 180 && n !== DEFAULT_SCHEDULE.balanceDays ? Math.round(n) : 0 };
+  // 매수 절차를 열기만 해도 기본 일수가 저장되니 그것만으로는 넣은 것으로 보지 않는다. 넣은 날짜가 하나도 없으면 받는 사람 날짜를 건드리지 않는다
   return Object.values(out).some(Boolean) ? out : null;
 }
 /** 받은 날짜를 넣는다. 돌려주는 함수를 부르면 넣기 전으로 돌아간다 */
@@ -98,7 +98,8 @@ export function putSharedDates(d: SharedDates): () => void {
   const b = rawDates();
   // 되돌릴 때 그사이 체크한 매수 절차 등은 두고 날짜만 돌린다
   const before = Object.fromEntries(['contract', 'leaseEnd', 'presaleContract', 'moveIn', 'balanceDays', 'presaleId'].map((k) => [k, b[k] ?? (k === 'balanceDays' ? 0 : '')])) as Partial<DealDates>;
-  saveDealDates({ ...d, presaleId: '' });
+  // 보낸 사람이 비워 둔 칸으로 받는 사람 날짜를 지우지 않는다
+  saveDealDates({ ...Object.fromEntries(Object.entries(d).filter(([, v]) => v)), ...(d.presaleContract || d.moveIn ? { presaleId: '' } : {}) });
   return () => saveDealDates(before);
 }
 

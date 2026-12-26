@@ -14,7 +14,10 @@ export interface OldHome {
   /** 남은 대출의 금리(%)와 남은 기간(년): 기다리는 사이 갚아 나간다 */
   ratePct: number;
   termYears: number;
-  tax?: TaxRules;
+  /** m개월 뒤 양도세 규칙 */
+  taxAt?: (month: number) => TaxRules;
+  /** 지금 그 집에 살고 있는지. 아니면 기다려도 거주 기간이 늘지 않는다 */
+  livingThere: boolean;
 }
 
 /** m개월 뒤에 팔면 손에 남는 돈: 집값이 오르고 대출은 원리금균등으로 줄고 보유·거주 기간이 는다 */
@@ -25,8 +28,8 @@ export function oldHomeNet(h: OldHome, growthPct: number, m: number): number {
   const left = i === 0 ? h.sale.loanBalance - pay * m : h.sale.loanBalance * Math.pow(1 + i, m) - (pay * (Math.pow(1 + i, m) - 1)) / i;
   const y = m / 12;
   return capitalGainsOnSale(
-    { ...h.sale, salePrice, acquisitionCost: h.gainUnknown ? salePrice : h.sale.acquisitionCost, holdYears: h.sale.holdYears + y, resideYears: h.sale.resideYears + y, loanBalance: m >= h.termYears * 12 ? 0 : Math.max(0, left) },
-    h.tax,
+    { ...h.sale, salePrice, acquisitionCost: h.gainUnknown ? salePrice : h.sale.acquisitionCost, holdYears: h.sale.holdYears + y, resideYears: h.sale.resideYears + (h.livingThere ? y : 0), loanBalance: m >= h.termYears * 12 ? 0 : Math.max(0, left) },
+    h.taxAt?.(m),
   ).netProceeds;
 }
 
