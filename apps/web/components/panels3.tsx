@@ -1,7 +1,8 @@
 'use client';
 
 import { limitJosa, limitName, policyProduct } from '@/lib/policyLoan';
-import { DEAL_DATES_KEY as CHECK_KEY, addDays, loadDealDates } from '@/lib/dealDates';
+import { usePresaleTerms } from '@/lib/presaleTerms';
+import { DEAL_DATES_KEY as CHECK_KEY, addDays, loadDealDates, needsPermit } from '@/lib/dealDates';
 import { useOtherTab } from '@/lib/otherTab';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKept } from '@/lib/kept';
@@ -12,6 +13,7 @@ import {
   LEASE_RULES,
   priceWall, type PriceWall, type RepaymentMethod, affordableByCash,
   affordableByRegion,
+  regionTerm,
   DEFAULT_SCHEDULE,
   formatManwon as won,
   prepay,
@@ -260,7 +262,7 @@ const fmtFar = (d: Date) => {
 };
 
 export { addDays as addDealDays, fmtFar as fmtDealDate, isWeekend };
-export { DEAL_DATES_EVENT, loadDealDates, saveDealDates, type CurrentHome } from '@/lib/dealDates';
+export { DEAL_DATES_EVENT, loadDealDates, needsPermit, saveDealDates, type CurrentHome } from '@/lib/dealDates';
 
 export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput; /** 돌려받을 전·월세 보증금이 있는지 (없으면 보증금·이사 날짜 항목을 뺀다) */ renting?: boolean }) {
   const todayIso = useToday();
@@ -283,7 +285,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
       const raw = localStorage.getItem(CHECK_KEY);
       if (raw) {
         const s = JSON.parse(raw) as { contract?: string; balanceDays?: number; presaleContract?: string; done?: Record<string, boolean> };
-        const d = loadDealDates();
+        const d = loadDealDates(input);
         setContract(d.contract);
         setPsContract(d.presaleContract);
         setOwnPs(Boolean(s.presaleContract));
@@ -298,12 +300,13 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
       /* 무시 */
     }
     if (!localStorage.getItem(CHECK_KEY)) {
-      setContract(loadDealDates().contract);
+      setContract(loadDealDates(input).contract);
       setPsContract(loadDealDates().presaleContract);
     }
     setLoaded(true);
   };
-  useEffect(read, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(read, [needsPermit(input)]);
   useOtherTab(CHECK_KEY, read);
   useEffect(() => {
     if (!loaded) return;
@@ -328,17 +331,18 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   const canDefer = input.owner !== 'oneHomeDispose' && todayIso <= defer.applyUntil;
   // 계약은 허가 뒤에 하므로 계약일부터 넉 달이면 이미 늦다
   const lateForPermit = input.region === 'regulated' && B >= DEAL_RULES.permit.closeWithinMonths * 30;
-  const presaleDeposit = Math.round((input.price * DEAL_RULES.presaleDepositPct) / 100);
+  const terms = usePresaleTerms(input.region);
+  const presaleDeposit = Math.round((input.price * terms.depositPct) / 100);
   const visit = DEAL_RULES.presaleVisit;
   const policy = policyProduct(input.policyLoan?.id);
   const sellFirst = input.owner === 'oneHomeDispose' && saleTiming === 'sellFirst';
   const presaleItems: Item[] = [
     { id: 'p-notice', when: '접수 전', day: null, title: '공고문에서 조건 확인', detail: '당첨 발표일과 계약일, 계약금 비율, 중도금 대출 이자를 누가 내는지, 전매 제한과 실거주 의무, 재당첨 제한을 봐요.' },
-    { id: 'p-cash', when: '접수 전', day: null, title: '계약금 마련', detail: `흔한 비율(${DEAL_RULES.presaleDepositPct}%)이면 ${won(presaleDeposit)}이에요. 당첨되고 계약을 포기해도 쓴 청약통장은 다시 못 쓰고, 재당첨 제한을 받을 수 있어요.` },
+    { id: 'p-cash', when: '접수 전', day: null, title: '계약금 마련', detail: `${terms.depositPct === DEAL_RULES.presaleDepositPct ? '흔한 비율' : '일정에 넣은 비율'}(${terms.depositPct}%)이면 ${won(presaleDeposit)}이에요. 당첨되고 계약을 포기해도 쓴 청약통장은 다시 못 쓰고, 재당첨 제한을 받을 수 있어요.` },
     { id: 'p-docs', when: '당첨 후', day: null, title: '자격 서류 제출', detail: '무주택 기간, 부양가족, 소득을 서류로 확인해요. 신청 때 적은 것과 다르면 당첨이 취소될 수 있어요.' },
     { id: 'p-contract', when: '계약일', day: 0, title: '분양 계약, 계약금 입금', detail: '공고문에 적힌 분양대금 계좌로만 보내요. 발코니 확장과 옵션 값은 분양가와 따로 내요.' },
     { id: 'p-report', when: `계약 후 ${DEAL_RULES.reportDays}일 안`, day: DEAL_RULES.reportDays, title: '거래 신고, 자금조달계획서', detail: `분양 계약도 신고해요. 누가 신고하는지는 분양사무소에 물어보세요. 규제지역은 금액과 관계없이, 그 밖은 ${won(DEAL_RULES.fundingPlanMinPriceNonRegulated)} 이상이면 자금조달계획서를 내요.` },
-    { id: 'p-middle', when: '첫 중도금 전', day: null, title: '중도금 대출 신청', detail: `보통 분양사무소가 정한 은행에서 한꺼번에 신청해요. ${input.region === 'regulated' ? `규제지역은 분양가의 ${DEAL_RULES.presaleMiddleLoanPct.regulated}% 정도까지만 나와서 나머지 중도금은 입주 전에 내 돈으로 내야 해요.` : '안 되면 중도금을 내 돈으로 내야 해요.'} 계약 전에 얼마까지 되는지 물어보세요.` },
+    { id: 'p-middle', when: '첫 중도금 전', day: null, title: '중도금 대출 신청', detail: `보통 분양사무소가 정한 은행에서 한꺼번에 신청해요. ${input.region === 'regulated' ? `규제지역은 분양가의 ${terms.loanPct}% 정도까지만 나와서 나머지 중도금은 입주 전에 내 돈으로 내야 해요.` : '안 되면 중도금을 내 돈으로 내야 해요.'} 계약 전에 얼마까지 되는지 물어보세요.` },
     { id: 'p-loan', from: 'moveIn', when: '입주 두 달 전', day: -60, title: '잔금 대출 상담', detail: '중도금 대출을 갚고 잔금을 낼 주담대예요. 한도는 그때 소득과 규제로 다시 심사하고, 집값은 감정가로 보는 은행이 많아요.' },
     ...(renting
       ? [{ id: 'p-jeonse', from: 'moveIn' as const, when: '입주 두 달 전', day: -60, title: '지금 사는 집 보증금·이사 날짜 맞추기', detail: `만기 ${LEASE_RULES.noticeByMonths}개월 전까지 집주인에게 나간다고 알리고, 입주 기간 안에 보증금을 돌려받게 맞춰요.` }]
@@ -363,7 +367,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
     { id: 'budget', when: '계약 전', day: null, title: '예산과 대출 한도 확정', detail: '이 계산기로 한도·필요 현금을 정하고, 잔금 후 비상금이 남는지 확인해요. 부부라면 누구 이름으로 살지도 정해요.' },
     policy ? { id: 'bank', when: '계약 전', day: null, title: `${policy.name} 자격·서류 확인`, detail: `신청은 ${policy.officialSite}에서 해요. 심사에 걸리는 날을 물어보고 잔금일을 잡아요.` } :
     { id: 'bank', when: '계약 전', day: null, title: '은행 2~3곳 대출 사전 상담', detail: '금리, 실제 한도, 금리 유형, 중도상환수수료를 비교해요. 소득 인정 방식에 따라 한도가 달라져요.' },
-    ...(input.region === 'regulated'
+    ...(needsPermit(input)
       ? [{ id: 'permit', when: '계약 3주 전', day: -21, title: '토지거래허가구역이면 허가 신청', detail: `허가구역 아파트는 계약 전에 구청 허가를 받아야 해요(업무일 ${DEAL_RULES.permit.reviewBusinessDays}일까지 걸려요). 허가받고 ${DEAL_RULES.permit.closeWithinMonths}개월 안에 잔금·등기를 마치고 들어가 2년 살아야 해요.${canDefer ? ` 세입자가 있는 집은 ${dayKo(defer.noHomeSince)}부터 계속 무주택이면 계약이 끝날 때까지 입주를 미룰 수 있어요 (${dayKo(defer.applyUntil)}까지 신청, 조건은 구청에서 확인).` : ' 그래서 새로 전세를 끼고 살 수 없어요.'}` }]
       : []),
     ...(sellFirst
@@ -503,7 +507,7 @@ const REGION_EG = { regulated: '서울, 과천·분당 등', metro: '인천, 그
 export function RegionComparePanel({ input, rules }: { input: PurchaseInput; rules: RuleSet }) {
   const xs = useMemo(() => {
     const { price: _p, region: _r, ...rest } = input;
-    return affordableByRegion(rest, rules);
+    return affordableByRegion({ ...rest, termYears: regionTerm(input, rules) }, rules);
   }, [input, rules]);
   const max = Math.max(1, ...xs.map((x) => x.price));
   return (

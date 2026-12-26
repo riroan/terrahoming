@@ -1,5 +1,6 @@
 import { purchaseCosts } from './costs';
-import { annualPayment, calcLoanLimit, lowMidOk } from './loan';
+import { annualPayment, calcLoanLimit, lowMidOk, withBankLoan } from './loan';
+import { presaleMiddle } from './presaleSchedule';
 import { monthlyAfterRateChange } from './rateShock';
 import type { PurchaseInput, PurchaseResult, RuleSet } from './types';
 
@@ -7,7 +8,9 @@ import type { PurchaseInput, PurchaseResult, RuleSet } from './types';
 export function calcPurchase(input: PurchaseInput, rules: RuleSet): PurchaseResult {
   const limit = calcLoanLimit(input, rules);
   const costs = purchaseCosts(input.price, input, rules);
-  const cashNeeded = input.price - limit.loan + costs.total;
+  // 분양: 중도금 대출은 은행 금리로, 이자는 입주 때 한꺼번에 내든 매달 내든 입주 전에 내 돈으로 낸다
+  const middleInterest = input.presale && input.presaleTerms ? presaleMiddle(input.price, { ...input.presaleTerms, ratePct: withBankLoan(input).ratePct }).middleInterest : 0;
+  const cashNeeded = input.price - limit.loan + costs.total + middleInterest;
   const monthlyPayment = annualPayment(limit.loan, input.ratePct, limit.termYears) / 12;
   // 화면은 만원까지만 보이니 만원이 안 되는 차이로 모자란다고 하지 않는다 (-0은 0으로)
   const gap = input.cash - cashNeeded;
@@ -16,6 +19,7 @@ export function calcPurchase(input: PurchaseInput, rules: RuleSet): PurchaseResu
     price: input.price,
     costs,
     cashNeeded,
+    middleInterest,
     cashGap: Math.abs(gap) < 0.5 ? 0 : gap,
     monthlyPayment,
     // 만기까지 고정이면 시장 금리가 올라도 그대로고, 혼합·주기형은 5년 뒤 남은 대출에 붙는다

@@ -1,9 +1,12 @@
 'use client';
 
-import { addMonths, DEAL_RULES, type MiddleWay, type Region } from '@terrahoming/engine';
+import { addMonths, DEAL_RULES, type MiddleWay, type PresaleTerms, type Region } from '@terrahoming/engine';
 import { useKept } from './kept';
 
 export const PRESALE_WAYS: MiddleWay[] = ['deferred', 'free', 'monthly', 'cash'];
+
+/** 분양 조건을 넣기 전의 흔한 조건 (이자후불제) */
+export const DEFAULT_PRESALE_TERMS: PresaleTerms = { days: Math.round((DEAL_RULES.presaleTimeline.untilMoveIn * 365.25) / 12), depositPct: DEAL_RULES.presaleDepositPct, middlePct: DEAL_RULES.presaleMiddlePct, way: 'deferred' };
 
 /** 분양 대금 비율과 중도금 내는 방식: '돈 내는 일정'에서 고친 값을 결과 카드도 같이 쓴다 */
 export function usePresaleTerms(region: Region) {

@@ -10,13 +10,13 @@ import { FOCUS_KEY, VIEW_KEY, WATCH_MAX, useStored, isWatched, type Item, type W
 
 /** 계산기에 넣어 둔 조건이 있으면 이 가격으로 샀을 때 현금이 남는지 바로 보여 준다 (지역 규제는 이 집 기준) */
 export function MyFit({ price, areaM2, place }: { price: number; areaM2: number; place: string }) {
-  const [r, setR] = useState<{ gap: number; monthly: number } | null>(null);
+  const [r, setR] = useState<{ gap: number; monthly: number; not?: string } | null>(null);
   useEffect(() => {
     const b = readMapBasis();
     if (!b) return;
     const { province, district } = placeOf(place);
     const x = calcPurchase({ ...withSeoul(b.basis.input, province === 'seoul'), price, region: regionOf(province, district), over85: areaM2 > 85, presale: undefined }, b.rules);
-    setR({ gap: x.cashGap, monthly: x.monthlyPayment });
+    setR({ gap: x.cashGap, monthly: x.monthlyPayment, not: x.policy && x.loan <= 0 ? x.policy.product.name : undefined });
   }, [price, areaM2, place]);
   return (
     // 저장된 조건이 있으면 늦게 채워져도 아래 버튼이 밀리지 않게 자리를 둔다 (처음 온 사람에게는 빈 줄을 남기지 않는다)
@@ -24,7 +24,7 @@ export function MyFit({ price, areaM2, place }: { price: number; areaM2: number;
       {r && (
         <>
           내 조건이면 <b className={r.gap < 0 ? 'text-brick' : 'text-ok'}>{r.gap < 0 ? `현금 ${won(-r.gap)} 부족` : `현금 ${won(r.gap)} 남음`}</b>
-          <span className="text-mute"> · 월 {won(r.monthly)}</span>
+          <span className="text-mute"> · {r.not ? `${r.not} 대상이 아닌 집` : `월 ${won(r.monthly)}`}</span>
         </>
       )}
     </p>

@@ -137,14 +137,18 @@ export function FundingPanel({ input, result, applied, maxWith, onApply }: { /**
             </p>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => onApply(same ? undefined : add)}
-          disabled={!same && net <= 0}
-          className="mt-4 min-h-11 rounded-lg border border-ink px-4 text-sm font-bold hover:bg-ink hover:text-stone disabled:opacity-40"
-        >
-          {same ? `계산에서 ${won(net)} 빼기` : applied ? `${won(net)}로 바꿔서 더하기` : `보유 현금에 ${won(net)} 더하기`}
-        </button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {!same && (
+            <button type="button" onClick={() => onApply(add)} disabled={net <= 0} className="min-h-11 rounded-lg border border-ink px-4 text-sm font-bold hover:bg-ink hover:text-stone disabled:opacity-40">
+              {applied ? `${won(net)}으로 바꾸기` : `보유 현금에 ${won(net)} 더하기`}
+            </button>
+          )}
+          {applied && (
+            <button type="button" onClick={() => onApply(undefined)} className="min-h-11 rounded-lg border border-line px-4 text-sm hover:border-ink">
+              계산에서 {won(parentsTotal(applied))} 빼기
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -217,7 +221,7 @@ type SubState = {
 const SUB_EMPTY: SubState = { age: null, married: false, marriedYears: null, dependents: null, account: null, spouseAccount: null, soldBefore: false, homelessYears: null };
 
 /** knownAge: 정책대출 탭에서 이미 넣은 만 나이 (청약 나이가 비어 있으면 채워 둔다) */
-export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {}) {
+export function SubscriptionPanel({ knownAge, kids = 0, firstTime = false }: { knownAge?: number | null; /** 미성년 자녀 수 */ kids?: number; /** 집을 가진 적이 없다 */ firstTime?: boolean } = {}) {
   const [v, setV] = useState<SubState>(SUB_EMPTY);
   const read = () => {
     let next = SUB_EMPTY;
@@ -296,7 +300,11 @@ export function SubscriptionPanel({ knownAge }: { knownAge?: number | null } = {
   if (s) {
     if (s.homeless < 32) tips.push(`무주택 기간 점수는 1년마다 2점씩 올라요 (지금 ${Math.floor(s.homelessYearsCounted)}년 인정, ${soldBefore ? '집을 판 날부터' : '미혼이면 만 30세부터'} 세어요).`);
     if (s.account + s.spouseBonus < 17) tips.push('청약통장은 해지하지 말고 유지하세요. 1년마다 1점씩 올라요.');
-    if (s.total < 40) tips.push('지금 점수로는 가점제 당첨이 어려워요. 추첨제 물량이나 생애최초·신혼부부 특별공급(소득·자산 기준과 추첨)을 함께 노려 보세요.');
+    if (s.total < 40) tips.push('지금 점수로는 가점제 당첨이 어려워요. 추첨제 물량도 함께 노려 보세요.');
+    if (kids >= 2) tips.push('미성년 자녀가 2명 이상이라 다자녀 특별공급에도 넣을 수 있어요.');
+    else if (married && (v.dependents ?? 0) >= 3) tips.push('미성년 자녀가 2명 이상이면 다자녀 특별공급에도 넣을 수 있어요.');
+    if (firstTime && (married || kids > 0)) tips.push('집을 가진 적이 없으니 생애최초 특별공급(소득·자산 기준과 추첨)에도 넣을 수 있어요.');
+    if (married && (v.marriedYears ?? 99) <= 7) tips.push('혼인 7년 안이면 신혼부부 특별공급(소득·자산 기준)에도 넣을 수 있어요.');
     if (married && !spouseAccount && s.account < 17) tips.push('배우자 청약통장 기간도 절반(최대 3점)까지 더해져요.');
   }
   const num = (k: 'age' | 'marriedYears' | 'dependents' | 'account' | 'spouseAccount' | 'homelessYears', round: boolean) => ({

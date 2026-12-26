@@ -48,9 +48,11 @@ export function acquisitionTax(
   if (opts.owner === 'firstTime' && price <= r.maxPrice) relief = Math.min(maxRelief, base);
   // 1가구 1주택이 되는 매수만. 생애최초 감면과 겹치면 큰 쪽 하나만 받는다
   const b = rules.birthTaxRelief;
-  if (opts.birthRelief && homes === 1 && price <= b.maxPrice) relief = Math.max(relief, Math.min(b.maxRelief, base));
+  const birth = opts.birthRelief && homes === 1 && price <= b.maxPrice ? Math.min(b.maxRelief, base) : 0;
+  const reliefKind = birth > relief ? 'birth' : relief > 0 ? 'firstTime' : null;
+  relief = Math.max(relief, birth);
 
-  return { ratePct, base, localEducation, ruralSpecial, relief, total: base + localEducation + ruralSpecial - relief };
+  return { ratePct, base, localEducation, ruralSpecial, relief, reliefKind, total: base + localEducation + ruralSpecial - relief };
 }
 
 /** 주택 매매 중개보수 상한 (부가세 포함 여부 선택) */

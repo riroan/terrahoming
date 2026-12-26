@@ -475,7 +475,7 @@ test('정책대출: 미혼 단독세대주는 만 30세 전이면 디딤돌이 �
 test('정책대출: 받을 수 있는 상품은 그 대출로 살 때 현금·월 상환을 보여 준다', async ({ page }) => {
   await openWithExample(page);
   await page.getByRole('tab', { name: '정책대출' }).click();
-  await expect(page.getByText('신혼부부·출산·맞벌이 가구라면 가구 조건을 체크해 보세요')).toBeVisible();
+  await expect(page.getByText('미성년 자녀가 있으면 가구 조건을 넣어 보세요')).toBeVisible();
   await page.getByLabel('2년 안에 출산(입양)').check();
   await page.getByLabel('맞벌이').check();
   await expect(page.getByText('이 대출로 사면 필요한 현금').first()).toBeVisible();

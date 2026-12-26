@@ -52,6 +52,8 @@ export async function GET(req: NextRequest) {
         parts: { cash: man(s.cashKrw), savings: man(s.savingsKrw), investment: man(s.investmentKrw) },
         // moneger 월 수입은 세후(통장에 들어온 돈)라 세전 연봉으로 거꾸로 어림한다
         annualIncome: s.monthlyIncomeKrw == null ? null : grossFromNet(s.monthlyIncomeKrw / 10_000, payrollRulesOn()),
+        // 맞벌이면 화면에서 두 사람 몫으로 다시 어림한다
+        monthlyNet: s.monthlyIncomeKrw == null ? null : s.monthlyIncomeKrw / 10_000,
         incomeMonths: s.incomeMonths,
         loans: s.loans.length,
         creditBalance: man(loanBalance),

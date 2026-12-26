@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { buyVsInvest, buyVsInvestBreakEven, comma, formatManwon as won, INVEST_TAX, holdingRulesOn, taxRulesOn, type TaxRulesAt, type BuyVsInvestInput, type InvestAccount, type PurchaseInput, type PurchaseResult } from '@terrahoming/engine';
 import { Help, LineChart, MoneyInput, NumberInput, Select, YEARLY_MAX } from './ui';
 import { useDecideShared } from '@/lib/decideShared';
+import { useKept } from '@/lib/kept';
 import { yearEndProfile } from '@/lib/yearEndProfile';
 import { useAssessedRatio } from './panels2';
 
@@ -45,12 +46,13 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
   linked?: boolean;
   /** 현금이 모자랄 때 '살 수 있는 최대 매매가'로 바꿔 비교한다 */
   onUseMax?: () => void;
-  /** 맞벌이 (연말정산은 소득을 반씩 번다고 보고 어림한다) */
+  /** 맞벌이 (연말정산은 적은 쪽 소득을 모르면 반씩 번다고 본다) */
   dualIncome?: boolean;
   lowerIncome?: number;
 }) {
   const [own, setV] = useState<Saved>(DEFAULTS);
   const shared = useDecideShared();
+  const [stay] = useKept('rent.stay', false);
   const [ratio, , ownRatio] = useAssessedRatio(result.price);
   const v: Saved = linked
     ? { ...own, growth: shared.growth, wolse: shared.monthlyRent > 0, rent: shared.monthlyRent, jeonseRate: shared.jeonseRate, deposit: shared.deposit }
@@ -155,7 +157,7 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
           help={<Help term="주식 계좌 세금">해외주식 일반 계좌는 이익에서 연 {won(INVEST_TAX.overseas.deduction)}을 빼고 {INVEST_TAX.overseas.ratePct}%, ISA는 이익 {won(INVEST_TAX.isa.exempt)}까지 비과세·넘는 부분 {INVEST_TAX.isa.ratePct}%(납입은 연 {won(INVEST_TAX.isa.annualLimit)}, 못 채운 한도 이월, 총 {won(INVEST_TAX.isa.totalLimit)}까지이고 넘는 돈은 일반 계좌로 봐요), 국내주식은 양도세가 없다고 봐요. 마지막에 한 번 판다고 계산해요.</Help>} />
         {linked ? (
           <p className="text-sm text-mute">
-            {v.wolse ? `월세 ${won(deposit)}/${won(v.rent)}` : `전세 ${won(deposit)}`} · 집값 연 {+v.growth.toFixed(1)}% · 전세대출 {+v.jeonseRate.toFixed(2)}%: 위 &lsquo;전월세 vs 매수&rsquo;와 같아요
+            {v.wolse ? `월세 ${won(deposit)}/${won(v.rent)}` : `전세 ${won(deposit)}`} · 집값 연 {+v.growth.toFixed(1)}% · 전세대출 {+v.jeonseRate.toFixed(2)}%: {stay ? '새 집과 같은 집에 전월세로 살 때' : <>위 &lsquo;전월세 vs 매수&rsquo;와 같아요</>}
           </p>
         ) : (
           <>

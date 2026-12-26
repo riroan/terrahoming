@@ -150,6 +150,18 @@ export interface BorrowerInput {
   maxMonthlyPayment?: number;
 }
 
+/** 중도금을 내는 방법: 무이자 대출 / 이자를 입주 때 한꺼번에(후불제) / 이자를 매달 / 내 돈 */
+export type MiddleWay = 'free' | 'deferred' | 'monthly' | 'cash';
+export interface PresaleTerms {
+  /** 계약부터 입주까지 */
+  days: number;
+  depositPct: number;
+  middlePct: number;
+  way: MiddleWay;
+  /** 중도금 대출이 나오는 만큼 (분양가의 %). 없으면 중도금 전부 */
+  loanPct?: number;
+}
+
 export interface PurchaseInput extends BorrowerInput {
   /** 매매가 (만원) */
   price: number;
@@ -161,6 +173,8 @@ export interface PurchaseInput extends BorrowerInput {
   depopulated?: boolean;
   /** 전용 60㎡ 이하 연립·다세대·도시형생활주택 (생애최초 취득세 감면 한도 300만, 집값 상한 있음) */
   smallHome?: boolean;
+  /** 분양 대금을 내는 조건. presale일 때만 쓰고, 중도금 대출 이자를 필요 현금에 넣는다 */
+  presaleTerms?: PresaleTerms;
   /** 출산 1년 전 ~ 5년 뒤 사이에 산다 (출산·양육 취득세 감면) */
   birthRelief?: boolean;
   /** 이사·입주 청소·간단한 수리 등 잔금 무렵 따로 드는 돈 (만원, 선택) */
@@ -216,6 +230,8 @@ export interface CostBreakdown {
     localEducation: number;
     ruralSpecial: number;
     relief: number;
+    /** 어느 감면인지 (없으면 null) */
+    reliefKind: 'firstTime' | 'birth' | null;
     total: number;
   };
   brokerage: number;
@@ -233,6 +249,8 @@ export interface PurchaseResult extends LoanLimitResult {
   costs: CostBreakdown;
   /** 필요한 총 현금 = 매매가 − 대출 + 부대비용 */
   cashNeeded: number;
+  /** 필요 현금에 넣은 분양 중도금 대출 이자 (분양이 아니거나 무이자면 0) */
+  middleInterest: number;
   /** 보유 현금 − 필요 현금 (음수면 부족) */
   cashGap: number;
   /** 월 상환액 (원리금균등, 실제 금리) */

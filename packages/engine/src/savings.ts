@@ -12,6 +12,8 @@ export interface SavingsPlanInput {
   priceGrowthPct: number;
   /** 연소득 상승률 (%). 월 저축액도 같은 비율로 늘어난다고 본다 */
   incomeGrowthPct: number;
+  /** 현금 중 수익이 붙지 않는 돈 (사는 집에 묶인 보증금) */
+  idleCash?: number;
   /** 최대 탐색 기간 (개월) */
   maxMonths?: number;
 }
@@ -40,9 +42,12 @@ export interface SavingsPlan {
 function* monthly(input: PurchaseInput, plan: SavingsPlanInput): Generator<{ m: number; x: PurchaseInput; /** 처음보다 몇 배의 소득인지 */ growth: number }> {
   const mr = Math.pow(1 + plan.annualReturnPct / 100, 1 / 12) - 1;
   let cash = input.cash;
+  const idle = Math.min(input.cash, Math.max(0, plan.idleCash ?? 0));
+  // 분양가는 계약할 때 정해져 오르지 않는다
+  const priceGrowth = input.presale ? 0 : plan.priceGrowthPct;
   for (let m = 0; m <= (plan.maxMonths ?? 360); m++) {
     const t = m / 12;
-    const price = input.price * Math.pow(1 + plan.priceGrowthPct / 100, t);
+    const price = input.price * Math.pow(1 + priceGrowth / 100, t);
     const y = Math.floor(t);
     const incomeAt = (k: number) => input.annualIncome * Math.pow(1 + plan.incomeGrowthPct / 100, k);
     const growth = Math.pow(1 + plan.incomeGrowthPct / 100, y);
@@ -52,7 +57,7 @@ function* monthly(input: PurchaseInput, plan: SavingsPlanInput): Generator<{ m: 
     const p = input.policyLoan;
     const policyLoan = p && { ...p, household: { ...p.household, netAssets: p.household.netAssets + cash - input.cash, ...(p.household.lowerIncome === undefined ? {} : { lowerIncome: p.household.lowerIncome * growth }) } };
     yield { m, x: { ...input, policyLoan, price, cash, annualIncome: incomeAt(y), incomeBefore: past[0], incomeBefore2: past[1] }, growth };
-    cash = cash * (1 + mr) + plan.monthlySaving * growth;
+    cash = cash + (cash - idle) * mr + plan.monthlySaving * growth;
   }
 }
 

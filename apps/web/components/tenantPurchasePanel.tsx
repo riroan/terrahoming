@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { addMonths, DEAL_RULES, formatManwon as won, LEASE_RULES, leaseTiming, tenantPurchase, type PurchaseInput, type RuleSet } from '@terrahoming/engine';
-import { addDays, DEAL_DATES_EVENT, loadDealDates } from '@/lib/dealDates';
+import { addDays, DEAL_DATES_EVENT, loadDealDates, needsPermit } from '@/lib/dealDates';
 import { useDecideShared } from '@/lib/decideShared';
 import { useKept } from '@/lib/kept';
 import { pctMonthlySaving } from '@/lib/monthlySaving';
@@ -38,14 +38,15 @@ export function TenantPurchasePanel({ input: all, rules, leaseDeposit = 0, saleC
   const [today, setToday] = useState('');
   useEffect(() => {
     const read = () => {
-      const d = loadDealDates();
+      const d = loadDealDates(all);
       setBalance(iso(addDays(d.contract, d.balanceDays)));
       setToday(iso(new Date()));
     };
     read();
     window.addEventListener(DEAL_DATES_EVENT, read);
     return () => window.removeEventListener(DEAL_DATES_EVENT, read);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsPermit(all)]);
   // 넣지 않으면 잔금 1년 뒤로 본다
   const typed = /^\d{4}-\d{2}-\d{2}$/.test(kept);
   const expiry = typed ? kept : balance ? addMonths(balance, 12) : '';

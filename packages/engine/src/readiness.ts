@@ -33,7 +33,7 @@ export const READINESS_STAGES: Record<ReadinessStage, string> = {
 export interface ReadinessOptions {
   /** 지금 조건으로 받을 수 있는 정책대출이 있는지 (모르면 비워 둔다) */
   policyPossible?: boolean;
-  /** 현금에 들어 있지만 잔금일보다 늦게 들어오는 돈 (만기가 늦은 전세 보증금) */
+  /** 현금에 들어 있지만 잔금일보다 늦게 들어오는 돈 (만기가 늦은 전세 보증금, 먼저 살 때 기존 집 판 돈) */
   lateCash?: number;
   /** 잔금 후 남길 비상금, 월 상환액의 몇 달치 (기본 6) */
   bufferMonths?: number;
@@ -85,7 +85,7 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
       id: 'cash',
       label: '잔금까지 현금 충분',
       ok: gap >= 0,
-      detail: gap >= 0 ? '계약금·잔금·세금을 모두 낼 수 있어요.' : onlyLate ? `보증금 ${formatManwon(late)}원을 잔금일 뒤에 받아 그날 ${formatManwon(Math.round(-gap))}원이 모자라요.` : `${formatManwon(-r.cashGap)}원이 모자라요.`,
+      detail: gap >= 0 ? '계약금·잔금·세금을 모두 낼 수 있어요.' : onlyLate ? `${formatManwon(late)}원이 잔금일 뒤에 들어와 그날 ${formatManwon(Math.round(-gap))}원이 모자라요.` : `${formatManwon(-r.cashGap)}원이 모자라요.`,
     },
     {
       id: 'buffer',
@@ -112,13 +112,14 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
   let next: string;
   if (!ok('debt')) {
     stage = 1;
-    next = debtLimits ? '고금리 신용대출부터 갚으세요. 이자를 아끼고 주담대 한도도 늘어나요.' : '고금리 신용대출부터 갚아 이자를 아끼세요.';
+    // 빚을 다 갚으면 비상금이 모자라는 경우
+    next = gap >= 0 && gap - input.creditBalance < r.monthlyPayment * 6 ? '고금리 신용대출을 갚되, 월 상환액 6개월치는 비상금으로 남기세요.' : debtLimits ? '고금리 신용대출부터 갚으세요. 이자를 아끼고 주담대 한도도 늘어나요.' : '고금리 신용대출부터 갚아 이자를 아끼세요.';
   } else if (!ok('seed')) {
     stage = 2;
     next = '매달 저축액을 정해 종잣돈을 모으세요.';
   } else if (!ok('cash')) {
     stage = 3;
-    next = onlyLate ? '돈은 되지만 보증금을 잔금일 뒤에 받아요. 잔금일을 늦추거나 집주인과 반환일을 맞추세요.' : `${cashProgressPct >= 80 ? '조금 남았어요' : '절반은 넘게 모았어요'}. ${r.policy || opts.policyPossible === false ? '언제 살 수 있는지 보거나' : '정책대출 자격과'} 집값을 낮춘 대안을 비교해 보세요.`;
+    next = onlyLate ? '돈은 되지만 일부가 잔금일 뒤에 들어와요. 날짜를 맞추거나 그만큼 따로 마련하세요.' : `${cashProgressPct >= 80 ? '조금 남았어요' : '절반은 넘게 모았어요'}. ${r.policy || opts.policyPossible === false ? '언제 살 수 있는지 보거나' : '정책대출 자격과'} 집값을 낮춘 대안을 비교해 보세요.`;
   } else if (!ok('buffer') || !ok('burden') || !ok('shock')) {
     stage = 4;
     next = '다만 여유가 빠듯해요. 매달 얼마가 남는지 보고 비상금이나 대출 금액을 조정하세요.';

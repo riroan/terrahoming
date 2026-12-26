@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { DEAL_RULES, formatManwon as won, presaleSchedule, type MiddleWay, type PresaleStep, type PurchaseInput, type PurchaseResult, withBankLoan } from '@terrahoming/engine';
+import { DEAL_RULES, formatManwon as won, maxAffordablePrice, presaleSchedule, type MiddleWay, type PresaleStep, type PurchaseInput, type PurchaseResult, type RuleSet, withBankLoan, withCash } from '@terrahoming/engine';
 import { useKept } from '@/lib/kept';
+import { pctMonthlySaving } from '@/lib/monthlySaving';
 import { presaleDays, usePresaleTerms } from '@/lib/presaleTerms';
 import { downloadIcs, type DayEvent } from './ics';
 import { addDays as addDealDays, loadDealDates, saveDealDates } from '@/lib/dealDates';
@@ -22,7 +23,7 @@ const monthKo = (d: Date) => `${d.getFullYear()}. ${d.getMonth() + 1}.`;
 const paidWith = (s: PresaleStep) => [s.fromLoan > 0 && `대출 ${won(s.fromLoan)}`, (s.fromCash > 0.5 || s.fromLoan <= 0) && `내 돈 ${won(s.fromCash)}`].filter(Boolean).join(' + ');
 
 /** 분양(청약)으로 살 때 돈 내는 일정: 계약금 → 중도금 여러 회 → 입주 때 잔금 */
-export function PresaleSchedulePanel({ input, result, lateCash = 0, saleCash = 0 }: { input: PurchaseInput; result: PurchaseResult; lateCash?: number; saleCash?: number }) {
+export function PresaleSchedulePanel({ input, result, rules, takeHome = 0, lateCash = 0, saleCash = 0 }: { input: PurchaseInput; result: PurchaseResult; rules: RuleSet; /** 월 실수령 어림 */ takeHome?: number; lateCash?: number; saleCash?: number }) {
   const [saleTiming, setSaleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
   const { depositPct, setDeposit, middlePct, setMiddle, way, setWay, loanPct, setLoanPct } = usePresaleTerms(input.region);
   // 중도금 집단대출은 은행 대출이라 정책대출을 골랐어도 은행 금리로
@@ -40,6 +41,16 @@ export function PresaleSchedulePanel({ input, result, lateCash = 0, saleCash = 0
   const cash = input.cash - (saleTiming === 'buyFirst' ? saleCash : 0);
   const late = lateCash + (saleTiming === 'sellFirst' ? saleCash : 0);
   const s = useMemo(() => presaleSchedule(result, cash, { days, depositPct, middlePct, way, ratePct, loanPct }, late), [result, cash, days, depositPct, middlePct, way, loanPct, ratePct, late]);
+  // 저축 로드맵에 넣은 월 저축액으로 입주까지 모으면 얼마짜리 분양까지 되나 (분양가가 모자랄 때만)
+  const [roadmap] = useKept('savings.monthly', Math.max(50, Math.round((input.annualIncome / 12) * 0.3 / 10) * 10));
+  const [byPct, setByPct] = useState<number | null>(null);
+  useEffect(() => setByPct(pctMonthlySaving(input.annualIncome)), [input.annualIncome]);
+  const saving = byPct ?? roadmap;
+  const reach = useMemo(() => {
+    if (s.monthlyToSave <= saving || saving <= 0) return null;
+    const { price: _p, ...rest } = input;
+    return maxAffordablePrice({ ...withCash(rest, cash + saving * s.months) }, rules).price;
+  }, [s.monthlyToSave, s.months, saving, input, cash, rules]);
   const dateOf = (d: number) => addDealDays(contract, d);
   // 대출로 내는 회차는 똑같은 줄이 이어지므로 한 줄로 묶는다. 내 돈이 드는 회차는 하나씩 보여 준다
   const middles = s.steps.filter((x) => x.id === 'middle');
@@ -140,6 +151,10 @@ export function PresaleSchedulePanel({ input, result, lateCash = 0, saleCash = 0
             ) : (
               <b>입주 전까지 {won(s.maxShort)}이 더 필요해요.</b>
             )}
+            {takeHome > 0 && s.monthlyToSave > takeHome * 0.5 && (
+              <b className="mt-1 block text-brick">{s.monthlyToSave >= takeHome ? `월 실수령(약 ${won(takeHome)})보다 많아 이대로는 어려워요.` : `월 실수령(약 ${won(takeHome)})의 ${Math.round((s.monthlyToSave / takeHome) * 100)}%예요.`}</b>
+            )}
+            {reach !== null && reach > 0 && reach < input.price && <span className="mt-1 block">월 {won(saving)}씩 모으면 최대 <b className="num">{won(reach)}</b> 분양까지 돼요.</span>}
           </p>
         ) : (
           <p className="mt-4 border-l-[3px] border-ok bg-ok/10 px-3 py-1.5 text-sm">모든 단계를 지금 현금으로 낼 수 있어요. 입주 후 {won(left)}이 남아요.</p>

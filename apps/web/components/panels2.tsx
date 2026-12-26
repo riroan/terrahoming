@@ -129,6 +129,8 @@ export function PolicyPanel({ input, rules, seoul, result, household, chosen, ch
   const loanOf = (c: (typeof checks)[number]) => planOf(c).loan;
   const best = checks.filter((c) => c.eligible).sort((a, b) => loanOf(b) - loanOf(a) || b.amount - a.amount)[0];
   /** 월 상환 상한이 아니라 소득으로 본 금액 */
+  /** 합산 소득이 상한을 넘어 한 사람 소득으로 따져야 한다 */
+  const needLower = (newlywed && input.annualIncome > NEWLYWED_INCOME) || (newborn && input.annualIncome > EACH_SPOUSE);
   /** 집값을 낮추면 되는 상품이 있으면 가장 비싼 집까지 되는 것 */
   const topPrice = [...priceOf.values()].sort((a, b) => b.price - a.price).map((p) => ({ name: p.check.product.name, price: p.price }))[0];
   const incomeLoanOf = (c: (typeof checks)[number]) => planOf(c).loanWithoutBudget ?? loanOf(c);
@@ -150,9 +152,9 @@ export function PolicyPanel({ input, rules, seoul, result, household, chosen, ch
           </div>
         )}
         <Check id="di" label="맞벌이" checked={dualIncome} onChange={(v) => set({ dualIncome: v })} />
-        {dualIncome && ((newlywed && input.annualIncome > NEWLYWED_INCOME) || (newborn && input.annualIncome > EACH_SPOUSE)) && (
+        {dualIncome && (
           <div className="mb-1 pl-8">
-            <MoneyInput id="lower-income" label="둘 중 적은 쪽 연소득" value={lowerIncome ?? null} onChange={(v) => set({ lowerIncome: v })} onClear={() => set({ lowerIncome: undefined })} required showMissing steps={[100, 1_000]} />
+            <MoneyInput id="lower-income" label="둘 중 적은 쪽 연소득" value={lowerIncome ?? null} onChange={(v) => set({ lowerIncome: v })} onClear={() => set({ lowerIncome: undefined })} required={needLower} showMissing={needLower} placeholder={needLower ? undefined : '비우면 반씩 번다고 봐요'} steps={[100, 1_000]} />
           </div>
         )}
         {!newlywed && <Check id="single" label="미혼 1인 가구 (단독세대주)" checked={Boolean(household.single)} onChange={(v) => set({ single: v })} />}
@@ -191,8 +193,8 @@ export function PolicyPanel({ input, rules, seoul, result, household, chosen, ch
             </>
           ) : (
             <>
-              {topPrice ? `${won(input.price)} 집으로는 받을 수 있는 정책대출이 없어요. 집값을 낮추면 ${topPrice.name}${euroRo(topPrice.name)} 최대 ${won(topPrice.price)} 집까지 살 수 있어요.` : '지금 조건으로는 받을 수 있는 정책대출이 없어요.'}
-              {topPrice ? '' : household.single && !newlywed ? ' 아래에서 미혼 단독세대주 기준(나이·집값·면적)을 확인해 보세요.' : input.price > Math.max(...checks.map((c) => c.priceLimit)) ? ` 집값이 ${won(Math.max(...checks.map((c) => c.priceLimit)))}을 넘으면 나오는 상품이 없어요.` : !newlywed && !newborn && !dualIncome ? ' 신혼부부·출산·맞벌이 가구라면 가구 조건을 체크해 보세요. 기준이 넓어져요.' : ' 아래에서 이유를 확인해 보세요. 정책대출 대신 위 일반 주담대 결과를 기준으로 보세요.'}
+              {topPrice ? `${won(input.price)} 집으로는 받을 수 있는 정책대출이 없어요. ${input.presale ? `${topPrice.name}은 ${won(topPrice.price)} 이하 분양이면 받을 수 있어요.` : `집값을 낮추면 ${topPrice.name}${euroRo(topPrice.name)} 최대 ${won(topPrice.price)} 집까지 살 수 있어요.`}` : '지금 조건으로는 받을 수 있는 정책대출이 없어요.'}
+              {topPrice ? '' : household.single && !newlywed ? ' 아래에서 미혼 단독세대주 기준(나이·집값·면적)을 확인해 보세요.' : input.price > Math.max(...checks.map((c) => c.priceLimit)) ? ` 집값이 ${won(Math.max(...checks.map((c) => c.priceLimit)))}을 넘으면 나오는 상품이 없어요.` : !newlywed && !newborn && !dualIncome ? ' 신혼부부·출산·맞벌이 가구이거나 미성년 자녀가 있으면 가구 조건을 넣어 보세요. 기준이 넓어져요.' : ' 아래에서 이유를 확인해 보세요. 정책대출 대신 위 일반 주담대 결과를 기준으로 보세요.'}
             </>
           )}
         </p>
@@ -583,7 +585,7 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
   leaseDeposit?: number;
   input: PurchaseInput;
   result: PurchaseResult;
-  /** 맞벌이 (연말정산은 소득을 반씩 번다고 보고 어림한다) */
+  /** 맞벌이 (연말정산은 적은 쪽 소득을 모르면 반씩 번다고 본다) */
   dualIncome?: boolean;
   lowerIncome?: number;
   district?: string;
@@ -601,8 +603,9 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
   const [stayOn, setStay] = useKept('rent.stay', false);
   /** 같은 집 전세가 아니라 지금 사는 집에 계속 사는 것과 비교한다 */
   const stay = stayOn && leaseDeposit > 0;
-  const [stayDeposit, setStayDeposit] = useKept('rent.stayDeposit', leaseDeposit);
-  const [stayRent, setStayRent] = useKept('rent.stayRent', 0);
+  /** 지금 집 보증금 중 전세대출 (아직 안 넣었으면 -1) */
+  const [stayLoan, setStayLoan] = useKept('rent.stayLoan', -1);
+  const [stayRent, setStayRent] = useKept('rent.stayRent', shared.monthlyRent);
   const monthlyRent = stay ? stayRent : shared.monthlyRent;
   const setMonthlyRent = (n: number) => (stay ? setStayRent(Math.max(0, n)) : setDecideShared({ monthlyRent: Math.max(0, n) }));
   const wolse = monthlyRent > 0;
@@ -611,8 +614,8 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
   const setGrowth = (n: number) => setDecideShared({ growth: n });
   const [opp, setOpp] = useKept('rent.opportunity', 3);
   const autoDeposit = Math.round((result.price * 0.55) / 1000) * 1000;
-  const deposit = stay ? Math.max(stayDeposit, leaseDeposit) : (shared.deposit ?? autoDeposit);
-  const setDeposit = (n: number) => (stay ? setStayDeposit(Math.max(0, n)) : setDecideShared({ deposit: n }));
+  const deposit = stay ? leaseDeposit + Math.max(0, stayLoan) : (shared.deposit ?? autoDeposit);
+  const setDeposit = (n: number) => setDecideShared({ deposit: n });
   const jeonseRate = shared.jeonseRate;
   const setJeonseRate = (n: number) => setDecideShared({ jeonseRate: n });
   const [ratio, , ownRatio] = useAssessedRatio(result.price);
@@ -675,11 +678,12 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div className="grid content-start gap-3">
-        {prefill && <p className="text-sm text-mute">실거래로 채웠어요: {prefill.label}</p>}
+        {prefill && !stay && <p className="text-sm text-mute">실거래로 채웠어요: {prefill.label}</p>}
         <div>
           {leaseDeposit > 0 && <Check id="rvb-stay" label="지금 사는 집에 계속 살기와 비교" checked={stayOn} onChange={setStay} />}
-          <MoneyInput id="rvb-deposit" label={stay ? '지금 집 보증금 (전세대출 포함)' : wolse ? '같은 집 월세 보증금' : '같은 집 전세 보증금'} value={deposit} placeholder={`비우면 집값의 55%, ${autoDeposit.toLocaleString('ko-KR')}`} onChange={setDeposit} onClear={() => (stay ? setStayDeposit(leaseDeposit) : setDecideShared({ deposit: null }))} steps={[1000, 5000]} />
-          {stay && deposit > leaseDeposit && <p className="mt-1 text-[13px] text-mute">내 돈 {won(leaseDeposit)}, 전세대출 {won(deposit - leaseDeposit)}</p>}
+          {stay ? <MoneyInput id="rvb-stay-loan" label="지금 받은 전세대출" value={stayLoan < 0 ? null : stayLoan} onChange={(n) => setStayLoan(Math.max(0, n))} onClear={() => setStayLoan(-1)} required showMissing placeholder="없으면 0" steps={[1000, 5000]} />
+          : <MoneyInput id="rvb-deposit" label={wolse ? '같은 집 월세 보증금' : '같은 집 전세 보증금'} value={deposit} placeholder={`비우면 집값의 55%, ${autoDeposit.toLocaleString('ko-KR')}`} onChange={setDeposit} onClear={() => setDecideShared({ deposit: null })} steps={[1000, 5000]} />}
+          {stay && <p className="mt-1 text-[13px] text-mute">보증금 {won(deposit)} (내 돈 {won(leaseDeposit)})</p>}
           {!stay && result.price > 0 && deposit / result.price >= 0.8 && (
             <p className="mt-1 rounded-md bg-brick-soft px-2.5 py-1.5 text-[13px] text-brick" role="note">
               보증금이 집값의 {Math.round((deposit / result.price) * 100)}%예요. 집값이 조금만 내려도 돌려받기 어려울 수 있어요. 선순위 대출(등기부)과 전세보증보험 가입 가능 여부를 먼저 확인하세요.

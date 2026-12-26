@@ -5,9 +5,10 @@ import { fetchJson } from '@/lib/fetchJson';
 import { Retry } from './Retry';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { calcPurchase, checkPolicyLoans, getRuleSet, maxAffordablePrice, type PurchaseInput, type Region } from '@terrahoming/engine';
+import { calcPurchase, checkPolicyLoans, getRuleSet, maxAffordablePrice, type PurchaseInput, type Region, regionTerm, DEAL_RULES, type PresaleTerms } from '@terrahoming/engine';
 import { useStored } from './KakaoMarketMap';
 import { KakaoPresaleMap } from './KakaoPresaleMap';
+import { DEFAULT_PRESALE_TERMS } from '@/lib/presaleTerms';
 import { MarketPanel, type Evaluate } from './MarketPanel';
 import { Skeleton, focusNext } from './ui';
 import { DECIDE_HANDOFF_KEY, type DecideHandoff } from '@/lib/handoff';
@@ -29,10 +30,18 @@ function savedCash(): number {
 }
 /** 실거래 지도에 나오는 서울·경기 구는 모두 규제지역이다 (market.test.ts가 지킨다). 계산기에서 고른 지역과 상관없이 그 집의 규제로 본다 */
 const MARKET_REGION: Region = 'regulated';
-function savedMaxPrice(presale: boolean, region: Region): number {
+function savedMaxPrice(presale: boolean, region: Region, villa = false): number {
+  // 빌라는 대부분 전용 60㎡ 이하라 소형 빌라로 본다 (취득세 감면·디딤돌 방공제가 아파트와 다르다)
+  const smallHome = villa || undefined;
+  /** 중도금 대출 한도를 손대지 않았으면 공고가 있는 곳의 흔한 한도로 */
+  const termsIn = (i: Pick<PurchaseInput, 'region' | 'presaleTerms'>): PresaleTerms => {
+    const t = i.presaleTerms ?? DEFAULT_PRESALE_TERMS;
+    const usual = DEAL_RULES.presaleMiddleLoanPct;
+    return { ...t, loanPct: t.loanPct === undefined || t.loanPct === usual[i.region] ? usual[region] : t.loanPct };
+  };
   // 계산기가 저장한 조건 (보증금·판 돈을 더한 현금과 고른 규칙). 없으면 예전처럼 저장된 입력으로
   const b = readMapBasis();
-  if (b) return Math.max(0, maxAffordablePrice({ ...withSeoul(b.basis.input, undefined), region, presale: presale || undefined }, b.rules).price);
+  if (b) return Math.max(0, maxAffordablePrice({ ...withSeoul(b.basis.input, undefined), termYears: regionTerm(b.basis.input, b.rules), region, smallHome, presale: presale || undefined, presaleTerms: termsIn(b.basis.input) }, b.rules).price);
   try {
     const s = JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? 'null') as { input?: PurchaseInput } | null;
     const blank = JSON.parse(localStorage.getItem('homeready.blank.v1') ?? '[]') as unknown;
@@ -40,7 +49,7 @@ function savedMaxPrice(presale: boolean, region: Region): number {
     if (!inp || !(inp.cash > 0) || !(inp.annualIncome > 0)) return 0;
     if (Array.isArray(blank) && (blank.includes('cash') || blank.includes('annualIncome'))) return 0;
     const { price: _p, ...rest } = completeInput(inp);
-    return Math.max(0, maxAffordablePrice({ ...rest, region, presale: presale || undefined }, getRuleSet(new Date())).price);
+    return Math.max(0, maxAffordablePrice({ ...rest, region, smallHome, presale: presale || undefined, presaleTerms: termsIn(rest) }, getRuleSet(new Date())).price);
   } catch {
     return 0;
   }
@@ -48,7 +57,7 @@ function savedMaxPrice(presale: boolean, region: Region): number {
 
 type SavedHousehold = { lowerIncome?: number; children?: number; newlywed?: boolean; newborn?: boolean; dualIncome?: boolean; netAssets?: number | null; single?: boolean; age?: number };
 /** 구 시세 '예산 안의 단지'의 필요 현금·월 상환·정책대출 (계산기에 저장된 조건으로) */
-function savedEvaluate(): { evaluate: Evaluate; annualIncome: number | null } {
+function savedEvaluate(villa: boolean): { evaluate: Evaluate; annualIncome: number | null } {
   const none: Evaluate = () => ({ cashGap: 0, monthly: 0, policy: [] });
   try {
     const b = readMapBasis();
@@ -62,11 +71,11 @@ function savedEvaluate(): { evaluate: Evaluate; annualIncome: number | null } {
       annualIncome: input.annualIncome,
       evaluate: (price, areaM2, seoul) => {
         // 실거래(되파는 집)라 중개보수가 있다
-        const r = calcPurchase({ ...withSeoul(input, seoul), region: MARKET_REGION, price, over85: areaM2 > 85, presale: undefined }, rules);
+        const r = calcPurchase({ ...withSeoul(input, seoul), region: MARKET_REGION, price, over85: areaM2 > 85, smallHome: (villa && areaM2 <= 60) || undefined, presale: undefined }, rules);
         const policy = checkPolicyLoans({
           owner: input.owner, region: MARKET_REGION, price, householdIncome: input.annualIncome,
           newlywed: Boolean(h.newlywed), newborn: Boolean(h.newborn), dualIncome: Boolean(h.dualIncome), lowerIncome: h.lowerIncome, children: h.children, seoul,
-          netAssets: h.netAssets ?? Math.max(0, input.cash), areaM2, singleAge: h.single && !h.newlywed ? (h.age ?? 0) : undefined,
+          netAssets: h.netAssets ?? Math.max(0, input.cash), areaM2, apartment: !villa, singleAge: h.single && !h.newlywed ? (h.age ?? 0) : undefined,
         }).filter((p) => p.eligible).map((p) => p.product.name);
         return { cashGap: r.cashGap, monthly: r.monthlyPayment, policy };
       },
@@ -88,13 +97,13 @@ export function MapView() {
   const [saved, setSaved] = useState<{ evaluate: Evaluate; annualIncome: number | null }>({ evaluate: () => ({ cashGap: 0, monthly: 0, policy: [] }), annualIncome: null });
   useEffect(() => {
     setMaxPrice({
-      resale: savedMaxPrice(false, MARKET_REGION),
+      resale: savedMaxPrice(false, MARKET_REGION, type === 'villa'),
       // 분양 공고는 전국이라 공고가 있는 곳의 규제마다 따로
       presale: { regulated: savedMaxPrice(true, 'regulated'), metro: savedMaxPrice(true, 'metro'), local: savedMaxPrice(true, 'local') },
       cash: savedCash(),
     });
-    setSaved(savedEvaluate());
-  }, []);
+    setSaved(savedEvaluate(type === 'villa'));
+  }, [type]);
   const loadStatus = () => {
     setStatus('loading');
     fetchJson<{ available?: boolean; kakaoJsKey?: string | null }>('/api/market/status').then(setStatus, () => setStatus('error'));
@@ -102,7 +111,7 @@ export function MapView() {
   useEffect(loadStatus, []);
   // 계산기로 넘어가 그 값으로 살 수 있는지 본다
   const usePrice = (t: { price: number; areaM2: number; aptName: string }, place: string | undefined, presale = false, jeonse?: number) => {
-    router.push(`/#price=${Math.round(t.price)}&area=${t.areaM2}&name=${encodeURIComponent(t.aptName)}${presale ? '&presale=1' : ''}${place ? `&place=${encodeURIComponent(place)}` : ''}${jeonse ? `&jeonse=${Math.round(jeonse)}` : ''}`);
+    router.push(`/#price=${Math.round(t.price)}&area=${t.areaM2}&name=${encodeURIComponent(t.aptName)}${presale ? '&presale=1' : ''}${place ? `&place=${encodeURIComponent(place)}` : ''}${jeonse ? `&jeonse=${Math.round(jeonse)}` : ''}${type === 'villa' ? '&type=villa' : ''}`);
   };
   const jsKey = typeof status === 'object' ? status.kakaoJsKey : null;
   const toggle = (

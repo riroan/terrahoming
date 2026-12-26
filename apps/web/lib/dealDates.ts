@@ -1,4 +1,4 @@
-import { DEFAULT_SCHEDULE } from '@terrahoming/engine';
+import { DEFAULT_SCHEDULE, type PurchaseInput } from '@terrahoming/engine';
 
 /** 계약일·잔금일·입주일: 매수 절차, 돈 내는 일정, 분양 지도가 같은 곳에 둔다 */
 export const DEAL_DATES_KEY = 'homeready.checklist.v1';
@@ -37,17 +37,12 @@ function weekdayAfter(n: number) {
   return isoDay(d);
 }
 
-/** 규제지역 집이면 허가 심사(업무일 15일)가 끝난 뒤에야 계약할 수 있다 */
-function needsPermit(): boolean {
-  try {
-    return (JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? 'null') as { input?: { region?: unknown } } | null)?.input?.region === 'regulated';
-  } catch {
-    return false;
-  }
-}
+type PermitInput = Pick<PurchaseInput, 'region' | 'owner' | 'smallHome'>;
+/** 토지거래허가가 필요할 수 있는 집인지 (규제지역 아파트. 빌라라고 표시했으면 아니다) */
+export const needsPermit = (i: PermitInput) => i.region === 'regulated' && !(i.owner === 'firstTime' && i.smallHome);
 
-/** 저장한 날짜. 계약일을 넣지 않았으면 2주 뒤로 (허가가 필요하면 4주 뒤로) 본다 */
-export function loadDealDates(): DealDates {
+/** 저장한 날짜. 계약일을 넣지 않았으면 2주 뒤로 (규제지역은 허가 심사가 업무일 15일이라 4주 뒤로) 본다 */
+export function loadDealDates(input?: PermitInput): DealDates {
   let saved: Partial<Record<keyof DealDates, unknown>> = {};
   try {
     const v: unknown = JSON.parse(localStorage.getItem(DEAL_DATES_KEY) ?? '{}');
@@ -58,7 +53,7 @@ export function loadDealDates(): DealDates {
   }
   const h = (saved.home && typeof saved.home === 'object' ? saved.home : {}) as Partial<CurrentHome>;
   return {
-    contract: day(saved.contract) || weekdayAfter(needsPermit() ? 28 : 14),
+    contract: day(saved.contract) || weekdayAfter(input && needsPermit(input) ? 28 : 14),
     balanceDays: Number(saved.balanceDays) > 0 ? Number(saved.balanceDays) : DEFAULT_SCHEDULE.balanceDays,
     leaseEnd: day(saved.leaseEnd),
     presaleContract: day(saved.presaleContract) || weekdayAfter(14),

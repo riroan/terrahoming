@@ -1,8 +1,7 @@
 import { DEAL_RULES } from './rules/deal';
-import type { PurchaseResult } from './types';
+import type { PresaleTerms, PurchaseResult } from './types';
 
-/** 중도금을 내는 방법: 무이자 대출 / 이자를 입주 때 한꺼번에(후불제) / 이자를 매달 / 내 돈 */
-export type MiddleWay = 'free' | 'deferred' | 'monthly' | 'cash';
+export type { MiddleWay } from './types';
 
 export interface PresaleStep {
   id: 'deposit' | 'middle' | 'interest' | 'balance' | 'tax';
@@ -37,6 +36,22 @@ export interface PresaleSchedule {
 
 const MONTH_DAYS = 365.25 / 12;
 
+/** 중도금을 회차로 나누고, 회차마다 대출로 내는 돈과 입주까지의 대출 이자를 낸다 */
+export function presaleMiddle(price: number, o: PresaleTerms & { ratePct: number }) {
+  const { untilMoveIn, firstMiddle, lastMiddle, middleCount } = DEAL_RULES.presaleTimeline;
+  const depositPct = Math.min(100, Math.max(0, o.depositPct));
+  const middle = (price * Math.min(100 - depositPct, Math.max(0, o.middlePct))) / 100;
+  const months = Math.max(1, Math.round(o.days / MONTH_DAYS));
+  const at = Array.from({ length: middleCount }, (_, k) => (firstMiddle + ((lastMiddle - firstMiddle) * k) / (middleCount - 1)) / untilMoveIn);
+  // 한도가 모자라면 앞 회차부터 대출로 내고 뒤 회차는 내 돈으로 낸다
+  const each = middle / middleCount;
+  const middleLoan = o.way === 'cash' ? 0 : Math.min(middle, (price * Math.max(0, o.loanPct ?? 100)) / 100);
+  const loanAt = at.map((_, k) => Math.min(each, Math.max(0, middleLoan - each * k)));
+  const middleInterest =
+    o.way === 'deferred' || o.way === 'monthly' ? Math.round(loanAt.reduce((sum, l, k) => sum + (l * Math.max(0, o.ratePct) * (1 - at[k]!) * (months / 12)) / 100, 0)) : 0;
+  return { deposit: (price * depositPct) / 100, middle, months, at, each, middleLoan, loanAt, middleInterest };
+}
+
 /**
  * 분양 대금을 내는 일정. 중도금은 같은 금액으로 나눠 같은 간격으로 내고, 첫 회와 마지막 회의 자리는 규칙(presaleTimeline)을 따른다.
  * 입주 때 주담대로 잔금을 내고 중도금 대출을 갚는다. 주담대는 그때 낼 돈까지만 쓴다.
@@ -45,22 +60,11 @@ export function presaleSchedule(
   r: Pick<PurchaseResult, 'price' | 'loan' | 'costs'>,
   /** 입주 때 쓸 수 있는 돈 전부 */
   cash: number,
-  o: { days: number; depositPct: number; middlePct: number; way: MiddleWay; ratePct: number; /** 중도금 대출이 나오는 만큼 (분양가의 %). 없으면 중도금 전부 */ loanPct?: number },
+  o: PresaleTerms & { ratePct: number },
   /** 그중 입주 때에야 들어오는 돈 (돌려받을 보증금, 기존 집 판 돈) */
   lateCash = 0,
 ): PresaleSchedule {
-  const { untilMoveIn, firstMiddle, lastMiddle, middleCount } = DEAL_RULES.presaleTimeline;
-  const depositPct = Math.min(100, Math.max(0, o.depositPct));
-  const deposit = (r.price * depositPct) / 100;
-  const middle = (r.price * Math.min(100 - depositPct, Math.max(0, o.middlePct))) / 100;
-  const months = Math.max(1, Math.round(o.days / MONTH_DAYS));
-  const at = Array.from({ length: middleCount }, (_, k) => (firstMiddle + ((lastMiddle - firstMiddle) * k) / (middleCount - 1)) / untilMoveIn);
-  // 회차마다 대출로 내는 돈: 한도가 모자라면 앞 회차부터 대출로 내고 뒤 회차는 내 돈으로 낸다
-  const each = middle / middleCount;
-  const middleLoan = o.way === 'cash' ? 0 : Math.min(middle, (r.price * Math.max(0, o.loanPct ?? 100)) / 100);
-  const loanAt = at.map((_, k) => Math.min(each, Math.max(0, middleLoan - each * k)));
-  const middleInterest =
-    o.way === 'deferred' || o.way === 'monthly' ? Math.round(loanAt.reduce((sum, l, k) => sum + (l * Math.max(0, o.ratePct) * (1 - at[k]!) * (months / 12)) / 100, 0)) : 0;
+  const { deposit, middle, months, at, each, middleLoan, loanAt, middleInterest } = presaleMiddle(r.price, o);
 
   const early = cash - Math.max(0, lateCash);
   const steps: PresaleStep[] = [];

@@ -32,7 +32,7 @@ import {
 } from '@terrahoming/engine';
 import { Help, LineChart, NumberInput, MoneyInput, Select, field, labelCls, YEARLY_MAX, span } from './ui';
 import { downloadIcs, type DayEvent } from './ics';
-import { RATE_TYPE_NAME, addDealDays, fmtDealDate, isWeekend, loadDealDates, saveDealDates, type CurrentHome } from './panels3';
+import { RATE_TYPE_NAME, addDealDays, fmtDealDate, isWeekend, loadDealDates, needsPermit, saveDealDates, type CurrentHome } from './panels3';
 import { PresaleSchedulePanel } from './presaleSchedulePanel';
 import { eulReul, euroRo, type Household, type SaleState } from './panels2';
 import { limitJosa, limitName, policyProduct } from '@/lib/policyLoan';
@@ -171,8 +171,8 @@ const paidWith = (st: { fromCash: number; fromLoan: number }) =>
   st.fromCash < -0.5 ? `대출 ${won(st.fromLoan)}으로 내고 ${won(-st.fromCash)} 남음` : `내 현금 ${won(st.fromCash)}${st.fromLoan > 0 ? ` + 대출 ${won(st.fromLoan)}` : ''}`;
 
 /** 분양은 중도금·입주 일정이 따로 있어 다른 화면을 쓴다 */
-export function SchedulePanel(props: Parameters<typeof DealSchedule>[0]) {
-  return props.input.presale ? <PresaleSchedulePanel {...props} /> : <DealSchedule {...props} />;
+export function SchedulePanel({ rules, takeHome, ...props }: Parameters<typeof DealSchedule>[0] & { rules: RuleSet; takeHome?: number }) {
+  return props.input.presale ? <PresaleSchedulePanel {...props} rules={rules} takeHome={takeHome} /> : <DealSchedule {...props} />;
 }
 
 function DealSchedule({ input, result, lateCash = 0, saleCash = 0, oldLoan = 0, bornBy, rulesEnd, rulesLabel }: {
@@ -203,12 +203,13 @@ function DealSchedule({ input, result, lateCash = 0, saleCash = 0, oldLoan = 0, 
   const [home, setHomeRaw] = useState<CurrentHome>({ district: '', areaM2: 84, name: '' });
   // 매수 절차 탭과 같은 계약일·잔금일을 쓴다
   useEffect(() => {
-    const d = loadDealDates();
+    const d = loadDealDates(input);
     setContract(d.contract);
     setBalanceDaysRaw(d.balanceDays);
     setLeaseEndRaw(d.leaseEnd);
     setHomeRaw(d.home);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsPermit(input)]);
   const setBalanceDays = (v: number) => {
     setBalanceDaysRaw(v);
     saveDealDates({ balanceDays: v });
@@ -312,7 +313,7 @@ function DealSchedule({ input, result, lateCash = 0, saleCash = 0, oldLoan = 0, 
                   <p className="font-bold text-brick">
                     잔금일이 보증금 받는 날보다 {-lease.balanceMinusRefund}일 빨라요. 보증금 {won(lateCash)} 없이 잔금을 내야 해서 아래 일정은 보증금을 빼고 계산했어요. 잔금일을 늦추거나 집주인과 반환일을 맞추세요.
                   </p>
-                  {input.region === 'regulated' && result.price > DEAL_RULES.jeonseLoanRecall.regulatedAptOver && (
+                  {needsPermit(input) && result.price > DEAL_RULES.jeonseLoanRecall.regulatedAptOver && (
                     <p>전세대출이 있다면 아파트를 등기하는 날 갚아야 해요. 보증금보다 먼저 나갈 돈이라 따로 마련해 두세요.</p>
                   )}
                 </>
@@ -323,7 +324,7 @@ function DealSchedule({ input, result, lateCash = 0, saleCash = 0, oldLoan = 0, 
               ))}
           </div>
         )}
-        {input.region === 'regulated' && contract && (
+        {needsPermit(input) && contract && (
           <p className="mb-4 border-l-[3px] border-line px-3 py-1.5 text-sm">
             허가구역 아파트면 계약 3주 전인 <b>{fmtDealDate(addDealDays(contract, -21))}</b>까지 구청에 허가를 신청하세요.
             {addDealDays(contract, -21) < new Date(new Date().toDateString()) && <b className="block text-brick">이미 지났어요. 허가가 나야 계약할 수 있으니 계약일을 늦추세요.</b>}
@@ -407,6 +408,7 @@ function DealSchedule({ input, result, lateCash = 0, saleCash = 0, oldLoan = 0, 
               ev.push({ date: isoDate(addDealDays(contract, DEAL_RULES.reportDays)), title: '거래 신고·자금조달계획서 기한', description: `계약일부터 ${DEAL_RULES.reportDays}일 안에 신고해야 해요. 규제지역이거나 ${won(DEAL_RULES.fundingPlanMinPriceNonRegulated)} 이상이면 자금조달계획서도 내요.` });
               // 취득세는 보통 잔금일에 법무사가 내지만, 직접 낸다면 이날까지
               ev.push({ date: isoDate(addDealDays(contract, balanceDays + DEAL_RULES.acquisitionTaxDays)), title: '취득세 신고·납부 기한', description: `잔금일부터 ${DEAL_RULES.acquisitionTaxDays}일 안에 신고·납부해야 해요. 등기 때 이미 냈다면 끝이에요.` });
+              if (needsPermit(input) && isoDate(addDealDays(contract, -21)) >= isoDate(new Date())) ev.push({ date: isoDate(addDealDays(contract, -21)), title: '토지거래허가 신청 기한', description: `허가구역 아파트면 계약 전에 구청 허가를 받아야 해요. 심사는 업무일 ${DEAL_RULES.permit.reviewBusinessDays}일까지 걸려요.` });
               if (lease && !lease.implicitEnd && lease.renewalFrom >= isoDate(new Date())) ev.push({ date: lease.renewalFrom, title: '계약갱신요구권 쓸 수 있는 기간 시작', description: `만기 ${LEASE_RULES.renewalFromMonths}개월 전부터 ${LEASE_RULES.noticeByMonths}개월 전까지 갱신을 요구할 수 있어요(1회, 2년, 보증금 인상 ${LEASE_RULES.renewalCapPct}% 이내). 아직 살 준비가 안 됐다면 이 기간에 정하세요.` });
               if (lease && !lease.implicitEnd && lease.daysToNotice >= 0) ev.push({ date: lease.noticeBy, title: '집주인에게 나간다고 알리기 (통지 기한)', description: `만기 ${LEASE_RULES.noticeByMonths}개월 전까지 알려야 묵시적 갱신을 막을 수 있어요.` });
               downloadIcs('terrahoming-schedule.ics', ev);
@@ -555,7 +557,7 @@ const SAVINGS_PCTS = [20, 30, 40, 50];
 /** 목표 시점(년)별로 매달 얼마가 필요한가 */
 const SAVINGS_YEARS = [3, 5, 7, 10];
 /** reverse: '얼마짜리까지 되나' 결과라 집값이 곧 지금 살 수 있는 값이다 → 목표 집값을 따로 받는다 */
-export function SavingsPanel({ input: base, rules, household, dualIncome = false, lowerIncome, lateRefund = false, reverse = false, children }: { input: PurchaseInput; rules: RuleSet; dualIncome?: boolean; lowerIncome?: number; /** 총액은 되지만 보증금이 잔금일 뒤에 들어온다 */ lateRefund?: boolean; /** 정책대출 자격 조건 (정책대출을 볼 수 없으면 비운다) */ household?: Omit<HouseholdInput, 'price' | 'householdIncome'>; reverse?: boolean; /** 목표 집값에 지금 필요한 현금을 받아 아래에 그릴 것 (진행 기록) */ children?: (cashNeeded: number, stage: ReadinessStage) => ReactNode }) {
+export function SavingsPanel({ input: base, rules, household, idleCash = 0, moveInMonths, onSchedule, dualIncome = false, lowerIncome, lateCash = 0, reverse = false, children }: { input: PurchaseInput; rules: RuleSet; /** 현금 중 사는 집 보증금 (모으는 동안 이자가 붙지 않는다) */ idleCash?: number; /** 분양: 입주까지 몇 달 */ moveInMonths?: number; onSchedule?: () => void; dualIncome?: boolean; lowerIncome?: number; /** 현금에 들어 있지만 잔금일 뒤에 들어오는 돈 */ lateCash?: number; /** 정책대출 자격 조건 (정책대출을 볼 수 없으면 비운다) */ household?: Omit<HouseholdInput, 'price' | 'householdIncome'>; reverse?: boolean; /** 목표 집값에 지금 필요한 현금을 받아 아래에 그릴 것 (진행 기록) */ children?: (cashNeeded: number, stage: ReadinessStage) => ReactNode }) {
   // 기본 목표: 지금 최대 매매가보다 30% 비싼 집 (1,000만 단위 올림)
   const defaultTarget = Math.max(1000, Math.ceil((base.price * 1.3) / 1000) * 1000);
   // 직접 바꾸기 전까지는 최대 매매가를 따라간다 (현금·소득을 바꿔도 목표가 뒤처지지 않게)
@@ -642,16 +644,16 @@ export function SavingsPanel({ input: base, rules, household, dualIncome = false
   const [growth, setGrowth] = useKept<number>('savings.growth', SAVINGS_ASSUME.priceGrowthPct);
   const [incomeGrowth, setIncomeGrowth] = useKept<number>('savings.incomeGrowth', SAVINGS_ASSUME.incomeGrowthPct);
   const plan = useMemo(
-    () => savingsPlan(input, { monthlySaving: monthly, annualReturnPct: ret, priceGrowthPct: growth, incomeGrowthPct: incomeGrowth, maxMonths: 360 }, rules),
-    [input, monthly, ret, growth, incomeGrowth, rules],
+    () => savingsPlan(input, { monthlySaving: monthly, annualReturnPct: ret, priceGrowthPct: growth, idleCash, incomeGrowthPct: incomeGrowth, maxMonths: 360 }, rules),
+    [input, monthly, ret, growth, idleCash, incomeGrowth, rules],
   );
   // 정책대출이면 더 빠른지 (household는 렌더마다 새 객체라 내용으로 비교한다)
   const householdKey = household && JSON.stringify(household);
   const policy = useMemo(() => {
     if (!householdKey || plan.months === 0) return null;
     const maxMonths = (plan.months ?? 361) - 1;
-    return policySavings(input, { monthlySaving: monthly, annualReturnPct: ret, priceGrowthPct: growth, incomeGrowthPct: incomeGrowth, maxMonths }, JSON.parse(householdKey) as NonNullable<typeof household>, rules);
-  }, [householdKey, plan.months, input, monthly, ret, growth, incomeGrowth, rules]);
+    return policySavings(input, { monthlySaving: monthly, annualReturnPct: ret, priceGrowthPct: growth, idleCash, incomeGrowthPct: incomeGrowth, maxMonths }, JSON.parse(householdKey) as NonNullable<typeof household>, rules);
+  }, [householdKey, plan.months, input, monthly, ret, growth, idleCash, incomeGrowth, rules]);
   // 저축 비율별로 언제 되나 (소득을 알 때만)
   const byRate = useMemo(
     () =>
@@ -659,20 +661,20 @@ export function SavingsPanel({ input: base, rules, household, dualIncome = false
         ? SAVINGS_PCTS.map((p) => ({
             p,
             monthly: ofIncome(p),
-            months: savingsPlan(input, { monthlySaving: ofIncome(p), annualReturnPct: ret, priceGrowthPct: growth, incomeGrowthPct: incomeGrowth, maxMonths: 360 }, rules).months,
+            months: savingsPlan(input, { monthlySaving: ofIncome(p), annualReturnPct: ret, priceGrowthPct: growth, idleCash, incomeGrowthPct: incomeGrowth, maxMonths: 360 }, rules).months,
           }))
         : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [input, ret, growth, incomeGrowth, rules, monthlyIncome],
+    [input, ret, growth, idleCash, incomeGrowth, rules, monthlyIncome],
   );
   // 거꾸로: n년 안에 사려면 매달 얼마
   const byYears = useMemo(
     () =>
       SAVINGS_YEARS.map((y) => ({
         y,
-        need: requiredMonthlySaving(input, { annualReturnPct: ret, priceGrowthPct: growth, incomeGrowthPct: incomeGrowth }, y * 12, rules),
+        need: requiredMonthlySaving(input, { annualReturnPct: ret, priceGrowthPct: growth, idleCash, incomeGrowthPct: incomeGrowth }, y * 12, rules),
       })),
-    [input, ret, growth, incomeGrowth, rules],
+    [input, ret, growth, idleCash, incomeGrowth, rules],
   );
   const today = new Date();
   const when = (m: number) => {
@@ -769,7 +771,7 @@ export function SavingsPanel({ input: base, rules, household, dualIncome = false
         {/* 비율 세 칸은 한 줄에 (아주 좁은 화면은 두 줄) */}
         <div className="grid grid-cols-2 items-end gap-2 min-[360px]:grid-cols-3">
           <NumberInput id="ret" max={YEARLY_MAX} label="연 수익률" unit="%" value={ret} step={0.5} onChange={setRet} />
-          <NumberInput id="growth" max={YEARLY_MAX} label="집값 상승" unit="%" value={growth} step={0.5} onChange={setGrowth} />
+          {!input.presale && <NumberInput id="growth" max={YEARLY_MAX} label="집값 상승" unit="%" value={growth} step={0.5} onChange={setGrowth} />}
           <NumberInput
             id="incg" max={YEARLY_MAX}
             label="소득 증가"
@@ -782,8 +784,14 @@ export function SavingsPanel({ input: base, rules, household, dualIncome = false
         </div>
       </div>
       <div>
+        {moveInMonths !== undefined && plan.months !== 0 && (plan.months === null || plan.months > moveInMonths) && (
+          <p className="mb-3 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">
+            <b>이대로 모으면 입주({when(moveInMonths)} 무렵)에 못 맞춰요.</b>{' '}
+            {onSchedule && <button type="button" onClick={onSchedule} className="-my-2 py-2 font-bold underline underline-offset-4">입주까지 매달 모을 돈 보기</button>}
+          </p>
+        )}
         {plan.months === 0 ? (
-          <p className="text-2xl font-extrabold"><span className="num">{won(input.price)}</span> 집은 {lateRefund ? '돈은 되지만 날짜가 안 맞아요.' : '지금 바로 살 수 있어요.'}</p>
+          <p className="text-2xl font-extrabold"><span className="num">{won(input.price)}</span> 집은 {lateCash > 0 && calcPurchase(input, rules).cashGap < lateCash ? '돈은 되지만 날짜가 안 맞아요.' : '지금 바로 살 수 있어요.'}</p>
         ) : plan.months === null ? (
           <div>
             <p className="text-2xl font-extrabold">30년 안에는 어려워요.</p>
@@ -860,7 +868,8 @@ export function SavingsPanel({ input: base, rules, household, dualIncome = false
           <div className="mt-4">
             <p className="text-sm font-bold">언제까지 사려면 매달 얼마</p>
             <ul className="num mt-1 grid gap-0.5 text-sm" aria-label="목표 시점별 필요한 월 저축">
-              {byYears.filter((r) => Number.isFinite(r.need)).map((r) => {
+              {/* 소득이 올라 더 모으지 않아도 되는 해가 여럿이면 가장 이른 해만 */}
+              {byYears.filter((r, i) => Number.isFinite(r.need) && !(won(r.need) === '0만' && byYears.slice(0, i).some((q) => won(q.need) === '0만'))).map((r) => {
                 const p = monthlyIncome > 0 ? Math.round((r.need / monthlyIncome) * 100) : null;
                 return (
                   <li key={r.y}>
@@ -877,8 +886,8 @@ export function SavingsPanel({ input: base, rules, household, dualIncome = false
                     >
                       <span>{r.y}년 안에 <span className="text-mute">({when(r.y * 12)}까지)</span></span>
                       <span className="whitespace-normal">
-                        월 <b>{won(r.need)}</b>
-                        {p !== null && <span className={p > 100 ? 'text-brick' : 'text-mute'}> · {incomeName}의 {p > 999 ? '10배 넘음' : `${p}%`}</span>}
+                        {won(r.need) === '0만' ? '더 모으지 않아도 돼요' : <>월 <b>{won(r.need)}</b></>}
+                        {won(r.need) !== '0만' && p !== null && <span className={p > 100 ? 'text-brick' : 'text-mute'}> · {incomeName}의 {p > 999 ? '10배 넘음' : `${p}%`}</span>}
                       </span>
                     </button>
                   </li>
@@ -889,7 +898,7 @@ export function SavingsPanel({ input: base, rules, household, dualIncome = false
         )}
       </div>
     </div>
-      {children?.(pts[0]?.cashNeeded ?? 0, readiness(input, calcPurchase(input, rules)).stage)}
+      {children?.(pts[0]?.cashNeeded ?? 0, readiness(input, calcPurchase(input, rules), { lateCash }).stage)}
     </>
   );
 }
@@ -942,12 +951,12 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
   const inputRows: Array<[string, (x: (typeof rows)[number]) => string]> = [
     ['대출', (x) => x.r.policy?.product.name ?? '은행 주담대'],
     ['보유 상태', (x) => OWNER_NAME[x.s.input.owner]],
-    ['분양', (x) => (x.s.input.presale ? '예' : '아니요')],
+    ['분양', (x) => (x.s.input.presale ? (x.r.middleInterest > 0 ? `예 (중도금 이자 ${won(x.r.middleInterest)})` : '예') : '아니요')],
     ['연소득', (x) => won(x.s.input.annualIncome)],
     ['1년 전 소득', (x) => ((x.s.input.incomeBefore ?? 0) > 0 ? won(x.s.input.incomeBefore!) : '안 넣음')],
     ['2년 전 소득', (x) => ((x.s.input.incomeBefore2 ?? 0) > 0 ? won(x.s.input.incomeBefore2!) : '안 넣음')],
     ['금리', (x) => `${x.s.input.ratePct}%`],
-    ['만기', (x) => `${x.s.input.termYears}년`],
+    ['만기', (x) => `${x.r.termYears}년`],
     ['기타 대출 연 원리금', (x) => won(x.s.input.otherAnnualDebt)],
     ['금리 유형', (x) => RATE_TYPE_NAME[x.s.input.rateType]],
     ['대출 기관', (x) => (x.s.input.lender === 'bank' ? '은행' : '2금융권')],
@@ -994,7 +1003,7 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
           <table className="w-full border-separate border-spacing-0 text-sm [&_td]:border-b [&_td]:border-line [&_th]:border-b-2 [&_th]:border-ink">
             <thead>
               <tr className="text-left">
-                <th className="sticky left-0 w-[5.2em] min-w-[5.2em] bg-panel py-2 pr-1.5 text-[13px] font-bold text-mute sm:w-[9.5em]">항목</th>
+                <th className="sticky left-0 w-[5em] min-w-[5em] bg-panel py-2 pr-1 text-[13px] font-bold text-mute sm:w-[9.5em]">항목</th>
                 {rows.map(({ s }) => (
                   <th key={s.id} className="py-2 pr-2 align-bottom sm:pr-3">
                     <span className="block font-bold">{s.name}</span>

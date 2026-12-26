@@ -67,13 +67,13 @@ export function householdTakeHome(annualIncome: number, couple: { dualIncome: bo
 }
 
 /** 월 실수령액(만원)에서 세전 연봉(만원)을 거꾸로 어림한다. 실수령은 연봉이 오르면 늘기만 해서 이분 탐색 */
-export function grossFromNet(monthlyNet: number, r: PayrollRules = PAYROLL_2026): number {
+export function grossFromNet(monthlyNet: number, r: PayrollRules = PAYROLL_2026, couple: { dualIncome: boolean; lowerIncome?: number } = { dualIncome: false }): number {
   if (!(monthlyNet > 0)) return 0;
   let lo = 0;
   let hi = 100_000;
   for (let i = 0; i < 50; i++) {
     const mid = (lo + hi) / 2;
-    if (takeHomePay(mid, r).net < monthlyNet) lo = mid;
+    if (householdTakeHome(mid, couple, r).net < monthlyNet) lo = mid;
     else hi = mid;
   }
   return Math.round(hi);

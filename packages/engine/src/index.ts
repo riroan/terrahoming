@@ -1,6 +1,6 @@
 export * from './types';
 export { RULE_SETS, getRuleSet, getRuleSetById, LOCAL_DEFERRAL_END_ID } from './rules';
-export {
+export { regionTerm,
   annualPayment,
   principalFromAnnual,
   priceCap,
@@ -26,6 +26,7 @@ export {
 } from './costs';
 export { calcPurchase, maxAffordablePrice, priceWall, type PriceWall } from './purchase';
 export { presaleSchedule, type MiddleWay, type PresaleSchedule, type PresaleStep } from './presaleSchedule';
+export { moveUpCompare, type HomeOutcome, type HomePath, type MoveUpResult } from './moveUp';
 export { tenantPurchase, type TenantPurchase, type TenantPurchaseOptions } from './tenantPurchase';
 export { priceCliffs, type PriceCliff } from './cliffs';
 export { comma, comma2, formatManwon, parseManwon, pctBeside } from './format';

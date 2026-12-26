@@ -7,6 +7,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
 import type { SaleTimingValue } from './SaleTiming';
 import {
+  calcPurchase,
+  withBankLoan,
   compareLoanOffers,
   COST_RULES,
   DEAL_RULES,
@@ -213,7 +215,7 @@ export function BudgetPanel({ input, result, rules, dualIncome = false, lowerInc
         )}
         {refund >= 1 && (
           <p className="mt-2 text-sm text-mute">
-            근로소득자라면 연말정산 때 주담대 이자 공제로 첫해에 약 <b className="num text-ink">{won(refund)}</b>을 더 돌려받을 수 있어요{dualIncome ? ' (맞벌이 소득을 반씩으로 보고 한 사람이 공제받을 때)' : ''}.
+            근로소득자라면 연말정산 때 주담대 이자 공제로 첫해에 약 <b className="num text-ink">{won(refund)}</b>을 더 돌려받을 수 있어요{dualIncome ? (lowerIncome !== undefined ? ' (많이 버는 쪽이 공제받을 때)' : ' (맞벌이 소득을 반씩으로 보고 한 사람이 공제받을 때)') : ''}.
           </p>
         )}
         {living !== null && b.left < 0 && (
@@ -597,7 +599,7 @@ interface OfferDraft {
   upfront: number;
 }
 
-export function OffersPanel({ input, result }: { input: PurchaseInput; result: PurchaseResult }) {
+export function OffersPanel({ input, result, rules }: { input: PurchaseInput; result: PurchaseResult; rules: RuleSet }) {
   const blank = (i: number, taken: OfferDraft[] = []): OfferDraft => {
     let n = i;
     while (taken.some((o) => o.name === `은행 ${String.fromCharCode(65 + n)}`)) n++;
@@ -639,7 +641,12 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
     }
   };
   const patch = (id: string, p: Partial<OfferDraft>) => persist(offers.map((o) => (o.id === id ? { ...o, ...p } : o)));
-  const ready = offers.filter((o) => o.ratePct !== null);
+  // 정책대출을 골랐으면 그 대출을 맨 위에 두고 견준다
+  const picked: OfferDraft[] = result.policy && result.loan > 0 ? [{ ...blank(0), id: 'policy', name: result.policy.product.name, amount: null, ratePct: input.ratePct, prepayFeePct: 0, upfront: 0 }] : [];
+  /** 정책대출만큼 은행에서도 빌릴 수 있는지 */
+  const bankLimit = result.policy ? calcPurchase({ ...withBankLoan(input), price: result.price }, rules).loan : Infinity;
+  const typed = offers.filter((o) => o.ratePct !== null);
+  const ready = typed.length ? [...picked, ...typed] : [];
   const rows = compareLoanOffers(
     // 한도가 넉넉해도 빌리는 돈은 지금 대출만큼이다 (한도를 다 빌린다고 보면 한도 큰 은행이 비싸 보인다)
     ready.map((o) => ({ name: o.name, amount: Math.min(o.amount ?? result.loan, result.loan), ratePct: o.ratePct!, termYears: result.termYears, prepayFeePct: o.prepayFeePct, upfront: o.upfront })),
@@ -650,7 +657,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
   const best = rows.length > 1 && full.length > 0 ? Math.min(...full.map((r) => r.cost)) : null;
   return (
     <div>
-      {result.policy && <p className="mb-3 rounded-lg bg-stone px-3 py-2 text-sm" role="note">지금 고른 {result.policy.product.name}과 같은 금액({won(result.loan)})을 은행에서 빌린다고 보고 견줘요.</p>}
+      {result.policy && <p className="mb-3 rounded-lg bg-stone px-3 py-2 text-sm" role="note">지금 고른 {result.policy.product.name}과 같은 금액({won(result.loan)})을 은행에서 빌린다고 보고 견줘요.{bankLimit < result.loan && <b className="text-brick"> 은행 주담대 한도는 {won(bankLimit)}이라 다 빌리기 어려워요.</b>}</p>}
       <div className="mb-4 w-[14em]">
         <NumberInput id="offer-years" label="몇 년 뒤 팔거나 갚을 계획" unit="년" value={years} step={1} onChange={(v) => { const y = Math.max(1, Math.min(30, Math.round(v))); setYears(y); persist(offers, y); }} />
       </div>
@@ -705,7 +712,7 @@ export function OffersPanel({ input, result }: { input: PurchaseInput; result: P
                 return (
                   <tr key={ready[i]!.id} className="border-b border-line">
                     <td className="py-1.5 pr-3">
-                      <b>{r.offer.name}</b> <span className="text-mute">{r.offer.ratePct}%</span>
+                      <b>{r.offer.name}</b> <span className="text-mute">{r.offer.ratePct}%{ready[i]!.id === 'policy' && ' · 수수료 뺀 값'}</span>
                       {r.offer.amount < result.loan && <span className="block text-[13px] text-brick">한도가 {won(result.loan - r.offer.amount)} 적어요</span>}
                     </td>
                     <td className="num py-1.5 pr-3 text-right">{won(r.firstMonthly)}</td>
@@ -775,10 +782,14 @@ export function FundingPlanPanel({ input, result, saleCash, leaseDeposit, parent
     }
   };
   // 계산에 더한 부모님 지원은 내 예금이 아니라 증여·빌린 돈 칸에 (직접 넣은 값이 있으면 그 값)
-  const v = (k: PlanKey) => vals[k] ?? (k === 'gift' ? parents?.gift : k === 'family' ? parents?.loan : 0) ?? 0;
   const price = result.price;
   // 매매가 중 대출이 아닌 부분을 내 돈으로 채운다
   const need = Math.max(0, price - result.loan);
+  const typedSum = PLAN_FIELDS.reduce((n, [k]) => n + (vals[k] ?? 0), 0);
+  // 매매가를 넘는 몫은 부대비용에 쓴다
+  const autoGift = vals.gift === undefined ? Math.min(parents?.gift ?? 0, Math.max(0, need - typedSum)) : 0;
+  const autoLoan = vals.family === undefined ? Math.min(parents?.loan ?? 0, Math.max(0, need - typedSum - autoGift)) : 0;
+  const v = (k: PlanKey) => vals[k] ?? (k === 'gift' ? autoGift : k === 'family' ? autoLoan : 0);
   const entered = PLAN_FIELDS.reduce((n, [k]) => n + v(k), 0);
   // 먼저 사고 나중에 팔면 판 돈은 이 집 잔금에 쓰지 못한다. 직접 넣은 돈이 있으면 처분대금은 남은 만큼만
   const saleOut = saleTiming === 'buyFirst' && saleCash > 0;

@@ -63,6 +63,10 @@ const ORDER: LimitKind[] = ['ltv', 'cap', 'dsr', 'budget'];
 type LimitInput = BorrowerInput & { price: number } & Partial<Pick<PurchaseInput, 'over85' | 'presale' | 'smallHome'>>;
 
 /** 한도 계산에 쓸 수 있는 가장 긴 만기 */
+/** 그 지역 최장 만기로 두고 있으면 어느 지역에서든 최장으로 본다 (calcLoanLimit이 지역·상품마다 줄인다) */
+export const regionTerm = (input: Pick<BorrowerInput, 'region' | 'termYears'>, rules: RuleSet) =>
+  input.termYears >= rules.maxTermYears[input.region] ? Math.max(input.termYears, ...Object.values(rules.maxTermYears)) : input.termYears;
+
 export const maxTermOf = (input: Pick<BorrowerInput, 'region' | 'policyLoan'>, rules: RuleSet) => Math.min(rules.maxTermYears[input.region], input.policyLoan ? POLICY_MAX_YEARS : Infinity);
 
 /** 고른 정책대출을 빼고 은행 주담대로 계산할 조건 */
