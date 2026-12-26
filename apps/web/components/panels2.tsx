@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
 import {
   LEASE_RULES,
+  isVilla,
   checkPolicyLoans,
   POLICY_PRODUCTS,
   type TaxRules,
@@ -115,7 +116,7 @@ export function PolicyPanel({ input, rules, seoul, result, household, chosen, ch
       children,
       seoul,
       presale: input.presale,
-      apartment: !(input.owner === 'firstTime' && input.smallHome),
+      apartment: !isVilla(input),
       netAssets,
       // '전용 85㎡ 초과'를 켰으면 85㎡ 넘는 집으로 본다
       areaM2: input.over85 ? 85.01 : undefined,
@@ -605,8 +606,8 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
   const stay = stayOn && leaseDeposit > 0;
   /** 지금 집 보증금 중 전세대출 (아직 안 넣었으면 -1) */
   const [stayLoan, setStayLoan] = useKept('rent.stayLoan', -1);
-  const [stayRent, setStayRent] = useKept('rent.stayRent', shared.monthlyRent);
-  const monthlyRent = stay ? stayRent : shared.monthlyRent;
+  const [stayRent, setStayRent] = useKept('rent.stayRent', -1);
+  const monthlyRent = stay ? Math.max(0, stayRent) : shared.monthlyRent;
   const setMonthlyRent = (n: number) => (stay ? setStayRent(Math.max(0, n)) : setDecideShared({ monthlyRent: Math.max(0, n) }));
   const wolse = monthlyRent > 0;
   const [years, setYears] = useKept('rent.years', 5);
@@ -637,7 +638,7 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
   const buyRows: Array<[string, number]> = [
     ['대출 이자', x.buy.interest],
     ['보유세', x.buy.holdingTax],
-    ['취득세·중개보수 등', x.buy.oneTime],
+    [result.middleInterest > 0 ? '취득세·중도금 이자 등' : '취득세·중개보수 등', x.buy.oneTime],
     ['내 돈 기회비용', x.buy.opportunity],
     ...(x.buy.refund > 0 ? [['연말정산 환급 (−)', -x.buy.refund] as [string, number]] : []),
     // 집값이 내리면 손실이라 '하락분'으로 더한다
@@ -700,7 +701,7 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
           )}
         </div>
         <div>
-          <MoneyInput id="rvb-rent" label="월세 (0이면 전세)" value={monthlyRent} onChange={(v) => setMonthlyRent(Math.max(0, v))} steps={[10, 50]} />
+          <MoneyInput id="rvb-rent" label={stay ? '지금 내는 월세 (전세면 0)' : '월세 (0이면 전세)'} value={stay && stayRent < 0 ? null : monthlyRent} {...(stay ? { required: true, showMissing: true, onClear: () => setStayRent(-1) } : {})} onChange={(v) => setMonthlyRent(Math.max(0, v))} steps={[10, 50]} />
           {suggestedRent > 0 && !stay && (
             <button
               type="button"

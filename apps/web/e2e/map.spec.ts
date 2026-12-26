@@ -247,7 +247,7 @@ test('분양 지도: 진행 중인 공고만 핀으로, 누르면 일정과 주�
   await expect(page.getByRole('status').filter({ hasText: '서울 강남구 기준으로' })).toBeVisible();
   // 분양은 중개보수가 없다
   await expect(page.getByRole('checkbox', { name: /분양\(청약\)으로 사요/ })).toBeChecked();
-  await expect(page.getByText(/^세금·법무 /)).toBeVisible();
+  await expect(page.getByText(/^세금·법무·중도금 이자 /)).toBeVisible();
   // 7.2억: 계약금 7,200만 · 중도금 4억 3,200만 · 잔금 2억 1,600만
   const plan = page.getByRole('note', { name: '분양 대금 나눠 내기' });
   await expect(plan).toContainText('계약금 7,200만');

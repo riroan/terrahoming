@@ -1,5 +1,5 @@
 import {
-  acquisitionTax, affordableByRegion, calcPurchase, getRuleSet, grossFromNet, householdTakeHome, maxAffordablePrice, presaleSchedule, readiness, regionTerm, savingsPlan, type PresaleTerms,
+  acquisitionTax, checkPolicyLoans, maxPolicyPrices, maxPresalePrice, policyPlan, rentVsBuy, affordableByRegion, calcPurchase, getRuleSet, grossFromNet, householdTakeHome, maxAffordablePrice, presaleSchedule, readiness, regionTerm, savingsPlan, waitAndBuy, type PresaleTerms,
   type PurchaseInput,
 } from '../src';
 import { PAYROLL_2026 } from '../src/rules/payroll';
@@ -70,4 +70,68 @@ test('고금리 빚을 다 갚으면 비상금이 없어지는 사람에게는 �
   const next = (cash: number) => readiness({ ...x, cash }, calcPurchase({ ...x, cash }, rules)).next;
   expect(next(need + 3_100)).toContain('비상금으로 남기세요');
   expect(next(need + 9_000)).not.toContain('비상금으로 남기세요');
+});
+
+describe('기다리면 얼마짜리까지', () => {
+  const { price: _p, ...rest } = base;
+  const plan = { monthlySaving: 200, annualReturnPct: 3, priceGrowthPct: 2, incomeGrowthPct: 3 };
+  test('0년은 지금 최대 매매가, 그 뒤는 savingsPlan과 같은 현금', () => {
+    const w = waitAndBuy(rest, plan, [0, 2, 5], rules);
+    expect(w.map((x) => x.year)).toEqual([0, 2, 5]);
+    expect(w[0]!.price).toBe(maxAffordablePrice(rest, rules).price);
+    expect(w[0]!.todayPrice).toBe(w[0]!.price);
+    expect(w[1]!.todayPrice).toBeCloseTo(w[1]!.price / 1.02 ** 2, 4);
+    // 2년 뒤 최대 매매가를 목표로 잡으면(그때 값) 그때쯤 살 수 있다
+    const months = savingsPlan({ ...base, price: w[1]!.todayPrice }, plan, rules).months!;
+    expect(months).toBeLessThanOrEqual(24);
+    expect(months).toBeGreaterThanOrEqual(21);
+  });
+  test('저축도 소득 증가도 없이 집값만 오르면 지금 값으로는 줄어든다', () => {
+    const w = waitAndBuy(rest, { monthlySaving: 0, annualReturnPct: 0, priceGrowthPct: 4, incomeGrowthPct: 0 }, [0, 3], rules);
+    expect(w[1]!.price).toBe(w[0]!.price);
+    expect(w[1]!.todayPrice).toBeLessThan(w[0]!.todayPrice);
+  });
+  test('소득이 올라 정책대출을 못 받게 되면 은행 주담대로 이어서 계산한다', () => {
+    const p = { ...rest, annualIncome: 6_900, policyLoan: { id: 'bogeumjari' as const, bank: { ratePct: 5, rateType: 'mixed' as const, lender: 'bank' as const }, assetsFromCash: true, household: { newlywed: false, newborn: false, dualIncome: false, seoul: true, netAssets: 23_000 } } };
+    const w = waitAndBuy(p, plan, [0, 3], rules);
+    expect(w[0]!.loan).toBeGreaterThan(0);
+    expect(w[1]!.loan).toBeGreaterThan(0);
+  });
+});
+
+test('보금자리론: 생애최초가 아니면 빌라는 LTV 65%', () => {
+  const h = { region: 'metro', price: 30_000, householdIncome: 6_000, newlywed: false, newborn: false, dualIncome: false, netAssets: 10_000 } as const;
+  const ltv = (owner: 'noHome' | 'firstTime', apartment: boolean) => checkPolicyLoans({ ...h, owner, apartment }).find((c) => c.product.id === 'bogeumjari')!.ltvPct;
+  expect([ltv('noHome', true), ltv('noHome', false), ltv('firstTime', false)]).toEqual([70, 65, 70]);
+});
+
+describe('분양 이자를 다른 계산도 같이 본다', () => {
+  const x: PurchaseInput = { ...base, region: 'metro', price: 50_000, cash: 20_000, annualIncome: 5_000, presale: true, presaleTerms: { ...terms, days: 913, loanPct: 60 } };
+  const h = { region: 'metro', owner: 'firstTime', householdIncome: 5_000, newlywed: false, newborn: false, dualIncome: false, netAssets: 20_000, presale: true } as const;
+  const chosen = (price: number) =>
+    calcPurchase({ ...x, price, rateType: 'fixed', policyLoan: { id: 'bogeumjari', bank: { ratePct: 5, rateType: 'mixed', lender: 'bank' }, assetsFromCash: false, household: { newlywed: false, newborn: false, dualIncome: false, seoul: false, netAssets: 20_000 } } }, rules);
+  test('정책대출 탭의 필요 현금·최대 집값은 그 대출을 고른 뒤와 같다', () => {
+    const c = checkPolicyLoans({ ...h, price: 50_000 }).find((k) => k.product.id === 'bogeumjari')!;
+    expect(policyPlan(c, x, rules).cashNeeded).toBeCloseTo(chosen(50_000).cashNeeded, 6);
+    const { price: _p, ...rest } = x;
+    const top = maxPolicyPrices(rest, h, rules).find((k) => k.check.product.id === 'bogeumjari')!;
+    expect(chosen(top.price).cashGap).toBeGreaterThanOrEqual(0);
+    expect(top.price).toBeLessThan(60_000);
+  });
+  test('전월세 vs 매수에도 이자가 들어간다', () => {
+    const o = { years: 5, priceGrowthPct: 2, opportunityPct: 0, deposit: 27_000, jeonseLoanRatePct: 4.4, cash: 20_000, annualHoldingTax: 0, extraMonthlyCost: 0, ratePct: 5, monthlyRent: 0, depositInsurancePct: 0 };
+    const paid = calcPurchase(x, rules);
+    const free = calcPurchase({ ...x, presaleTerms: { ...x.presaleTerms!, way: 'free' } }, rules);
+    expect(rentVsBuy(paid, o).buy.oneTime - rentVsBuy(free, o).buy.oneTime).toBeCloseTo(paid.middleInterest, 6);
+  });
+  test('매달 모아서 되는 분양가는 날짜마다 모자라지 않는 값이다', () => {
+    const y: PurchaseInput = { ...base, price: 80_000, cash: 29_000, annualIncome: 9_000, presale: true, presaleTerms: terms };
+    const at = (price: number) => presaleSchedule(calcPurchase({ ...y, price }, rules), y.cash, { ...terms, ratePct: 5 }, 20_000);
+    const p = maxPresalePrice(at, 200, y.price);
+    expect(p).toBeGreaterThan(0);
+    expect(p).toBeLessThan(y.price);
+    expect(at(p).monthlyToSave).toBeLessThanOrEqual(200);
+    expect(at(p).shortAtContract).toBe(0);
+    expect(at(p + 100).monthlyToSave > 200 || at(p + 100).shortAtContract > 0).toBe(true);
+  });
 });

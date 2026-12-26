@@ -1,4 +1,4 @@
-import { affordableByCash, maxTermOf, requiredMonthlySaving, withBankLoan, withCash, calcLoanLimit, calcPurchase, checkPolicyLoans, findLevers, getRuleSet, maxAffordablePrice, maxPolicyPrices, policyPlan, policySavings, priceCliffs, priceWall, affordableByRegion, savingsPlan, tenantPurchase, type HouseholdInput, type PolicyHousehold, type PurchaseInput } from '../src';
+import { isVilla, affordableByCash, maxTermOf, requiredMonthlySaving, withBankLoan, withCash, calcLoanLimit, calcPurchase, checkPolicyLoans, findLevers, getRuleSet, maxAffordablePrice, maxPolicyPrices, policyPlan, policySavings, priceCliffs, priceWall, affordableByRegion, savingsPlan, tenantPurchase, type HouseholdInput, type PolicyHousehold, type PurchaseInput } from '../src';
 
 const R = getRuleSet('2026-12-26');
 const on = new Date(2026, 11, 26);
@@ -7,7 +7,7 @@ const base: PurchaseInput = { price: 45_000, region: 'regulated', owner: 'noHome
 const RATE = Object.fromEntries(checkPolicyLoans({ ...house, owner: 'noHome', region: 'regulated', price: 1, householdIncome: 1 }, on).map((c) => [c.product.id, c.ratePct]));
 const withLoan = (id: string, p: Partial<PurchaseInput> = {}, h: Partial<PolicyHousehold> = {}): PurchaseInput => ({ ...base, ratePct: RATE[id]!, ...p, policyLoan: { id, household: { ...house, ...h } } });
 /** 정책대출을 고르지 않고 자격만 볼 때 넘기는 조건 */
-const check = (x: PurchaseInput): HouseholdInput => ({ ...x.policyLoan!.household, owner: x.owner, region: x.region, price: x.price, householdIncome: x.annualIncome, presale: x.presale, apartment: !(x.owner === 'firstTime' && x.smallHome), areaM2: x.over85 ? 85.01 : undefined });
+const check = (x: PurchaseInput): HouseholdInput => ({ ...x.policyLoan!.household, owner: x.owner, region: x.region, price: x.price, householdIncome: x.annualIncome, presale: x.presale, apartment: !isVilla(x), areaM2: x.over85 ? 85.01 : undefined });
 
 let seed = 7;
 const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);

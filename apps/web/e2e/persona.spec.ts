@@ -199,3 +199,60 @@ test('빠른 시작: 신용대출을 넣으면 한도에 바로 반영한다', a
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.calculator.v2')!) as { input: { creditBalance: number } });
   expect(st.input.creditBalance).toBe(3000);
 });
+
+test('저축 로드맵: 지금 살 수 있어도 기다리면 얼마짜리까지 되는지 보여 주고, 분양이면 보여 주지 않는다', async ({ page }) => {
+  await open(page, { [V]: saved({ price: 40000 }) }, 'savings');
+  const t = page.getByRole('table', { name: '기다리면 살 수 있는 최대 매매가' });
+  await expect(t.getByRole('row')).toHaveCount(6);
+  await expect(t.getByRole('row', { name: /^지금/ })).toBeVisible();
+  const now = await t.getByRole('row', { name: /^5년 뒤/ }).textContent();
+  await page.locator('#growth').fill('8');
+  await page.locator('#growth').blur();
+  // 집값이 더 빨리 오르면 5년 뒤 살 수 있는 집의 지금 값이 준다
+  await expect(t.getByRole('row', { name: /^5년 뒤/ })).not.toHaveText(now!);
+  await page.getByRole('checkbox', { name: /분양\(청약\)으로 사요/ }).check();
+  await expect(t).toHaveCount(0);
+});
+
+const OLD_HOME = { salePrice: 60000, acquisitionCost: 60000, holdYears: 5, resideYears: 5, adjustedAtPurchase: false, loanBalance: 10000, include: true };
+const BUY_FIRST = { 'homeready.tools.v1': JSON.stringify({ 'schedule.saleTiming': 'buyFirst' }) };
+
+for (const [name, input, mode] of [['분양', { price: 80000, presale: true }, 'forward'], ['얼마짜리까지', {}, 'reverse'], ['이미 모자랄 때', { price: 130000 }, 'forward']] as const)
+  test(`먼저 사고 나중에 팔기(${name}): 판 돈이 잔금 때 없다고 알리고, 살 수 있다고 하지 않는다`, async ({ page }) => {
+    await open(page, { [V]: saved({ owner: 'oneHomeDispose', cash: 10000, ...input }, { sale: OLD_HOME, mode }), ...BUY_FIRST });
+    await expect(page.getByText(/먼저 사면 잔금 때 기존 집 판 돈 .+이 없어 모두 .+ 모자라요/)).toBeVisible();
+    await expect(page.getByText(/집, 살 수 있어요/)).toHaveCount(0);
+  });
+
+test('분양: 필요한 총 현금의 구성에 중도금 이자가 보인다', async ({ page }) => {
+  await open(page, { [V]: saved({ price: 50000, cash: 20000, annualIncome: 5000, presale: true }) });
+  await expect(page.getByText(/^세금·법무·중도금 이자 /)).toBeVisible();
+});
+
+test('이자를 넣기 전에 저장한 분양 조건도 같은 잣대로 비교한다', async ({ page }) => {
+  await open(page, { [V]: saved({ price: 50000, cash: 20000, presale: true }) }, 'compare');
+  const p = page.getByRole('tabpanel');
+  await p.getByRole('textbox').first().fill('새로');
+  await p.getByRole('button', { name: '비교에 추가' }).click();
+  await expect(p.getByRole('row', { name: /^필요한 현금/ })).toBeVisible();
+  await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.includes('scenarios'))!;
+    const s = JSON.parse(localStorage.getItem(k)!) as Array<{ id: string; name: string; input: Record<string, unknown> }>;
+    const { presaleTerms: _t, ...old } = s[0]!.input;
+    localStorage.setItem(k, JSON.stringify([...s, { ...s[0], id: 'old', name: '예전', input: old }]));
+  });
+  await page.reload();
+  const cells = page.getByRole('tabpanel').getByRole('row', { name: /^필요한 현금/ }).getByRole('cell');
+  await expect(cells).toHaveCount(3);
+  expect(await cells.nth(1).textContent()).toBe(await cells.nth(2).textContent());
+});
+
+test('생애최초가 아니어도 빌라라고 표시할 수 있고, 허가 절차가 사라진다', async ({ page }) => {
+  await open(page, { [V]: saved({ owner: 'noHome', price: 40000 }) }, 'checklist', '/#price=40000&area=70&name=%EB%B9%8C%EB%9D%BC&type=villa');
+  const box = page.getByRole('checkbox', { name: /아파트가 아니에요/ });
+  await expect(box).toBeChecked();
+  const p = page.getByRole('tabpanel');
+  await expect(p).not.toContainText('토지거래허가구역이면 허가 신청');
+  await box.uncheck();
+  await expect(p).toContainText('토지거래허가구역이면 허가 신청');
+});

@@ -2,6 +2,7 @@
 
 import { parentsTotal, type ParentsCash } from '@/lib/parentsCash';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { DEFAULT_PRESALE_TERMS } from '@/lib/presaleTerms';
 import { useKept } from '@/lib/kept';
 import { SAVINGS_MODE_KEY } from '@/lib/monthlySaving';
 import {
@@ -22,7 +23,7 @@ import {
   purchaseSchedule,
   readiness,
   type ReadinessStage,
-  savingsPlan, policySavings, requiredMonthlySaving, householdTakeHome, payrollRulesOn,
+  savingsPlan, policySavings, requiredMonthlySaving, waitAndBuy, householdTakeHome, payrollRulesOn,
   type Province,
   type HouseholdInput,
   type PurchaseInput,
@@ -551,6 +552,8 @@ export function RepaymentPanel({ input, result }: { input: PurchaseInput; result
 const OWNER_NAME: Record<PurchaseInput['owner'], string> = { firstTime: '생애최초', noHome: '무주택', oneHomeDispose: '갈아타기', oneHomeKeep: '1주택', multiHome: '다주택' };
 const SAVINGS_TARGET_KEY = 'homeready.savingsTarget.v1';
 /** 저축 로드맵 처음 가정 (연 %): 모은 돈 수익률, 집값 상승, 소득 증가. 결과 안내의 '5년 안에 월 얼마'도 같은 가정 */
+/** 기다리면 얼마짜리까지: 몇 년 뒤를 볼지 */
+const WAIT_YEARS = [0, 1, 2, 3, 5];
 export const SAVINGS_ASSUME = { annualReturnPct: 3, priceGrowthPct: 2, incomeGrowthPct: 3 } as const;
 /** 저축 비율별 달성 시점 표 */
 const SAVINGS_PCTS = [20, 30, 40, 50];
@@ -676,6 +679,12 @@ export function SavingsPanel({ input: base, rules, household, idleCash = 0, move
       })),
     [input, ret, growth, idleCash, incomeGrowth, rules],
   );
+  // 지금 사지 않고 더 모으면 얼마짜리까지 (분양은 입주까지만 모으니 따로 본다)
+  const waits = useMemo(() => {
+    if (input.presale) return [];
+    const { price: _p, ...rest } = input;
+    return waitAndBuy(rest, { monthlySaving: monthly, annualReturnPct: ret, priceGrowthPct: growth, idleCash, incomeGrowthPct: incomeGrowth }, WAIT_YEARS, rules);
+  }, [input, monthly, ret, growth, idleCash, incomeGrowth, rules]);
   const today = new Date();
   const when = (m: number) => {
     const d = new Date(today.getFullYear(), today.getMonth() + m, 1);
@@ -896,6 +905,29 @@ export function SavingsPanel({ input: base, rules, household, idleCash = 0, move
             </ul>
           </div>
         )}
+        {waits.length > 0 && waits.at(-1)!.price > 0 && (
+          <div className="mt-4">
+            <p className="flex items-center gap-0.5 text-sm font-bold">기다리면 얼마짜리까지<Help term="지금 값으로">그때 살 수 있는 집이 지금은 얼마인지예요. 집값이 해마다 {growth}% 오른다고 보고 되돌렸어요. 이 값이 커지면 기다린 만큼 더 좋은 집을 살 수 있고, 줄면 집값이 저축보다 빨라요.</Help></p>
+            <table className="num mt-1 w-full text-sm" aria-label="기다리면 살 수 있는 최대 매매가">
+              <thead>
+                <tr className="text-[13px] text-mute">
+                  <th className="py-1 pr-1 text-left font-normal">언제</th>
+                  <th className="py-1 pl-1 text-right font-normal">최대 매매가</th>
+                  <th className="py-1 pl-1 text-right font-normal">지금 값으로</th>
+                </tr>
+              </thead>
+              <tbody>
+                {waits.map((w) => (
+                  <tr key={w.year} className="border-t border-line">
+                    <td className="py-1.5 pr-1">{w.year === 0 ? '지금' : `${w.year}년 뒤`}</td>
+                    <td className="py-1.5 pl-1 text-right"><b>{won(r100(w.price))}</b></td>
+                    <td className="py-1.5 pl-1 text-right text-mute">{won(r100(w.todayPrice))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
       {children?.(pts[0]?.cashNeeded ?? 0, readiness(input, calcPurchase(input, rules), { lateCash }).stage)}
@@ -928,7 +960,9 @@ export function ComparePanel({ scenarios, current, rules, onSave, onLoad, onRemo
   onRemove: (id: string) => void;
 }) {
   const [name, setName] = useState('');
-  const rows = scenarios.map((s) => ({ s, r: calcPurchase(s.input, (s.scenario2027 && !rules.provisional ? getRuleSetById(LOCAL_DEFERRAL_END_ID) : rules)) }));
+  // 이자를 넣기 전에 저장한 분양 조건은 흔한 조건(이자후불제)으로 채워 다른 조건과 같은 잣대로 견준다
+  const filled = (i: PurchaseInput): PurchaseInput => (i.presale && !i.presaleTerms ? { ...i, presaleTerms: { ...DEFAULT_PRESALE_TERMS, loanPct: DEAL_RULES.presaleMiddleLoanPct[i.region] } } : i);
+  const rows = scenarios.map((s) => ({ s, r: calcPurchase(filled(s.input), (s.scenario2027 && !rules.provisional ? getRuleSetById(LOCAL_DEFERRAL_END_ID) : rules)) }));
   const bestLoan = Math.max(0, ...rows.map((x) => x.r.loan));
   const bestCash = Math.min(...rows.map((x) => x.r.cashNeeded));
   // 모두 같은 값이면 어느 것도 유리하지 않으니 표시하지 않는다

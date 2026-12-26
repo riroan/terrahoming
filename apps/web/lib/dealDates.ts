@@ -1,4 +1,4 @@
-import { DEFAULT_SCHEDULE, type PurchaseInput } from '@terrahoming/engine';
+import { DEFAULT_SCHEDULE, isVilla, type PurchaseInput } from '@terrahoming/engine';
 
 /** 계약일·잔금일·입주일: 매수 절차, 돈 내는 일정, 분양 지도가 같은 곳에 둔다 */
 export const DEAL_DATES_KEY = 'homeready.checklist.v1';
@@ -37,9 +37,9 @@ function weekdayAfter(n: number) {
   return isoDay(d);
 }
 
-type PermitInput = Pick<PurchaseInput, 'region' | 'owner' | 'smallHome'>;
+type PermitInput = Pick<PurchaseInput, 'region' | 'villa' | 'smallHome'>;
 /** 토지거래허가가 필요할 수 있는 집인지 (규제지역 아파트. 빌라라고 표시했으면 아니다) */
-export const needsPermit = (i: PermitInput) => i.region === 'regulated' && !(i.owner === 'firstTime' && i.smallHome);
+export const needsPermit = (i: PermitInput) => i.region === 'regulated' && !isVilla(i);
 
 /** 저장한 날짜. 계약일을 넣지 않았으면 2주 뒤로 (규제지역은 허가 심사가 업무일 15일이라 4주 뒤로) 본다 */
 export function loadDealDates(input?: PermitInput): DealDates {

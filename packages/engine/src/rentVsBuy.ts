@@ -95,7 +95,8 @@ function buyNet(r: PurchaseResult, i: RentVsBuyInput, growthPct: number, lockedP
   const holdingTax = typeof perYear === 'number' ? perYear * n : Array.from({ length: n }, (_, k) => perYear(k, r.price * Math.pow(1 + growthPct / 100, k))).reduce((s, t) => s + t, 0);
   const extra = i.extraMonthlyCost * 12 * n;
   // 이사 비용은 전세로 옮겨도 드니 양쪽에서 뺀다
-  const oneTime = r.costs.total - r.costs.moving;
+  // 분양이면 중도금 대출 이자도 집을 사느라 드는 돈이다
+  const oneTime = r.costs.total - r.costs.moving + r.middleInterest;
   // 처음에 집에 들어간 내 돈 = 매매가 − 대출 + 부대비용
   const ownMoney = Math.max(0, r.price - r.loan + oneTime);
   const opportunity = ownMoney * (Math.pow(1 + i.opportunityPct / 100, n) - 1) + lockedPrincipal;

@@ -1,6 +1,6 @@
 import { lowMidOk, withBankLoan } from './loan';
 import { checkPolicyLoans, policyPlan, type HouseholdInput, type PolicyPlan } from './policy';
-import { calcPurchase } from './purchase';
+import { calcPurchase, maxAffordablePrice } from './purchase';
 import type { PurchaseInput, PurchaseResult, RuleSet } from './types';
 
 export interface SavingsPlanInput {
@@ -80,6 +80,30 @@ export function savingsPlan(input: PurchaseInput, plan: SavingsPlanInput, rules:
     if (r.cashGap >= 0) return { months: m, atGoal: r, points, ...ends };
   }
   return { months: null, atGoal: null, points, ...ends };
+}
+
+export interface WaitPoint {
+  year: number;
+  /** 그때 살 수 있는 최대 매매가 */
+  price: number;
+  /** 그 집의 지금 값 (집값 상승률로 되돌린 값). 지금보다 크면 기다린 만큼 더 좋은 집을 산다 */
+  todayPrice: number;
+  loan: number;
+  cash: number;
+}
+
+/** 지금 사지 않고 몇 년 더 모으면 얼마짜리까지 살 수 있는지. 소득·집값·현금은 savingsPlan과 같은 가정, 규제는 지금 것 */
+export function waitAndBuy(input: Omit<PurchaseInput, 'price'>, plan: SavingsPlanInput, years: number[], rules: RuleSet): WaitPoint[] {
+  const out: WaitPoint[] = [];
+  for (const { m, x } of monthly({ ...input, price: 1 }, { ...plan, maxMonths: Math.max(0, ...years) * 12 })) {
+    if (m % 12 !== 0 || !years.includes(m / 12)) continue;
+    const { price: index, ...rest } = x;
+    let r = maxAffordablePrice(rest, rules);
+    // 소득이 올라 정책대출을 못 받게 되면 은행 주담대로
+    if (rest.policyLoan && r.loan <= 0) r = maxAffordablePrice(withBankLoan(rest), rules);
+    out.push({ year: m / 12, price: r.price, todayPrice: r.price / index, loan: r.loan, cash: x.cash });
+  }
+  return out;
 }
 
 /**

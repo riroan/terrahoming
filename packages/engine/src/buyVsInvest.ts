@@ -178,7 +178,7 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
   // −100% 아래는 계산이 안 되니 막는다
   const mr = Math.pow(1 + Math.max(-99, i.stockReturnPct) / 100, 1 / 12) - 1;
   const a = amortize(r.loan, i.ratePct, r.termYears, 'equalPayment');
-  const oneTime = r.costs.total - r.costs.moving; // 이사 비용은 양쪽 다 든다
+  const oneTime = r.costs.total - r.costs.moving + r.middleInterest; // 이사 비용은 양쪽 다 든다
 
   // 처음: 매수 쪽은 남는 현금을, 주식 쪽은 보증금·중개보수·이사 비용을 내고 남는 현금을 주식에 넣는다
   const buyP = new Portfolio(i.account);
@@ -220,7 +220,7 @@ function simulate(r: PurchaseResult, i: BuyVsInvestInput, years: number, taxRule
     const salePrice = priceAt(m);
     // 인테리어비는 샷시·확장 같은 공사만 취득가에 들어가는데 나눌 수 없어 빼고 본다 (도배·장판은 안 된다)
     const sale = capitalGainsOnSale(
-      { salePrice, acquisitionCost: r.price + oneTime - r.costs.interior, holdYears: n, resideYears: n, adjustedAtPurchase: i.adjustedAtPurchase, loanBalance: loanLeft },
+      { salePrice, acquisitionCost: r.price + oneTime - r.costs.interior - r.middleInterest, holdYears: n, resideYears: n, adjustedAtPurchase: i.adjustedAtPurchase, loanBalance: loanLeft },
       saleRules(m),
     );
     const buyTax = buyP.tax();

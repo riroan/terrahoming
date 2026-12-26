@@ -41,7 +41,7 @@ function savedMaxPrice(presale: boolean, region: Region, villa = false): number 
   };
   // 계산기가 저장한 조건 (보증금·판 돈을 더한 현금과 고른 규칙). 없으면 예전처럼 저장된 입력으로
   const b = readMapBasis();
-  if (b) return Math.max(0, maxAffordablePrice({ ...withSeoul(b.basis.input, undefined), termYears: regionTerm(b.basis.input, b.rules), region, smallHome, presale: presale || undefined, presaleTerms: termsIn(b.basis.input) }, b.rules).price);
+  if (b) return Math.max(0, maxAffordablePrice({ ...withSeoul(b.basis.input, undefined), termYears: regionTerm(b.basis.input, b.rules), region, smallHome, villa: smallHome, presale: presale || undefined, presaleTerms: termsIn(b.basis.input) }, b.rules).price);
   try {
     const s = JSON.parse(localStorage.getItem('homeready.calculator.v2') ?? 'null') as { input?: PurchaseInput } | null;
     const blank = JSON.parse(localStorage.getItem('homeready.blank.v1') ?? '[]') as unknown;
@@ -49,7 +49,7 @@ function savedMaxPrice(presale: boolean, region: Region, villa = false): number 
     if (!inp || !(inp.cash > 0) || !(inp.annualIncome > 0)) return 0;
     if (Array.isArray(blank) && (blank.includes('cash') || blank.includes('annualIncome'))) return 0;
     const { price: _p, ...rest } = completeInput(inp);
-    return Math.max(0, maxAffordablePrice({ ...rest, region, smallHome, presale: presale || undefined, presaleTerms: termsIn(rest) }, getRuleSet(new Date())).price);
+    return Math.max(0, maxAffordablePrice({ ...rest, region, smallHome, villa: smallHome, presale: presale || undefined, presaleTerms: termsIn(rest) }, getRuleSet(new Date())).price);
   } catch {
     return 0;
   }
@@ -71,7 +71,7 @@ function savedEvaluate(villa: boolean): { evaluate: Evaluate; annualIncome: numb
       annualIncome: input.annualIncome,
       evaluate: (price, areaM2, seoul) => {
         // 실거래(되파는 집)라 중개보수가 있다
-        const r = calcPurchase({ ...withSeoul(input, seoul), region: MARKET_REGION, price, over85: areaM2 > 85, smallHome: (villa && areaM2 <= 60) || undefined, presale: undefined }, rules);
+        const r = calcPurchase({ ...withSeoul(input, seoul), region: MARKET_REGION, price, over85: areaM2 > 85, villa: villa || undefined, smallHome: (villa && areaM2 <= 60) || undefined, presale: undefined }, rules);
         const policy = checkPolicyLoans({
           owner: input.owner, region: MARKET_REGION, price, householdIncome: input.annualIncome,
           newlywed: Boolean(h.newlywed), newborn: Boolean(h.newborn), dualIncome: Boolean(h.dualIncome), lowerIncome: h.lowerIncome, children: h.children, seoul,

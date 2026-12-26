@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { DEAL_RULES, formatManwon as won, maxAffordablePrice, presaleSchedule, type MiddleWay, type PresaleStep, type PurchaseInput, type PurchaseResult, type RuleSet, withBankLoan, withCash } from '@terrahoming/engine';
+import { DEAL_RULES, formatManwon as won, calcPurchase, maxPresalePrice, presaleSchedule, type MiddleWay, type PresaleStep, type PurchaseInput, type PurchaseResult, type RuleSet, withBankLoan } from '@terrahoming/engine';
 import { useKept } from '@/lib/kept';
 import { pctMonthlySaving } from '@/lib/monthlySaving';
 import { presaleDays, usePresaleTerms } from '@/lib/presaleTerms';
@@ -48,9 +48,8 @@ export function PresaleSchedulePanel({ input, result, rules, takeHome = 0, lateC
   const saving = byPct ?? roadmap;
   const reach = useMemo(() => {
     if (s.monthlyToSave <= saving || saving <= 0) return null;
-    const { price: _p, ...rest } = input;
-    return maxAffordablePrice({ ...withCash(rest, cash + saving * s.months) }, rules).price;
-  }, [s.monthlyToSave, s.months, saving, input, cash, rules]);
+    return maxPresalePrice((price) => presaleSchedule(calcPurchase({ ...input, price }, rules), cash, { days, depositPct, middlePct, way, ratePct, loanPct }, late), saving, input.price);
+  }, [s.monthlyToSave, saving, input, cash, late, days, depositPct, middlePct, way, ratePct, loanPct, rules]);
   const dateOf = (d: number) => addDealDays(contract, d);
   // 대출로 내는 회차는 똑같은 줄이 이어지므로 한 줄로 묶는다. 내 돈이 드는 회차는 하나씩 보여 준다
   const middles = s.steps.filter((x) => x.id === 'middle');

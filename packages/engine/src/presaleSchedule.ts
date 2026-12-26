@@ -1,5 +1,6 @@
 import { DEAL_RULES } from './rules/deal';
-import type { PresaleTerms, PurchaseResult } from './types';
+import { withBankLoan } from './loan';
+import type { PresaleTerms, PurchaseInput, PurchaseResult } from './types';
 
 export type { MiddleWay } from './types';
 
@@ -50,6 +51,26 @@ export function presaleMiddle(price: number, o: PresaleTerms & { ratePct: number
   const middleInterest =
     o.way === 'deferred' || o.way === 'monthly' ? Math.round(loanAt.reduce((sum, l, k) => sum + (l * Math.max(0, o.ratePct) * (1 - at[k]!) * (months / 12)) / 100, 0)) : 0;
   return { deposit: (price * depositPct) / 100, middle, months, at, each, middleLoan, loanAt, middleInterest };
+}
+
+/** 필요 현금에 더할 중도금 대출 이자 (분양이 아니거나 무이자면 0). 정책대출을 골라도 중도금 대출은 은행 금리고, 이자는 입주 때든 매달이든 내 돈으로 낸다 */
+export const middleInterestOf = (input: PurchaseInput): number =>
+  input.presale && input.presaleTerms ? presaleMiddle(input.price, { ...input.presaleTerms, ratePct: withBankLoan(input).ratePct }).middleInterest : 0;
+
+/** 입주까지 매달 saving씩 모을 때 계약금부터 잔금까지 날짜마다 모자라지 않는 가장 비싼 분양가 (100만원 단위). upper보다 비싼 집은 보지 않는다 */
+export function maxPresalePrice(at: (price: number) => { shortAtContract: number; monthlyToSave: number }, saving: number, upper: number): number {
+  const fits = (k: number) => {
+    const s = at(k * 100);
+    return s.shortAtContract === 0 && s.monthlyToSave <= saving;
+  };
+  let lo = 0;
+  let hi = Math.floor(upper / 100) + 1;
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (fits(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo * 100;
 }
 
 /**

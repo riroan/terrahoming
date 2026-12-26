@@ -36,6 +36,8 @@ export interface PolicyProduct {
   noCapitalPresale?: boolean;
   /** 규제지역에서 낮아지는 LTV·DTI. 생애최초와, 부부합산 소득이 keepIncome 이하인 무주택자는 그대로다 */
   regulated?: { ltvPct: number; dtiPct: number; keepIncome: number };
+  /** 아파트가 아닌 집의 LTV 상한. 생애최초는 특례구입자금보증으로 넘는 몫을 채워 그대로 본다 */
+  otherHousingLtvPct?: number;
   /** 순자산 상한 (없으면 심사 안 함). 해마다 가계금융복지조사 결과로 1월에 바뀐다: [신청하는 해, 상한], 빠른 해부터 */
   netAssetLimit?: Array<[number, number]>;
   /** 무주택만 가능한지 (보금자리론은 처분조건부 1주택 가능) */
@@ -119,6 +121,8 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     cap: { base: 36_000, firstTime: 42_000, threeChildren: 40_000 },
     // 10·15 대책 뒤 규제지역 아파트 LTV 70→60%, DTI 60→50%. 생애최초와 실수요자(무주택, 합산 7,000만 이하, 6억 이하)는 그대로 (서울경제 등 보도)
     regulated: { ltvPct: 60, dtiPct: 50, keepIncome: 7_000 },
+    // 보금자리론 업무처리기준(2023.11 개정본): 아파트 70%, 기타주택 65%
+    otherHousingLtvPct: 65,
     noHomeOnly: false,
     requiresNewborn: false,
     // 2026년 12월 아낌e-보금자리론 연 5.0~5.3% (우대금리 최대 1.0%p 별도), 2026년 여섯 번 인상 (언론 보도)
@@ -129,7 +133,7 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
   },
 ];
 
-export const POLICY_VERIFY = ['income', 'roomDeduction', 'regulated', 'priceLimit', 'cap', 'netAssetLimit', 'single', 'rateNote', 'typicalRatePct'];
+export const POLICY_VERIFY = ['income', 'roomDeduction', 'regulated', 'otherHousingLtvPct', 'priceLimit', 'cap', 'netAssetLimit', 'single', 'rateNote', 'typicalRatePct'];
 
 /** 정책대출 심사에서 보는 총부채상환비율(DTI) %: 이 대출 원리금과 다른 대출 이자가 연소득에서 차지하는 비율 */
 export const POLICY_DTI_PCT = 60;

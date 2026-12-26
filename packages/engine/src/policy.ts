@@ -1,5 +1,7 @@
 import { formatManwon as won } from './format';
 import { purchaseCosts } from './costs';
+import { middleInterestOf } from './presaleSchedule';
+import { isVilla } from './loan';
 import { annualPayment, principalFromAnnual } from './annuity';
 import { POLICY_DTI_PCT, POLICY_LTV, POLICY_MAX_YEARS, POLICY_PRODUCTS, ROOM_DEDUCTION, type PolicyProduct } from './rules/policy';
 import type { BorrowerInput, OwnerStatus, PolicyHousehold, PurchaseInput, Region, RuleSet } from './types';
@@ -119,7 +121,8 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
 
     const eligible = reasons.length === 0;
     const strict = p.regulated && h.region === 'regulated' && !firstTime && !(noHome && h.householdIncome <= p.regulated.keepIncome) ? p.regulated : undefined;
-    const ltvPct = strict?.ltvPct ?? baseLtv;
+    const other = h.apartment === false && !firstTime ? p.otherHousingLtvPct : undefined;
+    const ltvPct = Math.min(strict?.ltvPct ?? baseLtv, other ?? Infinity);
     const byLtv = (h.price * ltvPct) / 100;
     const room = managed ? (h.region === 'regulated' && h.seoul !== false ? ROOM_DEDUCTION.seoul : ROOM_DEDUCTION.capital) : 0;
     const amount = eligible ? Math.floor(Math.max(0, Math.min(cap, byLtv - room)) / 100) * 100 : 0;
@@ -129,7 +132,7 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
 }
 
 /** 고른 정책대출(input.policyLoan)의 자격을 볼 조건 */
-export function householdOf(input: BorrowerInput & { price: number } & Partial<Pick<PurchaseInput, 'over85' | 'presale' | 'smallHome'>>): HouseholdInput | null {
+export function householdOf(input: BorrowerInput & { price: number } & Partial<Pick<PurchaseInput, 'over85' | 'presale' | 'smallHome' | 'villa'>>): HouseholdInput | null {
   if (!input.policyLoan) return null;
   return {
     ...input.policyLoan.household,
@@ -138,7 +141,7 @@ export function householdOf(input: BorrowerInput & { price: number } & Partial<P
     price: input.price,
     householdIncome: input.annualIncome,
     presale: input.presale,
-    apartment: !(input.owner === 'firstTime' && input.smallHome),
+    apartment: !isVilla(input),
     // '전용 85㎡ 초과'를 켰으면 85㎡ 넘는 집으로 본다
     areaM2: input.over85 ? 85.01 : undefined,
   };
@@ -164,7 +167,7 @@ export function policyPlan(check: PolicyCheck, input: PurchaseInput, rules: Rule
   const most = Math.min(check.amount, policyIncomeCap(check.applicantIncome ?? input.annualIncome, other, check.ratePct, years, check.dtiPct));
   const budget = (input.maxMonthlyPayment ?? 0) > 0 ? Math.floor(principalFromAnnual(input.maxMonthlyPayment! * 12, check.ratePct, years) / 100) * 100 : Infinity;
   const loan = Math.min(most, budget);
-  return { check, price: input.price, loan, ...(loan < most ? { loanWithoutBudget: most } : {}), years, monthly: annualPayment(loan, check.ratePct, years) / 12, cashNeeded: Math.max(0, input.price - loan) + purchaseCosts(input.price, input, rules).total };
+  return { check, price: input.price, loan, ...(loan < most ? { loanWithoutBudget: most } : {}), years, monthly: annualPayment(loan, check.ratePct, years) / 12, cashNeeded: Math.max(0, input.price - loan) + purchaseCosts(input.price, input, rules).total + middleInterestOf(input) };
 }
 
 /**

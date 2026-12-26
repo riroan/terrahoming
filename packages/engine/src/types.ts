@@ -173,6 +173,8 @@ export interface PurchaseInput extends BorrowerInput {
   depopulated?: boolean;
   /** 전용 60㎡ 이하 연립·다세대·도시형생활주택 (생애최초 취득세 감면 한도 300만, 집값 상한 있음) */
   smallHome?: boolean;
+  /** 아파트가 아닌 집 (빌라·연립·단독). 토지거래허가와 디딤돌 방공제가 아파트와 다르다 */
+  villa?: boolean;
   /** 분양 대금을 내는 조건. presale일 때만 쓰고, 중도금 대출 이자를 필요 현금에 넣는다 */
   presaleTerms?: PresaleTerms;
   /** 출산 1년 전 ~ 5년 뒤 사이에 산다 (출산·양육 취득세 감면) */

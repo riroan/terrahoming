@@ -278,7 +278,7 @@ export function BuyVsInvestPanel({ input, result, prefill, linked = false, onUse
                   <dt className="text-mute">양도세·매도 중개보수</dt><dd className="text-right">−{won(Math.round(x.buy.saleCost))}</dd>
                   <dt className="text-mute">낸 이자</dt><dd className="text-right">{won(Math.round(x.buy.interestPaid))}</dd>
                   <dt className="text-mute">낸 보유세</dt><dd className="text-right">{won(Math.round(x.buy.holdingTaxPaid))}</dd>
-                  <dt className="text-mute">취득세·중개보수 등</dt><dd className="text-right">{won(Math.round(x.buy.oneTime))}</dd>
+                  <dt className="text-mute">{result.middleInterest > 0 ? '취득세·중도금 이자 등' : '취득세·중개보수 등'}</dt><dd className="text-right">{won(Math.round(x.buy.oneTime))}</dd>
                   {x.buy.refund >= 1 && (<><dt className="text-mute">연말정산 환급</dt><dd className="text-right">{won(Math.round(x.buy.refund))}</dd></>)}
                   {x.buy.stockIn > 0 && (
                     <>
