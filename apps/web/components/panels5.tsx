@@ -758,7 +758,7 @@ const PLAN_FIELDS = [
 ] as const;
 type PlanKey = (typeof PLAN_FIELDS)[number][0];
 
-export function FundingPlanPanel({ input, result, saleCash, leaseDeposit, parents }: { input: PurchaseInput; result: PurchaseResult; saleCash: number; leaseDeposit: number; /** 계산에 더한 부모님 지원 */ parents?: ParentsCash }) {
+export function FundingPlanPanel({ input, result, saleCash, leaseDeposit, leaseLate = false, parents }: { /** 보증금을 잔금일 뒤에 돌려받는다 */ leaseLate?: boolean; input: PurchaseInput; result: PurchaseResult; saleCash: number; leaseDeposit: number; /** 계산에 더한 부모님 지원 */ parents?: ParentsCash }) {
   const [vals, setVals] = useState<Partial<Record<PlanKey, number>>>({});
   const [saleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
   const [depositPct] = useKept('schedule.deposit', 10);
@@ -798,7 +798,7 @@ export function FundingPlanPanel({ input, result, saleCash, leaseDeposit, parent
   const myDeposit = Math.max(0, input.cash - saleCash - leaseDeposit - parentsTotal(parents));
   // 판 돈·보증금은 잔금 때 들어오니 계약금·중도금은 내 예금으로 낸다 (이미 받았으면 가리지 않는다)
   const early = input.presale || saleTiming === 'sold' || (saleCash <= 0 && leaseDeposit <= 0) ? 0 : Math.min(myDeposit, Math.max(0, (price * (depositPct + middlePct)) / 100 - entered));
-  const disposal = Math.min((saleOut ? 0 : saleCash) + leaseDeposit, Math.max(0, need - entered - early));
+  const disposal = Math.min((saleOut ? 0 : saleCash) + (leaseLate ? 0 : leaseDeposit), Math.max(0, need - entered - early));
   // 예금은 남은 부분을 채운다고 보고, 내가 가진 예금(보유 현금에서 판 돈·보증금을 뺀 것)과 비교한다
   const deposit = Math.max(0, need - disposal - entered);
   const total = result.loan + disposal + deposit + entered;

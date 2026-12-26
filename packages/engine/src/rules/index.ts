@@ -141,6 +141,11 @@ export function getRuleSetById(id: string): RuleSet {
   return r;
 }
 
+/**
+ * 소득 평균 심사(incomeAveraging) 경과조치: 이날까지 계약하고 계약금을 냈으면 예전 기준 (금감원 시행세칙 사전예고 2026.12.11, 2차 자료. 확정 전)
+ */
+export const INCOME_AVERAGING_GRACE = '2027-01-24';
+
 /** m개월 뒤에 적용될 규칙 (아직 가정인 규칙 포함). 고른 규칙(rules)보다 앞 규칙으로는 돌아가지 않는다 */
 export function rulesByMonth(rules: RuleSet, from: Date = new Date()): (month: number) => RuleSet {
   const cache = new Map<number, RuleSet>();

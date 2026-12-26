@@ -1,5 +1,5 @@
 export * from './types';
-export { RULE_SETS, getRuleSet, getRuleSetById, rulesByMonth, LOCAL_DEFERRAL_END_ID } from './rules';
+export { RULE_SETS, getRuleSet, getRuleSetById, INCOME_AVERAGING_GRACE, rulesByMonth, LOCAL_DEFERRAL_END_ID } from './rules';
 export { regionTerm, isVilla,
   annualPayment,
   principalFromAnnual,

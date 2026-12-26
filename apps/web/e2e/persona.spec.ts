@@ -503,3 +503,49 @@ test('공유 링크: 보낸 사람 매매 날짜는 통째로 바뀌고 되돌�
   await page.getByRole('status').getByRole('button', { name: '되돌리기' }).click();
   await expect.poll(dates).toMatchObject(mine);
 });
+
+const FREELANCE = (i = {}) => saved({ owner: 'firstTime', region: 'metro', price: 32000, cash: 16000, annualIncome: 5200, incomeBefore: 4000, creditBalance: 2000, otherAnnualDebt: 420, ...i }, { province: 'gyeonggi', district: '', leaseDeposit: 3000 });
+
+test('소득이 오른 사람: 잔금 무렵 규칙으로 대출이 줄어 모자라면 결과·일정·로드맵이 모두 그렇게 말한다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T10:00:00+09:00'));
+  const dates = (contract: string) => JSON.stringify({ contract, balanceDays: 60 });
+  await open(page, { [V]: FREELANCE(), 'homeready.checklist.v1': dates('2027-03-16') }, 'schedule');
+  const top = page.getByRole('region', { name: '계산 결과' });
+  await expect(top).toContainText('잔금 때 돈이 모자라요');
+  const note = page.getByText(/잔금 무렵 규칙\(2027년 상반기.*으로 심사하면 대출이 .+ 줄어 잔금 때 .+ 모자라요/);
+  await expect(note).toBeVisible();
+  await expect(note).not.toContainText('예고됐지만');
+  const short = (await note.textContent())!.match(/잔금 때 (.+?) 모자라요/)![1]!;
+  const p = page.getByRole('tabpanel');
+  await expect(p).toContainText('줄어든 대출로 계산했어요');
+  await expect(p).toContainText(`현금이 최대 ${short} 모자라요`);
+  await expect(page.getByLabel('자산 준비 단계')).toContainText(`${short}원이 모자라요`);
+  await page.getByRole('tab', { name: '저축 로드맵' }).click();
+  await expect(p).toContainText('잔금 무렵 규칙으로는 모자라요');
+});
+
+test('소득이 오른 사람: 1월 24일까지 계약하면 예고된 경과조치를 같이 알린다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T10:00:00+09:00'));
+  await open(page, { [V]: FREELANCE(), 'homeready.checklist.v1': JSON.stringify({ contract: '2027-01-11', balanceDays: 60 }) });
+  await expect(page.getByText(/1\/24.+까지 계약금을 내면 예전 기준을 쓸 수 있다고 예고됐지만 아직 확정 전이에요/)).toBeVisible();
+});
+
+test('청약 가점: 전에 집이 있던 사람은 판 뒤 기간부터 묻는다', async ({ page }) => {
+  await open(page, { [V]: saved({ owner: 'noHome' }) }, 'subscription');
+  await expect(page.getByLabel('예전에 집을 가졌다가 판 적이 있어요')).toBeChecked();
+});
+
+test('자금조달계획서: 잔금일 뒤에 받는 보증금은 처분대금에 넣지 않는다', async ({ page }) => {
+  const s = { [V]: saved({ owner: 'noHome', region: 'metro', price: 60000, cash: 24000, annualIncome: 8400 }, { leaseDeposit: 15000 }) };
+  await open(page, { ...s, 'homeready.checklist.v1': JSON.stringify({ contract: '2027-01-11', leaseEnd: '2027-08-20', balanceDays: 60 }) }, 'fundplan');
+  await expect(page.getByRole('tabpanel').getByRole('row', { name: /부동산 처분대금/ })).toHaveCount(0);
+});
+
+test('날짜 맞추기: 잔금일이 주말이면 다음 평일로 맞춘다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T10:00:00+09:00'));
+  // 만기 2027-05-15는 토요일
+  await open(page, { [V]: FREELANCE({ incomeBefore: 0 }), 'homeready.checklist.v1': JSON.stringify({ contract: '2027-01-11', leaseEnd: '2027-05-15', balanceDays: 60 }) }, 'schedule');
+  await page.getByRole('button', { name: /날짜 맞추기/ }).click();
+  await expect(page.locator('#sch-contract')).toHaveValue('2027-03-18');
+  await expect(page.getByRole('tabpanel')).not.toContainText('주말이에요. 앞뒤 평일로 옮기세요');
+});

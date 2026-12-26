@@ -120,6 +120,7 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
     if (assetLimit !== undefined && h.netAssets > assetLimit) reasons.push(`순자산이 ${won(assetLimit)}원을 ${won(h.netAssets - assetLimit)} 넘어요`);
 
     const eligible = reasons.length === 0;
+    const rateOff = p.childrenRateOff?.filter(([n]) => (h.children ?? 0) >= n).at(-1)?.[1] ?? 0;
     const strict = p.regulated && h.region === 'regulated' && !firstTime && !(noHome && h.householdIncome <= p.regulated.keepIncome) ? p.regulated : undefined;
     const other = h.apartment === false && !firstTime ? (strict?.otherHousingLtvPct ?? p.otherHousingLtvPct) : undefined;
     const ltvPct = Math.min(strict?.ltvPct ?? baseLtv, other ?? Infinity);
@@ -127,7 +128,7 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
     const room = managed ? (h.region === 'regulated' && h.seoul !== false ? ROOM_DEDUCTION.seoul : ROOM_DEDUCTION.capital) : 0;
     const amount = eligible ? Math.floor(Math.max(0, Math.min(cap, byLtv - room)) / 100) * 100 : 0;
     const cut = eligible && room > 0 && byLtv - room < cap;
-    return { product: p, eligible, reasons, incomeLimit, priceLimit, maxAreaM2: maxArea, amount, ltvPct, cap, room, dtiPct: strict?.dtiPct ?? POLICY_DTI_PCT, ...(cut ? { roomDeduction: room, amountNotApartment: Math.floor(Math.min(cap, byLtv) / 100) * 100 } : {}), applicantIncome: eligible ? applicantIncome : undefined, ratePct: (applicantIncome !== undefined && one?.ratePct) || p.typicalRatePct };
+    return { product: p, eligible, reasons, incomeLimit, priceLimit, maxAreaM2: maxArea, amount, ltvPct, cap, room, dtiPct: strict?.dtiPct ?? POLICY_DTI_PCT, ...(cut ? { roomDeduction: room, amountNotApartment: Math.floor(Math.min(cap, byLtv) / 100) * 100 } : {}), applicantIncome: eligible ? applicantIncome : undefined, ratePct: Math.round((((applicantIncome !== undefined && one?.ratePct) || p.typicalRatePct) - rateOff) * 100) / 100 };
   });
 }
 

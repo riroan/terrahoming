@@ -16,6 +16,7 @@ import {
   GYEONGGI_OTHER,
   getRuleSetById,
   rulesByMonth,
+  INCOME_AVERAGING_GRACE,
   annualPayment,
   MARKET_MORTGAGE_RATE,
   type OldHome,
@@ -839,10 +840,21 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const leaseLateOn = input.presale ? null : leaseRefundLate;
   /** 현금에 들어 있지만 잔금일에는 없는 돈: 만기가 늦은 보증금, 먼저 사고 나중에 팔 때 판 돈 */
   const lateCash = (leaseLateOn ? leaseDeposit : 0) + (saleTiming === 'buyFirst' ? saleCash : 0);
+  // 대출 심사는 잔금 무렵 규칙을 따른다: 그날 규칙으로 대출이 줄면 잔금 때는 그 결과로 본다
+  const closingRules = useMemo(() => {
+    if (!dealDates || input.presale) return null;
+    const on = addDealDays(dealDates.contract, dealDates.balanceDays);
+    if (!rules.effectiveTo || isoDay(on) <= rules.effectiveTo) return null;
+    const next = getRuleSet(on, true);
+    return next.label === rules.label ? null : next;
+  }, [dealDates, input.presale, rules]);
+  const later = useMemo(() => (closingRules ? calcPurchase(effectiveInput, closingRules) : null), [closingRules, effectiveInput]);
+  const rulesCut = later ? Math.max(0, result.loan - later.loan) : 0;
+  const closingResult = later && rulesCut >= 100 && result.cashGap >= 0 ? later : result;
   /** 총액으로는 되지만 잔금일에는 모자란다 */
-  const lateRefund = result.cashGap >= 0 && result.cashGap < lateCash;
+  const lateRefund = result.cashGap >= 0 && closingResult.cashGap < lateCash;
   /** 잔금일에 모자라는 돈 (늦게 들어올 돈까지 빼고) */
-  const shortAtClosing = Math.max(0, lateCash - result.cashGap);
+  const shortAtClosing = Math.max(0, lateCash - closingResult.cashGap);
   // 지금 조건으로 받을 수 있는 정책대출이 하나라도 있으면 준비 단계에서 정책대출로 안내한다
   const policyInput = {
     owner: input.owner,
@@ -863,7 +875,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   };
   const policyChecks = checkPolicyLoans(policyInput);
   const policyAny = policyChecks.some((c) => c.eligible);
-  const ready = readiness(effectiveInput, result, { policyPossible: policyAny, lateCash });
+  const ready = readiness(effectiveInput, closingResult, { policyPossible: policyAny, lateCash });
   // 현금이 모자라는 단계면 결과 안내에 '5년 안에 모으려면 매달 얼마' (저축 로드맵과 같은 가정)
   const saveHint = useMemo(() => {
     // 분양은 5년이 아니라 입주까지 모아야 한다: '분양 대금 나눠 내기'와 날짜별 일정이 따로 말한다
@@ -1033,17 +1045,30 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
         : `먼저 사면 잔금 때 기존 집 판 돈 ${won(saleCash)}이 없어 모두 ${won(shortAtClosing)} 모자라요.`,
       go: ['schedule', '돈 내는 일정'],
     });
+  if (rulesCut >= 100 && closingRules && result.cashGap >= 0 && !cashTooLow) {
+    const when = `잔금 무렵 규칙(${closingRules.label})`;
+    // 소득 평균 때문에 준 것이면, 예고된 날까지 계약금을 내면 예전 기준일 수 있다
+    const grace = dealDates!.contract <= INCOME_AVERAGING_GRACE && calcPurchase({ ...effectiveInput, incomeBefore: 0, incomeBefore2: 0 }, closingRules).loan - closingResult.loan >= 100;
+    const tail = grace ? ` ${fmtDealDate(addDealDays(INCOME_AVERAGING_GRACE, 0))}까지 계약금을 내면 예전 기준을 쓸 수 있다고 예고됐지만 아직 확정 전이에요.` : '';
+    const { price: _now, ...rest } = effectiveInput;
+    const ruleShort = result.cashGap >= lateCash ? shortAtClosing : 0;
+    notes.push(
+      mode === 'reverse'
+        ? { tone: 'bad', text: `${when}으로는 최대 ${won(maxAffordablePrice(rest, closingRules).price)}까지예요.${tail}` }
+        : { tone: ruleShort > 0 ? 'bad' : 'tip', text: `${when}으로 심사하면 대출이 ${won(rulesCut)} 줄어${ruleShort > 0 ? ` 잔금 때 ${won(ruleShort)} 모자라요` : '요'}.${tail}`, go: ['schedule', '돈 내는 일정'] },
+    );
+  }
   if (mode === 'forward' && !lateRefund)
     notes.push(
       result.cashGap >= 0
-        ? lateCash > 0 && result.cashGap - lateCash < result.monthlyPayment * 6
-          ? { tone: 'bad', text: `잔금일에는 ${won(result.cashGap - lateCash)}원만 남아요. ${lateNames} ${won(lateCash)}은 그 뒤에 들어오니 그때까지 쓸 비상금을 따로 두세요.`, go: ['schedule', '돈 내는 일정'] }
-          : { tone: 'ok', text: `현금으로 살 수 있어요. 잔금 후 ${won(result.cashGap)}이 남아요. 월 상환액 6개월치(${won(result.monthlyPayment * 6)}) 이상은 비상금으로 남겨 두세요.` }
+        ? lateCash > 0 && closingResult.cashGap - lateCash < result.monthlyPayment * 6
+          ? { tone: 'bad', text: `잔금일에는 ${won(closingResult.cashGap - lateCash)}원만 남아요. ${lateNames} ${won(lateCash)}은 그 뒤에 들어오니 그때까지 쓸 비상금을 따로 두세요.`, go: ['schedule', '돈 내는 일정'] }
+          : { tone: 'ok', text: `현금으로 살 수 있어요. 잔금 후 ${won(closingResult.cashGap)}이 남아요. 월 상환액 6개월치(${won(result.monthlyPayment * 6)}) 이상은 비상금으로 남겨 두세요.` }
         : { tone: 'bad', text: lateCash > 0 ? `${lateNames}이 다 들어와도 현금이 ${won(-result.cashGap)} 부족해요.` : `현금이 ${won(-result.cashGap)} 부족해요.`, ...(result.binding === 'budget' ? { run: [() => { set('maxMonthlyPayment', 0); setToast('월 상환 상한을 풀었어요.', state); }, '월 상환 상한 풀기'] as [() => void, string] } : { go: (input.presale ? ['schedule', '입주까지 매달 모을 돈 보기'] : oldDebt > 0 && calcPurchase(planInput, rules).cashGap >= 0 ? ['schedule', '먼저 팔기와 견주기'] : ['savings', '언제 살 수 있는지 보기']) as [Tab, string] }) },
     );
   // 현금이 넉넉히 남으면 한도만큼 다 빌리지 않아도 된다 (비상금 6개월치는 남긴다)
   if (mode === 'forward' && !input.presale && !((input.maxMonthlyPayment ?? 0) > 0) && result.loan > 0) {
-    const less = Math.floor((result.cashGap - lateCash - result.monthlyPayment * 6) / 100) * 100;
+    const less = Math.floor((closingResult.cashGap - lateCash - result.monthlyPayment * 6) / 100) * 100;
     const enough = Math.max(0, result.loan - less);
     if (less >= 3_000 && less >= result.loan * 0.2) {
       const pay = Math.ceil(annualPayment(enough, input.ratePct, result.termYears) / 12);
@@ -1432,7 +1457,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             onChange={(v) => set('annualIncome', v)}
             {...req('annualIncome')}
             steps={[100, 1_000]}
-            help={<Help term="DSR">모든 대출의 1년 원리금 ÷ 연소득. 은행은 40%까지 허용해요. 부부가 공동 차주면 합산 소득을 쓸 수 있어요. 모든 대출을 합쳐 1억 이하면 DSR 규제는 받지 않지만 은행이 소득을 따로 심사해요.{INCOME_AVERAGING && ` 2027년부터는 1년 새 소득이 ${INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 오르면 ${averageText(x.years)}`).join(', ')} 소득으로 심사해요. 크게 올랐다면 '다른 대출·추가 조건'에 1년 전 연소득을 넣으세요.`}</Help>}
+            help={<Help term="DSR">모든 대출의 1년 원리금 ÷ 연소득. 은행은 40%까지 허용해요. 사업소득은 매출이 아니라 소득금액증명원의 소득금액을 넣으세요. 부부가 공동 차주면 합산 소득을 쓸 수 있어요. 모든 대출을 합쳐 1억 이하면 DSR 규제는 받지 않지만 은행이 소득을 따로 심사해요.{INCOME_AVERAGING && ` 2027년부터는 1년 새 소득이 ${INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 오르면 ${averageText(x.years)}`).join(', ')} 소득으로 심사해요. 크게 올랐다면 '다른 대출·추가 조건'에 1년 전 연소득을 넣으세요.`}</Help>}
           />
           {/* 휴대폰에서는 금리와 만기를 한 줄에 */}
           <div className="grid grid-cols-2 items-start gap-x-3.5 sm:contents">
@@ -1482,7 +1507,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
             />}
             {INCOME_AVERAGING && !policy && (
               <div className="grid content-start gap-3">
-                <MoneyInput id="incomeBefore" label="1년 전 연소득" value={input.incomeBefore ?? 0} onChange={(v) => set('incomeBefore', v)} steps={[100, 1_000]} help={<Help term="1년 전 연소득">선택 사항. 승진·이직으로 소득이 크게 올랐을 때만 넣으세요. {INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 올랐으면 ${averageText(x.years)}`).join(', ')} 소득으로 대출 한도를 정해요(2027년부터). 금감원 예고안은 1월 25일 시행이고, 그 전에 계약금을 냈으면 예전 기준이에요. 부부 합산이면 은행이 각자 따로 따져서 실제와 다를 수 있어요.</Help>} />
+                <MoneyInput id="incomeBefore" label="1년 전 연소득" value={input.incomeBefore ?? 0} onChange={(v) => set('incomeBefore', v)} steps={[100, 1_000]} help={<Help term="1년 전 연소득">선택 사항. 승진·이직으로 소득이 크게 올랐을 때만 넣으세요. {INCOME_AVERAGING.map((x) => `${x.overPct}% 넘게 올랐으면 ${averageText(x.years)}`).join(', ')} 소득으로 대출 한도를 정해요(2027년부터). 금감원 예고안은 {fmtDealDate(addDealDays(INCOME_AVERAGING_GRACE, 0))}까지 계약금을 냈으면 예전 기준이에요. 부부 합산이면 은행이 각자 따로 따져서 실제와 다를 수 있어요.</Help>} />
                 {pastYears > 2 && <MoneyInput id="incomeBefore2" label="2년 전 연소득" value={input.incomeBefore2 ?? 0} onChange={(v) => set('incomeBefore2', v)} steps={[100, 1_000]} />}
                 {(input.incomeBefore ?? 0) > 0 && (
                   <p className="text-[13px] text-mute" role="status">
@@ -1620,7 +1645,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               {/* '이 집 살 수 있나'의 답을 맨 위에 */}
               {mode === 'forward' && result.price > 0 && (
                 <p className={`mb-2 w-fit rounded-full px-3 py-1 text-[15px] font-bold ${result.cashGap >= 0 && !lateRefund ? 'bg-ok/15 text-ok' : 'bg-brick-soft text-brick'}`}>
-                  <span className="num">{won(result.price)}</span> 집, {lateRefund ? (leaseLateOn ? '잔금일을 늦춰야 해요' : '잔금 때 돈이 모자라요') : result.cashGap >= 0 ? '살 수 있어요' : <>현금 <span className="num">{won(shortAtClosing)}</span> 부족해요</>}
+                  <span className="num">{won(result.price)}</span> 집, {lateRefund ? (leaseLateOn && result.cashGap < lateCash ? '잔금일을 늦춰야 해요' : '잔금 때 돈이 모자라요') : result.cashGap >= 0 ? '살 수 있어요' : <>현금 <span className="num">{won(shortAtClosing)}</span> 부족해요</>}
                 </p>
               )}
               <h2 className="text-sm font-normal text-mute">{mode === 'reverse' ? '살 수 있는 최대 매매가' : '받을 수 있는 최대 주담대'}</h2>
@@ -2004,7 +2029,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           {activeTab === 'budget' && <BudgetPanel oldLoan={oldDebt > 0} input={effectiveInput} result={result} rules={rules} dualIncome={state.household.dualIncome} lowerIncome={state.household.lowerIncome} />}
           {activeTab === 'invest' && <BuyVsInvestPanel input={effectiveInput} result={result} prefill={rentPrefill ?? undefined} dualIncome={state.household.dualIncome} lowerIncome={state.household.lowerIncome} />}
           {activeTab === 'rent' && <RentVsBuyPanel key={rentPrefill?.n ?? 0} input={effectiveInput} result={result} district={district} prefill={rentPrefill ?? undefined} leaseDeposit={leaseDeposit} dualIncome={state.household.dualIncome} lowerIncome={state.household.lowerIncome} />}
-          {activeTab === 'fundplan' && <FundingPlanPanel input={effectiveInput} result={result} saleCash={saleCash} leaseDeposit={leaseDeposit} parents={state.parents} />}
+          {activeTab === 'fundplan' && <FundingPlanPanel leaseLate={Boolean(leaseLateOn)} input={effectiveInput} result={result} saleCash={saleCash} leaseDeposit={leaseDeposit} parents={state.parents} />}
           {activeTab === 'names' && <OwnershipPanel input={effectiveInput} result={result} />}
           {activeTab === 'tenant' && policy && <p className="mb-3 rounded-lg bg-stone px-3 py-2 text-sm" role="note">이 도구는 {policyProduct(policy.id)!.name}이 아니라 은행 주담대로 계산해요.</p>}
           {activeTab === 'tenant' && <TenantPurchasePanel input={bankEffective} rules={rules} leaseDeposit={leaseDeposit} saleCash={saleCash} onSchedule={() => setTab('schedule')} />}
@@ -2029,7 +2054,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
               }}
             />
           )}
-          {activeTab === 'subscription' && <SubscriptionPanel knownAge={singleAgeOf(state.household)} kids={state.household.children} firstTime={input.owner === 'firstTime'} />}
+          {activeTab === 'subscription' && <SubscriptionPanel knownAge={singleAgeOf(state.household)} kids={state.household.children} firstTime={input.owner === 'firstTime'} ownedBefore={input.owner === 'noHome'} />}
           {activeTab === 'checklist' && <ChecklistPanel key={datesKey} input={effectiveInput} renting={leaseDeposit > 0} />}
           {activeTab === 'visits' && (
             <VisitNotesPanel
@@ -2047,7 +2072,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           {activeTab === 'savings' && (
             <>
               {/* 진행 기록의 필요 현금은 위 저축 목표와 같은 집값 기준 ('얼마짜리까지 되나'의 최대 매매가는 늘 지금 현금에 맞는 값이라 견줄 게 없다) */}
-              <SavingsPanel key={mode} input={planInput} rules={rules} household={input.presale || policy ? undefined : policyInput} dualIncome={state.household.dualIncome} lowerIncome={state.household.lowerIncome} lateCash={lateCash} idleCash={leaseDeposit} oldHome={oldHome} soldLater={saleTiming === 'buyFirst' ? saleCash : 0} moveInMonths={input.presale ? Math.round(presaleDaysNow / 30.44) : undefined} onSchedule={() => setTab('schedule')} reverse={mode === 'reverse'}>
+              <SavingsPanel rulesShort={lateRefund && result.cashGap >= lateCash} key={mode} input={planInput} rules={rules} household={input.presale || policy ? undefined : policyInput} dualIncome={state.household.dualIncome} lowerIncome={state.household.lowerIncome} lateCash={lateCash} idleCash={leaseDeposit} oldHome={oldHome} soldLater={saleTiming === 'buyFirst' ? saleCash : 0} moveInMonths={input.presale ? Math.round(presaleDaysNow / 30.44) : undefined} onSchedule={() => setTab('schedule')} reverse={mode === 'reverse'}>
                 {(needed, stage) => <ProgressLog cash={input.cash} needed={needed} stage={stage} />}
               </SavingsPanel>
             </>

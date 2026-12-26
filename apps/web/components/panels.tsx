@@ -1,5 +1,5 @@
 'use client';
-import { tempTwoHomes } from '@/lib/dealDates';
+import { isoDay, tempTwoHomes } from '@/lib/dealDates';
 import { parentsTotal, type ParentsCash } from '@/lib/parentsCash';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { withPresaleTerms } from '@/lib/presaleTerms';
@@ -15,6 +15,7 @@ import {
   formatManwon as won,
   getRuleSet,
   rulesByMonth,
+  isVilla,
   type OldHome,
   leaseTiming,
   LEASE_RULES,
@@ -45,7 +46,6 @@ import { useJson } from './marketData';
 // 보유세는 6월 1일 소유자에게 매긴다: 5월 중순~6월 1일 잔금이면 알려 준다
 // 몇 년 뒤 추정치는 100만 원 단위로
 const r100 = (v: number) => Math.round(v / 100) * 100;
-const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const nearJune1 = (d: Date) => (d.getMonth() === 4 && d.getDate() >= 15) || (d.getMonth() === 5 && d.getDate() === 1);
 
 
@@ -178,7 +178,7 @@ export function SchedulePanel({ rules, takeHome, ...props }: Parameters<typeof D
   return props.input.presale ? <PresaleSchedulePanel {...props} rules={rules} takeHome={takeHome} /> : <DealSchedule {...props} />;
 }
 
-function DealSchedule({ order, input, result, lateCash = 0, saleCash = 0, oldLoan = 0, bornBy, rulesEnd, rulesLabel }: {
+function DealSchedule({ order, input, result: now, lateCash = 0, saleCash = 0, oldLoan = 0, bornBy, rulesEnd, rulesLabel }: {
   /** 먼저 팔기와 먼저 사기 비교 (잔금 뒤에 돌려받는 보증금을 넣어 그린다) */
   order?: (lateLease: number) => React.ReactNode;
   /** 기존 집에 남은 대출 */
@@ -237,8 +237,13 @@ function DealSchedule({ order, input, result, lateCash = 0, saleCash = 0, oldLoa
     setLeaseEndRaw(v);
     saveDealDates({ leaseEnd: v });
   };
-  const balanceIso = contract ? isoDate(addDealDays(contract, balanceDays)) : undefined;
-  const lease = lateCash > 0 && leaseEnd && /^\d{4}-\d{2}-\d{2}$/.test(leaseEnd) ? leaseTiming(leaseEnd, balanceIso, isoDate(new Date())) : null;
+  const balanceIso = contract ? isoDay(addDealDays(contract, balanceDays)) : undefined;
+  // 대출 심사는 잔금 무렵 규칙을 따른다. 그 규칙으로 대출이 줄면 줄어든 대출로 일정을 짠다
+  const laterRules = balanceIso && rulesEnd && balanceIso > rulesEnd ? getRuleSet(addDealDays(balanceIso, 0), true) : null;
+  const later = useMemo(() => (laterRules && laterRules.label !== rulesLabel ? calcPurchase(input, laterRules) : null), [input, laterRules, rulesLabel]);
+  const loanDiff = later ? later.loan - now.loan : 0;
+  const result = later && loanDiff <= -100 ? later : now;
+  const lease = lateCash > 0 && leaseEnd && /^\d{4}-\d{2}-\d{2}$/.test(leaseEnd) ? leaseTiming(leaseEnd, balanceIso, isoDay(new Date())) : null;
   // 잔금일이 보증금 받는 날보다 빠르면 그날 보증금을 못 쓴다
   const leaseLate = lease?.balanceMinusRefund !== undefined && lease.balanceMinusRefund < 0;
   const usableLate = leaseLate ? 0 : lateCash;
@@ -251,6 +256,12 @@ function DealSchedule({ order, input, result, lateCash = 0, saleCash = 0, oldLoa
     () => purchaseSchedule(result, cashAtBalance, { depositPct, middlePct, middleDays: Math.round(balanceDays / 2), balanceDays }, usableLate),
     [result, cashAtBalance, depositPct, middlePct, balanceDays, usableLate],
   );
+  /** 계약일을 days일 미룬 날. 잔금일이 주말이면 대출이 안 나오니 다음 평일까지 더 미룬다 */
+  const matchDate = (from: string, days: number) => {
+    let n = days;
+    while (isWeekend(addDealDays(from, n + balanceDays))) n++;
+    return addDealDays(from, n);
+  };
   const dateOf = (d: number) => (contract ? fmtDealDate(addDealDays(contract, d)) : '');
   // 단계마다 그때까지 쓴 현금이 그때 가진 현금을 넘는 만큼 (첫 단계만 보면 뒤의 큰 부족분을 놓친다)
   // 만원 단위로 반올림해 부동소수 찌꺼기를 '0만 모자라요'로 보이지 않게 한다
@@ -337,8 +348,8 @@ function DealSchedule({ order, input, result, lateCash = 0, saleCash = 0, oldLoa
                     잔금일이 보증금 받는 날보다 {-lease.balanceMinusRefund}일 빨라요. 보증금 {won(lateCash)} 없이 잔금을 내야 해서 아래 일정은 보증금을 빼고 계산했어요. 잔금일을 늦추거나 집주인과 반환일을 맞추세요.
                   </p>
                   {contract && (
-                    <button type="button" onClick={() => setContractDate(isoDate(addDealDays(contract, -lease.balanceMinusRefund!)))} className="min-h-9 text-left font-bold underline underline-offset-4">
-                      계약일을 {fmtDealDate(addDealDays(contract, -lease.balanceMinusRefund))}로 미뤄 날짜 맞추기
+                    <button type="button" onClick={() => setContractDate(isoDay(matchDate(contract, -lease.balanceMinusRefund!)))} className="min-h-9 text-left font-bold underline underline-offset-4">
+                      계약일을 {fmtDealDate(matchDate(contract, -lease.balanceMinusRefund))}로 미뤄 날짜 맞추기
                     </button>
                   )}
                   {-lease.balanceMinusRefund >= 45 && result.monthlyPayment > 0 && (
@@ -395,17 +406,15 @@ function DealSchedule({ order, input, result, lateCash = 0, saleCash = 0, oldLoa
                 <p className="mt-0.5 text-sm tabular-nums">
                   {paidWith(st)} · 누적 현금 {won(st.cashUsedToDate)}
                 </p>
-                {st.id === 'balance' && contract && rulesEnd && isoDate(addDealDays(contract, st.day)) > rulesEnd && (() => {
-                  const later = getRuleSet(addDealDays(contract, st.day), true);
-                  if (later.label === rulesLabel)
+                {st.id === 'balance' && laterRules && (() => {
+                  if (!later)
                     return <p className="text-[13px] text-warn">대출 심사는 잔금 무렵 규칙을 따라요. 지금 계산은 {rulesLabel} 기준이라 달라질 수 있어요.</p>;
-                  const diff = calcPurchase(input, later).loan - result.loan;
                   // 한도가 그대로면 경고할 일이 아니다: 짧게 흐린 글로
-                  return Math.abs(diff) < 100 ? (
-                    <p className="text-[13px] text-mute">잔금 무렵인 {later.label} 기준으로 계산해도 대출 한도는 거의 같아요.</p>
+                  return Math.abs(loanDiff) < 100 ? (
+                    <p className="text-[13px] text-mute">잔금 무렵인 {laterRules.label} 기준으로 계산해도 대출 한도는 거의 같아요.</p>
                   ) : (
                     <p className="text-[13px] text-warn">
-                      대출 심사는 잔금 무렵 규칙을 따라요. {later.label} 기준으로 계산하면 대출 한도가 {won(Math.abs(diff))} {diff > 0 ? '늘어요' : '줄어요'}.
+                      대출 심사는 잔금 무렵 규칙을 따라요. {laterRules.label} 기준이면 대출 한도가 {won(Math.abs(loanDiff))} {loanDiff > 0 ? '늘어요.' : '줄어서, 줄어든 대출로 계산했어요.'}
                     </p>
                   );
                 })()}
@@ -432,16 +441,16 @@ function DealSchedule({ order, input, result, lateCash = 0, saleCash = 0, oldLoa
             type="button"
             onClick={() => {
               const ev: DayEvent[] = s.steps.map((st) => ({
-                date: isoDate(addDealDays(contract, st.day)),
+                date: isoDay(addDealDays(contract, st.day)),
                 title: `${st.label} ${won(st.amount)}`,
                 description: `${paidWith(st)}. ${st.note}`,
               }));
               // 거래 신고는 보통 중개사가 하지만, 자금조달계획서는 내가 써서 줘야 한다
-              ev.push({ date: isoDate(addDealDays(contract, DEAL_RULES.reportDays)), title: '거래 신고·자금조달계획서 기한', description: `계약일부터 ${DEAL_RULES.reportDays}일 안에 신고해야 해요. 규제지역이거나 ${won(DEAL_RULES.fundingPlanMinPriceNonRegulated)} 이상이면 자금조달계획서도 내요.` });
+              ev.push({ date: isoDay(addDealDays(contract, DEAL_RULES.reportDays)), title: '거래 신고·자금조달계획서 기한', description: `계약일부터 ${DEAL_RULES.reportDays}일 안에 신고해야 해요. 규제지역이거나 ${won(DEAL_RULES.fundingPlanMinPriceNonRegulated)} 이상이면 자금조달계획서도 내요.` });
               // 취득세는 보통 잔금일에 법무사가 내지만, 직접 낸다면 이날까지
-              ev.push({ date: isoDate(addDealDays(contract, balanceDays + DEAL_RULES.acquisitionTaxDays)), title: '취득세 신고·납부 기한', description: `잔금일부터 ${DEAL_RULES.acquisitionTaxDays}일 안에 신고·납부해야 해요. 등기 때 이미 냈다면 끝이에요.` });
-              if (needsPermit(input) && isoDate(addDealDays(contract, -21)) >= isoDate(new Date())) ev.push({ date: isoDate(addDealDays(contract, -21)), title: '토지거래허가 신청 기한', description: `허가구역 아파트면 계약 전에 구청 허가를 받아야 해요. 심사는 업무일 ${DEAL_RULES.permit.reviewBusinessDays}일까지 걸려요.` });
-              if (lease && !lease.implicitEnd && lease.renewalFrom >= isoDate(new Date())) ev.push({ date: lease.renewalFrom, title: '계약갱신요구권 쓸 수 있는 기간 시작', description: `만기 ${LEASE_RULES.renewalFromMonths}개월 전부터 ${LEASE_RULES.noticeByMonths}개월 전까지 갱신을 요구할 수 있어요(1회, 2년, 보증금 인상 ${LEASE_RULES.renewalCapPct}% 이내). 아직 살 준비가 안 됐다면 이 기간에 정하세요.` });
+              ev.push({ date: isoDay(addDealDays(contract, balanceDays + DEAL_RULES.acquisitionTaxDays)), title: '취득세 신고·납부 기한', description: `잔금일부터 ${DEAL_RULES.acquisitionTaxDays}일 안에 신고·납부해야 해요. 등기 때 이미 냈다면 끝이에요.` });
+              if (needsPermit(input) && isoDay(addDealDays(contract, -21)) >= isoDay(new Date())) ev.push({ date: isoDay(addDealDays(contract, -21)), title: '토지거래허가 신청 기한', description: `허가구역 아파트면 계약 전에 구청 허가를 받아야 해요. 심사는 업무일 ${DEAL_RULES.permit.reviewBusinessDays}일까지 걸려요.` });
+              if (lease && !lease.implicitEnd && lease.renewalFrom >= isoDay(new Date())) ev.push({ date: lease.renewalFrom, title: '계약갱신요구권 쓸 수 있는 기간 시작', description: `만기 ${LEASE_RULES.renewalFromMonths}개월 전부터 ${LEASE_RULES.noticeByMonths}개월 전까지 갱신을 요구할 수 있어요(1회, 2년, 보증금 인상 ${LEASE_RULES.renewalCapPct}% 이내). 아직 살 준비가 안 됐다면 이 기간에 정하세요.` });
               if (lease && !lease.implicitEnd && lease.daysToNotice >= 0) ev.push({ date: lease.noticeBy, title: '집주인에게 나간다고 알리기 (통지 기한)', description: `만기 ${LEASE_RULES.noticeByMonths}개월 전까지 알려야 묵시적 갱신을 막을 수 있어요.` });
               downloadIcs('terrahoming-schedule.ics', ev);
             }}
@@ -591,7 +600,7 @@ const SAVINGS_PCTS = [20, 30, 40, 50];
 /** 목표 시점(년)별로 매달 얼마가 필요한가 */
 const SAVINGS_YEARS = [3, 5, 7, 10];
 /** reverse: '얼마짜리까지 되나' 결과라 집값이 곧 지금 살 수 있는 값이다 → 목표 집값을 따로 받는다 */
-export function SavingsPanel({ input: base, rules, household, oldHome, soldLater = 0, idleCash = 0, moveInMonths, onSchedule, dualIncome = false, lowerIncome, lateCash = 0, reverse = false, children }: { input: PurchaseInput; rules: RuleSet; /** 아직 안 판 기존 집 (집값을 따라 오른다) */ oldHome?: OldHome; /** 먼저 사고 나중에 팔면 잔금 때 없는 판 돈 */ soldLater?: number; /** 현금 중 사는 집 보증금 (모으는 동안 이자가 붙지 않는다) */ idleCash?: number; /** 분양: 입주까지 몇 달 */ moveInMonths?: number; onSchedule?: () => void; dualIncome?: boolean; lowerIncome?: number; /** 현금에 들어 있지만 잔금일 뒤에 들어오는 돈 */ lateCash?: number; /** 정책대출 자격 조건 (정책대출을 볼 수 없으면 비운다) */ household?: Omit<HouseholdInput, 'price' | 'householdIncome'>; reverse?: boolean; /** 목표 집값에 지금 필요한 현금을 받아 아래에 그릴 것 (진행 기록) */ children?: (cashNeeded: number, stage: ReadinessStage) => ReactNode }) {
+export function SavingsPanel({ input: base, rules, household, oldHome, soldLater = 0, rulesShort = false, idleCash = 0, moveInMonths, onSchedule, dualIncome = false, lowerIncome, lateCash = 0, reverse = false, children }: { input: PurchaseInput; rules: RuleSet; /** 아직 안 판 기존 집 (집값을 따라 오른다) */ oldHome?: OldHome; /** 먼저 사고 나중에 팔면 잔금 때 없는 판 돈 */ soldLater?: number; /** 지금 규칙으로는 되지만 잔금 무렵 규칙으로는 모자란다 */ rulesShort?: boolean; /** 현금 중 사는 집 보증금 (모으는 동안 이자가 붙지 않는다) */ idleCash?: number; /** 분양: 입주까지 몇 달 */ moveInMonths?: number; onSchedule?: () => void; dualIncome?: boolean; lowerIncome?: number; /** 현금에 들어 있지만 잔금일 뒤에 들어오는 돈 */ lateCash?: number; /** 정책대출 자격 조건 (정책대출을 볼 수 없으면 비운다) */ household?: Omit<HouseholdInput, 'price' | 'householdIncome'>; reverse?: boolean; /** 목표 집값에 지금 필요한 현금을 받아 아래에 그릴 것 (진행 기록) */ children?: (cashNeeded: number, stage: ReadinessStage) => ReactNode }) {
   // 기본 목표: 지금 최대 매매가보다 30% 비싼 집 (1,000만 단위 올림)
   const defaultTarget = Math.max(1000, Math.ceil((base.price * 1.3) / 1000) * 1000);
   // 직접 바꾸기 전까지는 최대 매매가를 따라간다 (현금·소득을 바꿔도 목표가 뒤처지지 않게)
@@ -835,7 +844,7 @@ export function SavingsPanel({ input: base, rules, household, oldHome, soldLater
           </p>
         )}
         {plan.months === 0 ? (
-          <p className="text-2xl font-extrabold"><span className="num">{won(input.price)}</span> 집은 {lateCash > 0 && calcPurchase(input, rules).cashGap >= lateCash - soldLater && soldLater > 0 ? '먼저 팔면 지금 살 수 있어요.' : lateCash > 0 && calcPurchase(input, rules).cashGap < lateCash ? '돈은 되지만 날짜가 안 맞아요.' : '지금 바로 살 수 있어요.'}</p>
+          <p className="text-2xl font-extrabold"><span className="num">{won(input.price)}</span> 집은 {rulesShort ? '지금 규칙으로는 되지만 잔금 무렵 규칙으로는 모자라요.' : lateCash > 0 && calcPurchase(input, rules).cashGap >= lateCash - soldLater && soldLater > 0 ? '먼저 팔면 지금 살 수 있어요.' : lateCash > 0 && calcPurchase(input, rules).cashGap < lateCash ? '돈은 되지만 날짜가 안 맞아요.' : '지금 바로 살 수 있어요.'}</p>
         ) : plan.months === null ? (
           <div>
             <p className="text-2xl font-extrabold">30년 안에는 어려워요.</p>
@@ -1049,6 +1058,7 @@ export function ComparePanel({ scenarios, current, rules, leaseLate, buyFirst, o
     ['소형 빌라 감면', (x) => (x.s.input.smallHome ? '예' : '아니요')],
     ['출산 가구 감면', (x) => (x.s.input.birthRelief ? '예' : '아니요')],
     ['부모님 지원', (x) => won(parentsTotal(x.s.own?.parents))],
+    ['집 종류', (x) => (isVilla(x.s.input) ? '빌라·오피스텔 등' : '아파트')],
     ['인구감소지역', (x) => (x.s.input.depopulated ? '예' : '아니요')],
     ['이사·수리비', (x) => won(x.s.input.movingCost ?? 0)],
     ['인테리어', (x) => (x.s.input.interior === 'full' ? '전체 수리' : x.s.input.interior === 'partial' ? '부분 수리' : '안 함')],

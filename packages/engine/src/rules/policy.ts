@@ -52,6 +52,8 @@ export interface PolicyProduct {
   rateNote: string;
   /** 비교 계산용 가정 금리 (rateNote 범위의 가운데쯤, 실제 금리는 소득·만기·우대에 따라 다름) */
   typicalRatePct: number;
+  /** 미성년 자녀 수(이상)별 우대금리 %p, 적은 수부터 */
+  childrenRateOff?: Array<[number, number]>;
   notes: string[];
   officialSite: string;
 }
@@ -129,12 +131,14 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     // 2026년 12월 아낌e-보금자리론 연 5.0~5.3% (우대금리 최대 1.0%p 별도), 2026년 여섯 번 인상 (언론 보도)
     rateNote: '연 4%대 후반~5%대 고정금리 (2026년 12월, 우대금리 별도)',
     typicalRatePct: 5.0,
-    notes: ['처분조건부 1주택도 가능', '만기까지 고정금리', '미성년 자녀가 하나면 합산 9,000만, 둘이면 1억까지'],
+    // 다자녀(미성년 3명부터) 0.7%p: 마이홈포털의 사회적배려층 항목별 0.7%p와 2차 자료. 2명 0.5%p는 출처가 하나뿐이라 넣지 않는다. 공사 금리표 원문과는 대조 전
+    childrenRateOff: [[3, 0.7]],
+    notes: ['처분조건부 1주택도 가능', '만기까지 고정금리', '미성년 자녀가 하나면 합산 9,000만, 둘이면 1억까지', '미성년 자녀가 셋이면 우대금리 0.7%p'],
     officialSite: '한국주택금융공사 (hf.go.kr)',
   },
 ];
 
-export const POLICY_VERIFY = ['income', 'roomDeduction', 'regulated', 'otherHousingLtvPct', 'priceLimit', 'cap', 'netAssetLimit', 'single', 'rateNote', 'typicalRatePct'];
+export const POLICY_VERIFY = ['income', 'roomDeduction', 'regulated', 'otherHousingLtvPct', 'priceLimit', 'cap', 'netAssetLimit', 'single', 'rateNote', 'typicalRatePct', 'childrenRateOff'];
 
 /** 정책대출 심사에서 보는 총부채상환비율(DTI) %: 이 대출 원리금과 다른 대출 이자가 연소득에서 차지하는 비율 */
 export const POLICY_DTI_PCT = 60;

@@ -205,3 +205,10 @@ test('값을 낮출 때 부대비용은 경계 차이가 아니라 모두 준 �
     expect(c.costSaved).toBeGreaterThanOrEqual(c.costJump);
   }
 });
+
+test('보금자리론: 미성년 자녀 셋부터 우대금리를 뺀 가정 금리로 본다', () => {
+  const h = { owner: 'noHome' as const, region: 'local' as const, price: 60_000, householdIncome: 8_400, newlywed: false, newborn: false, dualIncome: true, netAssets: 20_000 };
+  const rate = (children?: number) => checkPolicyLoans({ ...h, children }).find((c) => c.product.id === 'bogeumjari')!.ratePct;
+  expect(rate(2)).toBe(rate());
+  expect(rate(3)).toBeCloseTo(rate() - 0.7, 9);
+});

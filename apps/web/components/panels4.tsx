@@ -221,13 +221,15 @@ type SubState = {
 const SUB_EMPTY: SubState = { age: null, married: false, marriedYears: null, dependents: null, account: null, spouseAccount: null, soldBefore: false, homelessYears: null };
 
 /** knownAge: 정책대출 탭에서 이미 넣은 만 나이 (청약 나이가 비어 있으면 채워 둔다) */
-export function SubscriptionPanel({ knownAge, kids = 0, firstTime = false }: { knownAge?: number | null; /** 미성년 자녀 수 */ kids?: number; /** 집을 가진 적이 없다 */ firstTime?: boolean } = {}) {
+export function SubscriptionPanel({ knownAge, kids = 0, firstTime = false, ownedBefore = false }: { /** 지금은 없지만 집을 가진 적이 있다 */ ownedBefore?: boolean; knownAge?: number | null; /** 미성년 자녀 수 */ kids?: number; /** 집을 가진 적이 없다 */ firstTime?: boolean } = {}) {
   const [v, setV] = useState<SubState>(SUB_EMPTY);
   const read = () => {
     let next = SUB_EMPTY;
     try {
       const raw = localStorage.getItem(SUB_KEY);
       if (raw) next = { ...SUB_EMPTY, ...(JSON.parse(raw) as Partial<SubState>) };
+      // 판 적이 있으면 무주택 기간을 판 날부터 세야 한다: 칸을 열어 두어 점수를 부풀리지 않는다
+      else if (ownedBefore) next = { ...SUB_EMPTY, soldBefore: true };
     } catch {
       /* 무시 */
     }
