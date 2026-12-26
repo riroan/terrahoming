@@ -98,8 +98,11 @@ export function putSharedDates(d: SharedDates): () => void {
   const b = rawDates();
   // 되돌릴 때 그사이 체크한 매수 절차 등은 두고 날짜만 돌린다
   const before = Object.fromEntries(['contract', 'leaseEnd', 'presaleContract', 'moveIn', 'balanceDays', 'presaleId'].map((k) => [k, b[k] ?? (k === 'balanceDays' ? 0 : '')])) as Partial<DealDates>;
-  // 보낸 사람이 비워 둔 칸으로 받는 사람 날짜를 지우지 않는다
-  saveDealDates({ ...Object.fromEntries(Object.entries(d).filter(([, v]) => v)), ...(d.presaleContract || d.moveIn ? { presaleId: '' } : {}) });
+  // 보낸 사람이 넣은 묶음(매매 날짜, 분양 날짜)만 통째로 바꾼다. 섞이면 보낸 사람 보증금에 받는 사람 만기가 붙어 결과가 달라진다
+  saveDealDates({
+    ...(d.contract || d.leaseEnd || d.balanceDays ? { contract: d.contract, leaseEnd: d.leaseEnd, balanceDays: d.balanceDays || DEFAULT_SCHEDULE.balanceDays } : {}),
+    ...(d.presaleContract || d.moveIn ? { presaleContract: d.presaleContract, moveIn: d.moveIn, presaleId: '' } : {}),
+  });
   return () => saveDealDates(before);
 }
 

@@ -178,7 +178,9 @@ export function SchedulePanel({ rules, takeHome, ...props }: Parameters<typeof D
   return props.input.presale ? <PresaleSchedulePanel {...props} rules={rules} takeHome={takeHome} /> : <DealSchedule {...props} />;
 }
 
-function DealSchedule({ input, result, lateCash = 0, saleCash = 0, oldLoan = 0, bornBy, rulesEnd, rulesLabel }: {
+function DealSchedule({ order, input, result, lateCash = 0, saleCash = 0, oldLoan = 0, bornBy, rulesEnd, rulesLabel }: {
+  /** 먼저 팔기와 먼저 사기 비교 (잔금 뒤에 돌려받는 보증금을 넣어 그린다) */
+  order?: (lateLease: number) => React.ReactNode;
   /** 기존 집에 남은 대출 */
   oldLoan?: number;
   /** 신생아 특례로 계산 중이고 아직 태어나지 않았으면, 이날 뒤라야 대출이 나온다 (YYYY-MM-DD) */
@@ -359,9 +361,10 @@ function DealSchedule({ input, result, lateCash = 0, saleCash = 0, oldLoan = 0, 
             {addDealDays(contract, -21) < new Date(new Date().toDateString()) && <b className="block text-brick">이미 지났어요. 허가가 나야 계약할 수 있으니 계약일을 늦추세요.</b>}
           </p>
         )}
-        {buyFirst && oldLoan > 0 && (
+        {saleCash > 0 && saleTiming !== 'sold' && order?.(leaseLate ? lateCash : 0)}
+        {buyFirst && saleCash > 0 && (
           <p className="mb-4 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">
-            기존 집 대출 {won(oldLoan)}이 남은 채로 사면 새 대출이 줄어요. &lsquo;기타 대출 연 원리금&rsquo;에 그 원리금을 더했는지 확인하세요. 기존 집은 {tempTwoHomes(input)} 안에 팔아야 양도세 비과세를 받아요(일시적 2주택).
+            {oldLoan > 0 && `기존 집 대출 ${won(oldLoan)}이 남은 채로 사면 그 원리금만큼 새 대출이 줄어요. `}기존 집은 {tempTwoHomes(input)} 안에 팔아야 양도세 비과세를 받아요(일시적 2주택).
           </p>
         )}
         {bornBy && balanceIso && balanceIso < bornBy && (
@@ -832,7 +835,7 @@ export function SavingsPanel({ input: base, rules, household, oldHome, soldLater
           </p>
         )}
         {plan.months === 0 ? (
-          <p className="text-2xl font-extrabold"><span className="num">{won(input.price)}</span> 집은 {lateCash > 0 && calcPurchase(input, rules).cashGap < lateCash ? '돈은 되지만 날짜가 안 맞아요.' : '지금 바로 살 수 있어요.'}</p>
+          <p className="text-2xl font-extrabold"><span className="num">{won(input.price)}</span> 집은 {lateCash > 0 && calcPurchase(input, rules).cashGap >= lateCash - soldLater && soldLater > 0 ? '먼저 팔면 지금 살 수 있어요.' : lateCash > 0 && calcPurchase(input, rules).cashGap < lateCash ? '돈은 되지만 날짜가 안 맞아요.' : '지금 바로 살 수 있어요.'}</p>
         ) : plan.months === null ? (
           <div>
             <p className="text-2xl font-extrabold">30년 안에는 어려워요.</p>
@@ -855,7 +858,7 @@ export function SavingsPanel({ input: base, rules, household, oldHome, soldLater
             )}
           </div>
         )}
-        {soldLater > 0 && plan.months !== 0 && (
+        {soldLater > 0 && (
           <p className="mt-2 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">기존 집을 먼저 팔 때 기준이에요. 먼저 사고 나중에 팔면 잔금 때 판 돈 {won(soldLater)}이 없어 그만큼 더 필요해요.</p>
         )}
         {plan.lowMidEnds !== undefined && (
@@ -984,7 +987,7 @@ export interface Scenario {
   /** effectiveInput.cash에 들어 있는 돌려받을 보증금 */
   leaseDeposit?: number;
   /** 판 돈·보증금을 더하기 전의 보유 현금과 기존 집 (예전에 저장한 조건에는 없다) */
-  own?: { cash: number; /** 먼저 살 때 더한 기존 집 대출을 뺀 '기타 대출 연 원리금' */ otherAnnualDebt?: number; sale?: SaleState; /** 정책대출로 저장했을 때 가구 조건과 직접 넣은 금리 (안 넣었으면 없음) */ household?: Household; policyRate?: number; /** 부모님 지원 */ parents?: ParentsCash };
+  own?: { cash: number; /** 먼저 살 때 더한 기존 집 대출을 뺀 '기타 대출 연 원리금' */ otherAnnualDebt?: number; saleTiming?: SaleTimingValue; sale?: SaleState; /** 정책대출로 저장했을 때 가구 조건과 직접 넣은 금리 (안 넣었으면 없음) */ household?: Household; policyRate?: number; /** 부모님 지원 */ parents?: ParentsCash };
 }
 
 export function ComparePanel({ scenarios, current, rules, leaseLate, buyFirst, onSave, onLoad, onRemove }: {
@@ -1006,7 +1009,7 @@ export function ComparePanel({ scenarios, current, rules, leaseLate, buyFirst, o
   const lateOf = (s: Scenario) => {
     const lease = s.leaseDeposit ?? 0;
     const sold = s.own && s.input.owner === 'oneHomeDispose' ? Math.max(0, s.input.cash - s.own.cash - lease - parentsTotal(s.own.parents)) : 0;
-    return (leaseLate && !s.input.presale ? lease : 0) + (buyFirst ? sold : 0);
+    return (leaseLate && !s.input.presale ? lease : 0) + ((s.own?.saleTiming ? s.own.saleTiming === 'buyFirst' : buyFirst) ? sold : 0);
   };
   const bestLoan = Math.max(0, ...rows.map((x) => x.r.loan));
   const bestCash = Math.min(...rows.map((x) => x.r.cashNeeded));
@@ -1037,7 +1040,7 @@ export function ComparePanel({ scenarios, current, rules, leaseLate, buyFirst, o
     ['2년 전 소득', (x) => ((x.s.input.incomeBefore2 ?? 0) > 0 ? won(x.s.input.incomeBefore2!) : '안 넣음')],
     ['금리', (x) => `${x.s.input.ratePct}%`],
     ['만기', (x) => `${x.r.termYears}년`],
-    ['기타 대출 연 원리금', (x) => won(x.s.input.otherAnnualDebt)],
+    ['기타 대출 연 원리금', (x) => (x.s.own?.otherAnnualDebt !== undefined ? `${won(x.s.input.otherAnnualDebt)} (기존 집 대출 포함)` : won(x.s.input.otherAnnualDebt))],
     ['금리 유형', (x) => RATE_TYPE_NAME[x.s.input.rateType]],
     ['대출 기관', (x) => (x.s.input.lender === 'bank' ? '은행' : '2금융권')],
     ['신용대출 잔액', (x) => won(x.s.input.creditBalance)],

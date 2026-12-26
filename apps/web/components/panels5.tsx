@@ -44,7 +44,7 @@ interface BudgetSaved {
   living?: number | null;
 }
 
-export function BudgetPanel({ input, result, rules, dualIncome = false, lowerIncome }: { input: PurchaseInput; result: PurchaseResult; rules: RuleSet; dualIncome?: boolean; lowerIncome?: number }) {
+export function BudgetPanel({ oldLoan = false, input, result, rules, dualIncome = false, lowerIncome }: { /** 먼저 사서 기존 집 대출도 같이 갚는다 */ oldLoan?: boolean; input: PurchaseInput; result: PurchaseResult; rules: RuleSet; dualIncome?: boolean; lowerIncome?: number }) {
   const [pay] = useState(() => payrollRulesOn());
   const est = useMemo(() => householdTakeHome(input.annualIncome, { dualIncome, lowerIncome }, pay), [input.annualIncome, dualIncome, lowerIncome, pay]);
   const [saved, setSaved] = useState<BudgetSaved>({});
@@ -100,7 +100,7 @@ export function BudgetPanel({ input, result, rules, dualIncome = false, lowerInc
     ['대출 원리금', result.monthlyPayment, 'bg-brick'],
     ['보유세', taxYear / 12, 'bg-ink'],
     ['관리비', mgmt, 'bg-ink/55'],
-    ['다른 대출', otherDebt, 'bg-ink/35'],
+    [oldLoan ? '다른 대출 (기존 집 포함)' : '다른 대출', otherDebt, 'bg-ink/35'],
     ...(living !== null ? [['생활비', living, 'bg-ink/15'] as [string, number, string]] : []),
     ...(b.left > 0 && living !== null ? [['남는 돈', b.left, 'bg-ok'] as [string, number, string]] : []),
   ];

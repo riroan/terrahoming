@@ -508,7 +508,7 @@ test('첫 방문: 갈아타기면 기존 집 시세와 남은 대출을 묻고 �
   await page.getByRole('button', { name: '얼마까지 되는지 보기' }).click();
   await expect(page.getByText('기존 집 판 돈을 더해 최대 매매가를 계산했어요')).toBeVisible();
   await expect(page.getByText('+ 기존 집 팔고 남는 돈')).toBeVisible();
-  await expect(page.getByText('기존 집 대출(1억)을 새 대출 전에 갚지 않으면')).toBeVisible();
+  await expect(page.getByText('기존 집 대출(1억)은 새 대출을 받기 전에 갚는다고 봤어요')).toBeVisible();
   // 묻지 않은 취득가·보유·거주 기간은 비워 두고, 넣기 전엔 양도세 반영 전이라고 알린다
   await expect(page.getByText('(양도세는 아직 반영 전)')).toBeVisible();
   await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();

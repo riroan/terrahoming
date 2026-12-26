@@ -92,7 +92,7 @@ test('갈아타기: 먼저 사면 기존 대출 경고가 늘 보이고, 매수 
   await page.getByRole('tab', { name: '돈 내는 일정' }).click();
   await page.getByRole('radio', { name: /먼저 사고 나중에 팔기/ }).check();
   await expect(p.getByRole('note').filter({ hasText: '기존 집 대출 2억이 남은 채로' })).toBeVisible();
-  await expect(page.getByText(/먼저 사면 기존 집 대출\(2억\)의 원리금\(연 .+\)도 DSR에 들어가요/)).toBeVisible();
+  await expect(page.getByText(/먼저 사는 동안 남는 기존 집 대출\(2억\)의 원리금\(연 .+\)을 DSR에 넣어 계산했어요/)).toBeVisible();
   await page.getByLabel('도구 묶음').getByRole('button', { name: '살 준비' }).click();
   await page.getByRole('tab', { name: '매수 절차' }).click();
   await expect(p).toContainText('기존 집 처분');
@@ -374,19 +374,21 @@ test('갈아타기, 먼저 사기: 기존 집 대출 원리금을 한 번에 더
   const p = page.getByRole('tabpanel');
   await expect(p.getByText(/기존 집을 먼저 팔 때 기준이에요/)).toBeVisible();
   await expect(page.getByLabel('자산 준비 단계')).toContainText('늦게 들어올 돈 포함');
-  await expect(page.getByText(/원리금\(연 .+쯤, 금리 3\.9%·남은 17년으로 어림\)도 DSR에 들어가요/)).toBeVisible();
+  await expect(page.getByText(/원리금\(연 .+쯤, 금리 3\.9%·남은 17년으로 어림\)을 DSR에 넣어 계산했어요/)).toBeVisible();
   const loan = page.getByRole('region', { name: '계산 결과' }).getByText(/^주담대 /);
   const before = await loan.textContent();
-  await page.getByRole('button', { name: '넣어서 계산' }).click();
+  await page.getByRole('button', { name: '빼기', exact: true }).click();
   await expect(loan).not.toHaveText(before!);
+  await page.getByRole('button', { name: '넣어서 계산' }).click();
+  await expect(loan).toHaveText(before!);
   await expect(page.locator('#other')).toHaveValue('0');
   // 다시 먼저 파는 것으로 바꾸면 그 원리금은 빠진다
   await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
   await page.getByRole('tab', { name: '돈 내는 일정' }).click();
   await page.getByRole('radio', { name: /먼저 팔고/ }).check();
-  await expect(loan).toHaveText(before!);
-  await page.getByRole('radio', { name: /먼저 사고 나중에 팔기/ }).check();
   await expect(loan).not.toHaveText(before!);
+  await page.getByRole('radio', { name: /먼저 사고 나중에 팔기/ }).check();
+  await expect(loan).toHaveText(before!);
   await page.getByLabel('도구 묶음').getByRole('button', { name: '살 준비' }).click();
   await page.getByRole('tab', { name: '매수 절차' }).click();
   await expect(p.getByText(/2년\(기존 집이 규제지역이 아니면 3년\) 안에 팔아야/)).toBeVisible();
@@ -439,4 +441,65 @@ test('공유 링크로 처음 온 사람이 되돌리면 빠른 시작으로 돌
   await q.reload();
   await expect(q.locator('#qs-cash')).toBeVisible();
   await other.close();
+});
+
+test('갈아타기: 먼저 팔기와 먼저 사기를 나란히 보여 주고, 고른 순서의 결과와 같은 숫자를 쓴다', async ({ page }) => {
+  await open(page, { [V]: TRADE({ price: 90000 }), 'homeready.tools.v1': JSON.stringify({ 'moveup.rate': 3.9, 'moveup.term': 17 }) }, 'schedule');
+  const t = page.getByRole('tabpanel').getByRole('table').filter({ hasText: '먼저 사기' });
+  const cell = async (row: string, i: number) => (await t.getByRole('row', { name: new RegExp(row) }).getByRole('cell').nth(i).textContent())!.trim();
+  const loan = page.getByRole('region', { name: '계산 결과' }).getByText(/^주담대 /);
+  await expect(loan).toHaveText(`주담대 ${await cell('집 대출', 0)}`);
+  await expect(t.getByRole('row', { name: /잔금일 현금/ })).toContainText('부족');
+  await expect(t.getByRole('row', { name: /기존 집 팔 기한/ })).toContainText('2~3년');
+  const buyLoan = await cell('집 대출', 1);
+  // 먼저 사기로 바꾸면 결과 카드도 표의 값이 된다
+  await page.getByRole('radio', { name: /먼저 사고 나중에 팔기/ }).check();
+  await expect(loan).toHaveText(`주담대 ${buyLoan}`);
+  expect(await cell('집 대출', 1)).toBe(buyLoan);
+  // 이미 팔았으면 견줄 것이 없다
+  await page.getByRole('radio', { name: /이미 팔아서/ }).check();
+  await expect(t).toHaveCount(0);
+});
+
+test('비교에 저장한 갈아타기 조건: 새로고침 뒤 불러와도 기존 집 대출이 두 번 들어가지 않고 파는 순서도 돌아온다', async ({ page }) => {
+  await open(page, { [V]: TRADE({ price: 145000 }), 'homeready.tools.v1': JSON.stringify({ 'schedule.saleTiming': 'buyFirst', 'moveup.rate': 3.9, 'moveup.term': 17 }) });
+  const loan = page.getByRole('region', { name: '계산 결과' }).getByText(/^주담대 /);
+  const before = (await loan.textContent())!;
+  await page.getByRole('button', { name: '비교에 추가' }).click();
+  await page.evaluate(() => {
+    const k = 'homeready.tools.v1';
+    localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)!), 'schedule.saleTiming': 'sellFirst' }));
+    sessionStorage.setItem('homeready.tab', 'compare');
+  });
+  await page.goto('about:blank');
+  await page.goBack();
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(loan).toBeVisible();
+  await page.getByRole('tabpanel').getByRole('button', { name: /불러오기/ }).first().click();
+  await expect(loan).toHaveText(before);
+  await expect(page.locator('#other')).toHaveValue('0');
+});
+
+test('갈아타기, 먼저 사기: 기존 집 대출 때문에만 모자라면 먼저 팔 때와 견주게 한다', async ({ page }) => {
+  await open(page, { [V]: TRADE({ price: 130000 }), 'homeready.tools.v1': JSON.stringify({ 'schedule.saleTiming': 'buyFirst', 'moveup.rate': 3.9, 'moveup.term': 17 }) }, 'savings');
+  await expect(page.getByRole('tabpanel')).toContainText('먼저 팔면 지금 살 수 있어요');
+  await expect(page.getByRole('tabpanel')).toContainText('기존 집을 먼저 팔 때 기준이에요');
+  await page.getByRole('button', { name: '먼저 팔기와 견주기' }).click();
+  await expect(page.getByRole('heading', { name: /먼저 팔기와 먼저 사기/ })).toBeVisible();
+});
+
+test('공유 링크: 보낸 사람 매매 날짜는 통째로 바뀌고 되돌리면 내 날짜가 돌아온다', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page, { [V]: saved({ cash: 13000 }, { leaseDeposit: 12000 }), 'homeready.checklist.v1': JSON.stringify({ contract: '2027-01-12', balanceDays: 60 }) });
+  await page.getByRole('button', { name: '조건 링크 복사' }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const mine = { contract: '2027-03-02', leaseEnd: '2027-08-20', balanceDays: 120 };
+  await page.evaluate((d) => localStorage.setItem('homeready.checklist.v1', JSON.stringify(d)), mine);
+  await page.goto('about:blank');
+  await page.goto(link);
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  const dates = () => page.evaluate(() => JSON.parse(localStorage.getItem('homeready.checklist.v1')!));
+  await expect.poll(dates).toMatchObject({ contract: '2027-01-12', leaseEnd: '', balanceDays: 60 });
+  await page.getByRole('status').getByRole('button', { name: '되돌리기' }).click();
+  await expect.poll(dates).toMatchObject(mine);
 });
