@@ -129,6 +129,8 @@ describe('예산 안의 단지', () => {
     expect(affordableUnits(cs, 85_000).map((u) => [u.complex.aptName, u.areaM2, u.median])).toEqual([['나', 84, 81_000], ['가', 59, 61_000]]);
     expect(affordableUnits(cs, 100_000)[0]).toMatchObject({ areaM2: 84, median: 91_000 });
     expect(affordableUnits(cs, 40_000)).toEqual([]);
+    // 큰 면적이 조건에 안 맞으면 그 단지의 작은 면적으로 본다 (자르기 전에 거른다)
+    expect(affordableUnits(cs, 100_000, 6, 2, (_p, m2) => m2 <= 60).map((u) => [u.complex.aptName, u.areaM2])).toEqual([['가', 59]]);
   });
 });
 
@@ -259,7 +261,9 @@ test('월세 요약과 최근 전월세', () => {
   expect(j.wolse!.bands.mid).toEqual({ count: 2, deposit: 15_000, monthly: 125 });
   expect(j.wolse!.bands.small).toEqual({ count: 1, deposit: 5_000, monthly: 120 });
   expect(j.wolse!.byComplexArea['동|가|84']).toEqual({ count: 2, deposit: 15_000, monthly: 125 });
-  expect(j.recent!.map((r) => r.date)).toEqual(['2026-10-05', '2026-10-03', '2026-10-01']);
+  // 섞어서 최근 3건과, 종류마다 최근 3건 (월세만 골라 봐도 3건)
+  expect(j.recent!.map((r) => r.date)).toEqual(['2026-10-05', '2026-10-03', '2026-10-01', '2026-09-01']);
+  expect(summarizeJeonse([...rents, { ...base, deposit: 9_000, monthlyRent: 90, date: '2026-08-01' }], [], 3).recent).toHaveLength(4);
 });
 
 test('개요에 전세 요약', () => {

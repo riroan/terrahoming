@@ -541,7 +541,14 @@ export function summarizeJeonse(allRents: Rent[], trades: Trade[], recentLimit =
     bands: { small: wsum(wb.small), mid: wsum(wb.mid), large: wsum(wb.large) },
     byComplexArea: Object.fromEntries([...wk].map(([k, rs]) => [k, wsum(rs)])),
   };
-  const recent = [...allRents].sort((a, b) => b.date.localeCompare(a.date) || b.deposit - a.deposit).slice(0, recentLimit);
+  // 전세만·월세만 골라 봐도 최근 recentLimit건이 있게 종류마다도 센다
+  const seen = { all: 0, jeonse: 0, wolse: 0 };
+  const recent = [...allRents]
+    .sort((a, b) => b.date.localeCompare(a.date) || b.deposit - a.deposit)
+    .filter((r) => {
+      const mine = ++seen[r.monthlyRent > 0 ? 'wolse' : 'jeonse'];
+      return ++seen.all <= recentLimit || mine <= recentLimit;
+    });
   return {
     wolse,
     recent,
@@ -605,11 +612,11 @@ export interface AffordableUnit {
  * 예산 안의 단지·면적: 중앙값이 maxPrice 이하이고 거래가 minCount건 이상.
  * 예산에 가까운(비싼) 순, 같은 단지는 가장 넓은 면적 하나만.
  */
-export function affordableUnits(complexes: Complex[], maxPrice: number, limit = 6, minCount = 2): AffordableUnit[] {
+/** ok: 가격 말고 더 볼 조건 (면적에 따라 세금이 달라 현금이 모자랄 수 있다) */
+export function affordableUnits(complexes: Complex[], maxPrice: number, limit = 6, minCount = 2, ok: (price: number, areaM2: number) => boolean = () => true): AffordableUnit[] {
   const out: AffordableUnit[] = [];
   for (const c of complexes) {
-    const ok = complexAreas(c).filter((a) => a.count >= minCount && a.median <= maxPrice);
-    const best = ok[ok.length - 1];
+    const best = complexAreas(c).filter((a) => a.count >= minCount && a.median <= maxPrice && ok(a.median, a.areaM2)).at(-1);
     if (best) out.push({ complex: c, areaM2: best.areaM2, count: best.count, median: best.median });
   }
   return out.sort((a, b) => b.median - a.median || b.count - a.count).slice(0, limit);

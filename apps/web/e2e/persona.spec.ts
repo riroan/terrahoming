@@ -506,28 +506,50 @@ test('공유 링크: 보낸 사람 매매 날짜는 통째로 바뀌고 되돌�
 
 const FREELANCE = (i = {}) => saved({ owner: 'firstTime', region: 'metro', price: 32000, cash: 16000, annualIncome: 5200, incomeBefore: 4000, creditBalance: 2000, otherAnnualDebt: 420, ...i }, { province: 'gyeonggi', district: '', leaseDeposit: 3000 });
 
-test('소득이 오른 사람: 잔금 무렵 규칙으로 대출이 줄어 모자라면 결과·일정·로드맵이 모두 그렇게 말한다', async ({ page }) => {
+test('소득이 오른 사람: 잔금 무렵 규칙이 더 불리하면 결과·일정·로드맵·비교·요약이 모두 그 규칙으로 말한다', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-26T10:00:00+09:00'));
-  const dates = (contract: string) => JSON.stringify({ contract, balanceDays: 60 });
-  await open(page, { [V]: FREELANCE(), 'homeready.checklist.v1': dates('2027-03-16') }, 'schedule');
+  await open(page, { [V]: FREELANCE(), 'homeready.checklist.v1': JSON.stringify({ contract: '2027-03-16', balanceDays: 60 }) }, 'schedule');
   const top = page.getByRole('region', { name: '계산 결과' });
-  await expect(top).toContainText('잔금 때 돈이 모자라요');
-  const note = page.getByText(/잔금 무렵 규칙\(2027년 상반기.*으로 심사하면 대출이 .+ 줄어 잔금 때 .+ 모자라요/);
-  await expect(note).toBeVisible();
-  await expect(note).not.toContainText('예고됐지만');
-  const short = (await note.textContent())!.match(/잔금 때 (.+?) 모자라요/)![1]!;
+  await expect(page.getByText(/대출은 잔금 무렵 규칙\(2027년 상반기.*으로 심사해서 그 기준으로 계산했어요\. 오늘 규칙이면 대출이 .+ 더 나와요/)).toBeVisible();
+  await expect(page.getByText(/예고됐지만/)).toHaveCount(0);
+  const short = (await top.getByText(/3억 2,000만 집, 현금 .+ 부족해요/).textContent())!.match(/현금 (.+?) 부족/)![1]!;
   const p = page.getByRole('tabpanel');
-  await expect(p).toContainText('줄어든 대출로 계산했어요');
   await expect(p).toContainText(`현금이 최대 ${short} 모자라요`);
   await expect(page.getByLabel('자산 준비 단계')).toContainText(`${short}원이 모자라요`);
   await page.getByRole('tab', { name: '저축 로드맵' }).click();
-  await expect(p).toContainText('잔금 무렵 규칙으로는 모자라요');
+  await expect(p).toContainText(/목표 달성 시점\s*2027년/);
+  // 잔금일을 올해 안으로 당기면 오늘 규칙으로 돌아온다
+  await page.getByRole('tab', { name: '돈 내는 일정' }).click();
+  await page.locator('#sch-contract').fill('2026-10-20');
+  await expect(top).toContainText('살 수 있어요');
+});
+
+test('소득이 오른 사람: 현금이 이미 모자라도 부족액이 일정과 같다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T10:00:00+09:00'));
+  const dates = { 'homeready.checklist.v1': JSON.stringify({ contract: '2027-03-16', balanceDays: 60 }) };
+  await open(page, { [V]: FREELANCE({ cash: 9000 }), ...dates }, 'schedule');
+  const short = (await page.getByRole('region', { name: '계산 결과' }).getByText(/집, 현금 .+ 부족해요/).textContent())!.match(/현금 (.+?) 부족/)![1]!;
+  await expect(page.getByRole('tabpanel')).toContainText(`현금이 최대 ${short} 모자라요`);
+});
+
+test('갈아타기: 잔금 무렵 규칙으로 줄어든 대출을 먼저 팔기·먼저 사기 표와 비교 표도 쓴다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T10:00:00+09:00'));
+  const sale = { salePrice: 90000, acquisitionCost: 60000, expenses: 1000, holdYears: 6, resideYears: 6, adjustedAtPurchase: false, loanBalance: 20000, include: true };
+  await open(page, { [V]: saved({ owner: 'oneHomeDispose', price: 120000, cash: 18000, annualIncome: 9000, incomeBefore: 6000 }, { sale }), 'homeready.checklist.v1': JSON.stringify({ contract: '2027-03-15', balanceDays: 60 }) }, 'schedule');
+  const loan = (await page.getByRole('region', { name: '계산 결과' }).getByText(/^주담대 /).textContent())!.replace('주담대 ', '');
+  const t = page.getByRole('tabpanel').getByRole('table').filter({ hasText: '먼저 사기' });
+  await expect(t.getByRole('row', { name: /집 대출/ }).getByRole('cell').first()).toHaveText(loan);
+  // 비교 표도 같은 대출
+  await page.getByRole('button', { name: '비교에 추가' }).click();
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
+  await page.getByRole('tab', { name: '조건 비교' }).click();
+  await expect(page.getByRole('tabpanel').getByRole('row', { name: /최대 대출/ })).toContainText(loan);
 });
 
 test('소득이 오른 사람: 1월 24일까지 계약하면 예고된 경과조치를 같이 알린다', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-26T10:00:00+09:00'));
   await open(page, { [V]: FREELANCE(), 'homeready.checklist.v1': JSON.stringify({ contract: '2027-01-11', balanceDays: 60 }) });
-  await expect(page.getByText(/1\/24.+까지 계약금을 내면 예전 기준을 쓸 수 있다고 예고됐지만 아직 확정 전이에요/)).toBeVisible();
+  await expect(page.getByText(/1\/24.+까지 계약금을 내면 .+예고됐지만, 아직 확정 전이에요/)).toBeVisible();
 });
 
 test('청약 가점: 전에 집이 있던 사람은 판 뒤 기간부터 묻는다', async ({ page }) => {
@@ -546,6 +568,45 @@ test('날짜 맞추기: 잔금일이 주말이면 다음 평일로 맞춘다', a
   // 만기 2027-05-15는 토요일
   await open(page, { [V]: FREELANCE({ incomeBefore: 0 }), 'homeready.checklist.v1': JSON.stringify({ contract: '2027-01-11', leaseEnd: '2027-05-15', balanceDays: 60 }) }, 'schedule');
   await page.getByRole('button', { name: /날짜 맞추기/ }).click();
-  await expect(page.locator('#sch-contract')).toHaveValue('2027-03-18');
+  await expect(page.locator('#sch-contract')).toHaveValue('2027-03-08');
+  // 집주인에게 알릴 기한(3/15) 일주일 전에 계약하고, 잔금은 만기 뒤 첫 평일(5/17)
+  await expect(page.locator('#bal')).toHaveValue('70');
   await expect(page.getByRole('tabpanel')).not.toContainText('주말이에요. 앞뒤 평일로 옮기세요');
+});
+
+test('지역 비교: 정책대출이면 빌라일 때 최대 집값을 같이 보여 주고, 은행 주담대면 같아서 보이지 않는다', async ({ page }) => {
+  const s = (x = {}) => ({ [V]: saved({ owner: 'noHome', region: 'metro', price: 30000, cash: 12000, annualIncome: 6000 }, { province: 'gyeonggi', district: '', ...x }) });
+  await open(page, s({ policy: { id: 'bogeumjari' } }), 'compare');
+  const p = page.getByRole('tabpanel');
+  await expect(p.getByText(/빌라·오피스텔이면/).first()).toBeVisible();
+  await page.evaluate(([k, v]) => localStorage.setItem(k!, v!), [V, s()[V]!]);
+  await page.goto('about:blank');
+  await open(page, s(), 'compare');
+  await expect(p.getByText('같은 조건이면 어디서 얼마까지')).toBeVisible();
+  await expect(p.getByText(/빌라·오피스텔이면/)).toHaveCount(0);
+});
+
+test('대출 없이 사기: 현금이 넉넉하면 버튼 하나로 대출 없이 계산하고, 한 달 살림·결과가 모두 따라온다', async ({ page }) => {
+  const sale = { salePrice: 95000, acquisitionCost: 30000, expenses: 1000, holdYears: 20, resideYears: 20, adjustedAtPurchase: false, loanBalance: 0, include: true };
+  await open(page, { [V]: saved({ owner: 'oneHomeDispose', region: 'metro', price: 55000, cash: 12000, annualIncome: 3000 }, { sale }), 'homeready.budget.v1': JSON.stringify({ living: 250 }) }, 'budget');
+  await page.getByRole('button', { name: '대출 없이 계산' }).click();
+  const top = page.getByRole('region', { name: '계산 결과' });
+  await expect(top).toContainText('대출 없이 살 때 필요한 현금');
+  await expect(top).toContainText('살 수 있어요');
+  // 연금으로 사는 집: 모자란 생활비를 남는 현금으로 얼마나 메우는지
+  const p = page.getByRole('tabpanel');
+  await expect(p.getByRole('note')).toContainText(/집을 사고 남는 현금 .+으로 \d+년/);
+  await expect(p.getByRole('note')).not.toContainText('대출을 줄이거나');
+  await page.getByRole('button', { name: '대출 받고 계산' }).click();
+  await expect(top).toContainText('받을 수 있는 최대 주담대');
+});
+
+test('한 달 살림: 맞벌이는 30% 대신 한 사람만 벌 때를 보여 준다. 출산 예정이면 부모님 지원의 출산 공제를 켜 둔다', async ({ page }) => {
+  const s = { [V]: saved({ owner: 'firstTime', region: 'metro', price: 40000, cash: 20000, annualIncome: 7800 }, { household: { newborn: true, newlywed: true, dualIncome: true, lowerIncome: 3300, children: 0, netAssets: 20000 } }), 'homeready.budget.v1': JSON.stringify({ living: 250 }) };
+  await open(page, s, 'budget');
+  await expect(page.getByRole('tabpanel')).toContainText('한 사람만 벌면');
+  await expect(page.getByRole('tabpanel')).not.toContainText('수입이 30% 줄면');
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '돈 마련' }).click();
+  await page.getByRole('tab', { name: '부모님 지원' }).click();
+  await expect(page.locator('#f-marriage')).toBeChecked();
 });

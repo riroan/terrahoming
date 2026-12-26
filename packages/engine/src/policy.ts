@@ -166,7 +166,7 @@ export function policyPlan(check: PolicyCheck, input: PurchaseInput, rules: Rule
   const years = Math.min(input.termYears, POLICY_MAX_YEARS);
   const other = input.otherAnnualDebt + (input.creditBalance * input.creditRatePct) / 100;
   const most = Math.min(check.amount, policyIncomeCap(check.applicantIncome ?? input.annualIncome, other, check.ratePct, years, check.dtiPct));
-  const budget = (input.maxMonthlyPayment ?? 0) > 0 ? Math.floor(principalFromAnnual(input.maxMonthlyPayment! * 12, check.ratePct, years) / 100) * 100 : Infinity;
+  const budget = input.noLoan ? 0 : (input.maxMonthlyPayment ?? 0) > 0 ? Math.floor(principalFromAnnual(input.maxMonthlyPayment! * 12, check.ratePct, years) / 100) * 100 : Infinity;
   const loan = Math.min(most, budget);
   return { check, price: input.price, loan, ...(loan < most ? { loanWithoutBudget: most } : {}), years, monthly: annualPayment(loan, check.ratePct, years) / 12, cashNeeded: Math.max(0, input.price - loan) + purchaseCosts(input.price, input, rules).total + middleInterestOf(input) };
 }

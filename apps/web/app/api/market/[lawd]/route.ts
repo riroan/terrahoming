@@ -1,4 +1,4 @@
-import { LAWD_CODES, groupByComplex, marketSignals, summarizeJeonse, summarizeTrades } from '@terrahoming/engine';
+import { LAWD_CODES, groupByComplex, marketSignals, pairedChange, recentDealMonths, summarizeJeonse, summarizeTrades } from '@terrahoming/engine';
 import { VALID_LAWD, clampMonths, dataAsOf, errorResponse, fetchRentsOrNull, fetchTrades, parseHouseType, tradeKind } from '@/lib/molit';
 import { json } from '@/lib/json';
 
@@ -13,6 +13,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ lawd: string }>
   const params = new URL(req.url).searchParams;
   const months = clampMonths(params.get('months'), 6);
   const type = parseHouseType(params.get('type'));
+  // 구별 색칠 지도의 가격 변화와 같은 기간(최근 3개월)
+  const last3 = new Set(recentDealMonths(3));
   try {
     // 이상 신호(거래량 기준선)는 늘 12개월로 본다. 배치가 DB에 12개월을 쌓아 두어 추가 호출은 거의 없다
     const [trades, rents, year] = await Promise.all([fetchTrades(lawd, months, type), fetchRentsOrNull(lawd, months, type), months >= 12 ? null : fetchTrades(lawd, 12, type).catch(() => null)]);
@@ -26,6 +28,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ lawd: string }>
         summary: summarizeTrades(trades, 30),
         jeonse: rents ? summarizeJeonse(rents, trades) : null,
         signals: marketSignals(year ?? trades),
+        change: pairedChange(trades.filter((t) => last3.has(t.date.slice(0, 7).replace('-', '')))) ?? null,
         // 단지 찾기용. 화면이 면적별 중앙값·건수·기간 안 최고가를 여기서 세므로 자르지 않는다 (대단지는 한 해 수백 건)
         complexes: groupByComplex(trades),
       },

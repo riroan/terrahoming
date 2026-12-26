@@ -24,7 +24,7 @@ export {
   purchaseCosts,
   interiorCost,
 } from './costs';
-export { calcPurchase, maxAffordablePrice, priceWall, type PriceWall } from './purchase';
+export { calcPurchase, rulesAtClosing, maxAffordablePrice, priceWall, type PriceWall } from './purchase';
 export { presaleSchedule, maxPresalePrice, type MiddleWay, type PresaleSchedule, type PresaleStep } from './presaleSchedule';
 export { moveUpCompare, type HomeOutcome, type HomePath, type MoveUpResult } from './moveUp';
 export { tenantPurchase, type TenantPurchase, type TenantPurchaseOptions } from './tenantPurchase';

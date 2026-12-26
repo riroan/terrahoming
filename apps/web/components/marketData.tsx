@@ -9,7 +9,7 @@ import { AREA_BANDS, LAWD_CODES, formatManwon as won, type AreaBand, type Comple
  */
 export type HouseType = 'apt' | 'villa';
 export const typeQ = (t: HouseType | undefined) => (t === 'villa' ? '&type=villa' : '');
-export type DetailData = { months: number; asOf?: string | null; summary: MarketSummary; complexes?: Complex[]; jeonse?: JeonseSummary | null; signals?: MarketSignals };
+export type DetailData = { months: number; asOf?: string | null; summary: MarketSummary; complexes?: Complex[]; jeonse?: JeonseSummary | null; signals?: MarketSignals; /** 최근 3개월 같은 단지·면적 가격 변화 */ change?: { pct: number; pairs: number } | null };
 
 /** 시세 지도에서 다른 화면에 다녀와도 남는 것: 마지막으로 연 단지, 돌아왔을 때 그 카드로 내려갈지 */
 export const returnState: { lastFocus: { district: string; key: string } | null; pendingScroll: boolean } = { lastFocus: null, pendingScroll: false };

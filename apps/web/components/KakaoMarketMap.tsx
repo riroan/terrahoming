@@ -778,11 +778,12 @@ export function KakaoMarketMap({ jsKey, type, maxPrice, onUsePrice, tall = false
 /** 관심 단지 한 줄: 최근 12개월 마지막 거래, 본 뒤 새 거래 */
 export function MapWatchRow({ w, maxPrice, onOpen, onRemove }: { w: Watched; maxPrice: number; onOpen: () => void; onRemove: () => void }) {
   const [l, setL] = useState<Latest | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!w.lawd || !w.dong || !w.jibun) return;
     const ctl = new AbortController();
     fetchJson<{ trades: Latest[] }>(`/api/market/complex-trades?${new URLSearchParams({ lawd: w.lawd, dong: w.dong, jibun: w.jibun, name: w.name, latest: '1' })}`, ctl.signal)
-      .then((d) => setL(d.trades[0] ?? null), () => {});
+      .then((d) => { setFailed(false); setL(d.trades[0] ?? null); }, () => { if (!ctl.signal.aborted) setFailed(true); });
     return () => ctl.abort();
   }, [w.lawd, w.dong, w.jibun, w.name]);
   const fresh = l && w.seen && l.date > w.seen;
@@ -793,7 +794,7 @@ export function MapWatchRow({ w, maxPrice, onOpen, onRemove }: { w: Watched; max
           <b className="line-clamp-2 break-words">{w.name}</b>
           <span className="block truncate text-[13px] text-mute">
             {w.dong}
-            {l ? ` · ${l.date.slice(2).replace(/-/g, '.')}` : ''}
+            {l ? ` · ${l.date.slice(2).replace(/-/g, '.')}` : failed ? ' · 시세를 못 불러왔어요' : l === null ? ' · 최근 1년 거래 없음' : ''}
             {fresh && <b className="ml-1 text-brick">새 거래</b>}
           </span>
         </span>

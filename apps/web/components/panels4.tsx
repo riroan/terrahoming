@@ -37,10 +37,10 @@ const Stat = ({ k, v, tone }: { k: string; v: string; tone?: 'ok' | 'bad' }) => 
 /* ───────── 자금 마련: 부모님 지원 ───────── */
 type Mode = 'gift' | 'loan' | 'mix';
 
-export function FundingPanel({ input, result, applied, maxWith, onApply }: { /** 이미 계산에 더한 지원 */ applied?: ParentsCash; input: PurchaseInput; result: PurchaseResult; /** '얼마짜리까지' 모드: 이 지원을 더하면 살 수 있는 최대 매매가 */ maxWith?: (addCash: number) => number; onApply: (add: ParentsCash | undefined) => void }) {
+export function FundingPanel({ newborn = false, input, result, applied, maxWith, onApply }: { /** 2년 안에 출산(예정): 출산 공제를 기본으로 켠다 */ newborn?: boolean; /** 이미 계산에 더한 지원 */ applied?: ParentsCash; input: PurchaseInput; result: PurchaseResult; /** '얼마짜리까지' 모드: 이 지원을 더하면 살 수 있는 최대 매매가 */ maxWith?: (addCash: number) => number; onApply: (add: ParentsCash | undefined) => void }) {
   const [amount, setAmount] = useKept('parents.amount', 10_000);
   const [mode, setMode] = useKept<Mode>('parents.mode', 'mix', ['gift', 'loan', 'mix']);
-  const [marriage, setMarriage] = useKept('parents.marriage', false);
+  const [marriage, setMarriage] = useKept('parents.marriage', newborn);
   const [prior, setPrior] = useKept('parents.prior', 0);
   const [priorUsed, setPriorUsed] = useKept('parents.priorUsed', false);
   const [loanRate, setLoanRate] = useKept('parents.rate', 0);

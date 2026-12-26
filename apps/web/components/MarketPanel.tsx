@@ -122,6 +122,7 @@ function WatchRow({ w, maxPrice, onOpen, onRemove }: { w: Watch; maxPrice: numbe
         <span className="num block truncate text-[13px] text-mute">
           {w.district} {w.dong}
           {load?.state === 'loading' && ' · 불러오는 중…'}
+          {load?.state === 'error' && ' · 시세를 못 불러왔어요'}
           {load?.state === 'ok' && !c && ' · 최근 6개월 거래 없음'}
           {top && ` · 전용 ${top.areaM2}㎡ ${top.count}건`}
         </span>
@@ -188,7 +189,8 @@ function saleMedianFor(r: Rent, complexes: Complex[] | undefined): number | null
 function RecentRents({ rents, onUse }: { rents: Rent[]; onUse?: (r: Rent) => void }) {
   const [kind, setKind] = useState<RentKind>('all');
   const [more, setMore] = useState(false);
-  const list = rents.filter((r) => kind === 'all' || (kind === 'wolse') === r.monthlyRent > 0);
+  // 서버는 종류마다 최근 30건씩 준다. 섞어 볼 때는 앞의 30건만 순서가 맞다
+  const list = (kind === 'all' ? rents : rents.filter((r) => (kind === 'wolse') === r.monthlyRent > 0)).slice(0, 30);
   const shown = more ? list : list.slice(0, 5);
   return (
     <div className="mt-5 min-w-0">
@@ -250,7 +252,7 @@ function RecentRents({ rents, onUse }: { rents: Rent[]; onUse?: (r: Rent) => voi
         </ul>
       )}
       {!more && list.length > shown.length && (
-        <button type="button" onClick={() => setMore(true)} className="mt-2 min-h-11 text-sm text-mute underline underline-offset-4 print:hidden">
+        <button type="button" onClick={() => { setMore(true); focusNext('[aria-label="최근 전월세 거래 목록"] li:nth-child(6) button'); }} className="mt-2 min-h-11 text-sm text-mute underline underline-offset-4 print:hidden">
           {list.length - shown.length}건 더 보기
         </button>
       )}
@@ -342,6 +344,7 @@ function SearchAll({ houseType, maxPrice, onOpen }: { houseType: HouseType; maxP
                 </button>
               </li>
             ))}
+            {load.data.hits.length >= 20 && <li className="py-2 text-[13px] text-mute">더 있을 수 있어요. 동 이름을 붙여 좁혀 보세요.</li>}
           </ul>
         )
       )}
@@ -387,7 +390,7 @@ function JeonseRisk({ complexes, byComplexArea, unit, onOpen }: {
         ))}
       </ul>
       {!more && units.length > shown.length && (
-        <button type="button" onClick={() => setMore(true)} className="mt-2 min-h-11 text-sm text-mute underline underline-offset-4 print:hidden">
+        <button type="button" onClick={() => { setMore(true); focusNext('[aria-label^="전세가율 높은"] li:nth-child(6) button'); }} className="mt-2 min-h-11 text-sm text-mute underline underline-offset-4 print:hidden">
           {units.length - shown.length}곳 더 보기
         </button>
       )}
@@ -400,7 +403,7 @@ const eok = (v: number) => `${Number((v / 10_000).toFixed(v % 10_000 === 0 ? 0 :
 
 /** 매매가 분포. 최대 매매가 이하 칸은 초록, 최대 매매가 자리에 세로선 */
 /** noBasis: 계산기 조건이 없다 (있는데 최대 매매가가 0인 것과 구분한다) */
-function PriceHist({ hist, maxPrice, noBasis }: { hist: PriceHistogram; maxPrice: number; noBasis: boolean }) {
+function PriceHist({ hist, share, maxPrice, noBasis }: { hist: PriceHistogram; /** 최대 매매가 이하 거래의 비율. 모르면 칸으로 어림한다 */ share?: number; maxPrice: number; noBasis: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const { start, step, counts } = hist;
   // 예전 응답(max 없음)이면 마지막 칸 끝을 모르는 것으로 본다
@@ -431,7 +434,7 @@ function PriceHist({ hist, maxPrice, noBasis }: { hist: PriceHistogram; maxPrice
         {shown !== null
           ? `${label(shown)} · ${counts[shown]}건 (${pct(counts[shown]! / total)})`
           : !noBasis
-            ? `최대 매매가 ${won(maxPrice)} 이하 ${pct(below / total)}`
+            ? `최대 매매가 ${won(maxPrice)} 이하 ${pct(share ?? below / total)}`
             : '계산기에 조건을 넣으면 살 수 있는 가격대를 초록으로 보여 줘요'}
       </p>
       <div className="relative mt-1">
@@ -699,6 +702,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
   const place = fullPlace(sel);
 
   // 관심 단지: 지도 카드에서 담은 것(아파트)과 구 시세 단지 찾기에서 담은 것(빌라 포함)을 한 목록으로
+  const onMap = (m: Watched, c: { dong: string; aptName: string }) => m.lawd === lawd && m.dong === c.dong && m.name === c.aptName;
   const sameAsMap = (w: Watch) => mapWatch.some((m) => m.lawd === w.lawd && m.dong === w.dong && m.name === w.aptName);
   const listWatch = watch.filter((w) => !sameAsMap(w));
   const watchCount = mapWatch.length + listWatch.length;
@@ -814,6 +818,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
                 onChange={setColorBy}
               />
             </div>
+            {colorBy !== 'jeonseRatio' && colorBy !== 'change' && (
             <div className="w-40">
               <Select
                 id="market-map-band"
@@ -823,11 +828,12 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
                 onChange={setMapBand}
               />
             </div>
+            )}
           </div>
         )}
         {overview?.state === 'ok' && colorBy === 'change' && (
           <p className="mt-1 flex items-center gap-0.5 text-sm text-mute">
-            같은 단지·같은 면적의 첫 달과 그 뒤 거래를 비교한 변화 (면적 선택과 상관없음)
+            같은 단지·같은 면적의 첫 달과 그 뒤 거래를 비교한 변화
             <Help term="최근 가격 변화">
               {`같은 단지·같은 면적끼리 비교해서, 비싼 단지 거래가 한 달에 몰려도 덜 튀어요. 비교한 곳이 ${CHANGE_MIN_PAIRS}곳 미만인 지역은 비워 둬요.`}
             </Help>
@@ -963,7 +969,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
         {ranking.length > 0 && (
           <div>
             <p className="text-sm font-bold">{RANK_TITLE[colorBy]}{area === 'seoul' ? '구' : '곳'}</p>
-            <ol className="mt-1">
+            <ol id="gu-ranking" className="mt-1">
               {(allRanks || area === 'gyeonggi' ? ranking : ranking.slice(0, 8)).map(({ d, v }, i) => (
                 <li key={d.code}>
                   <button
@@ -986,7 +992,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
               ))}
             </ol>
             {!allRanks && area === 'seoul' && (
-              <button type="button" onClick={() => setAllRanks(true)} className="mt-1 min-h-11 px-1.5 text-sm text-mute underline underline-offset-4">
+              <button type="button" onClick={() => { setAllRanks(true); focusNext('#gu-ranking li:nth-child(9) button'); }} className="mt-1 min-h-11 px-1.5 text-sm text-mute underline underline-offset-4">
                 25개 구 모두 보기
               </button>
             )}
@@ -1078,7 +1084,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
       <section className="border-t border-line pt-5" aria-label="구 시세">
         <div id="market-detail-anchor" className="scroll-mt-4" />
         <div className="mb-3 w-full max-w-64">
-          <Select id="market-gu" label="구 시세" value={`${province}|${district}`} options={GU_OPTIONS} onChange={(v) => { const [p, n] = v.split('|'); setPlace({ province: p as Place['province'], district: n! }); }} />
+          <Select id="market-gu" label="구 시세" value={`${province}|${district}`} options={GU_OPTIONS} onChange={(v) => { const [p, n] = v.split('|'); setArea(p as Place['province']); setPlace({ province: p as Place['province'], district: n! }); }} />
         </div>
         <DistrictDetail
           name={district}
@@ -1086,7 +1092,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
           lawd={lawd}
           key={houseType}
           load={detail}
-          change={lawd ? byCode.get(lawd)?.change : undefined}
+          change={(detail?.state === 'ok' ? detail.data.change : undefined) ?? (lawd ? byCode.get(lawd)?.change : undefined)}
           houseLabel={houseLabel}
           months={months}
           onMonths={setMonths}
@@ -1100,15 +1106,19 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
           onFocus={(key) => openComplex(key)}
           onPick={(key) => setFocus(key)}
           watch={watchHere}
+          mapWatched={(c) => houseType === 'apt' && mapWatch.some((m) => onMap(m, c))}
           watchFull={watch.length >= WATCH_MAX}
           onToggleWatch={(c) => {
             if (!lawd) return;
             const key = complexId(c);
             const same = (x: Watch) => watchType(x) === houseType && sameComplex(x.key, c);
             const mine = watch.find(same);
-            if (mine ? !okToUnwatch(mine) : watch.length >= WATCH_MAX) return;
+            // 지도 카드에서 담은 것은 그쪽 목록에서도 함께 뺀다
+            const mapped = houseType === 'apt' && mapWatch.some((m) => onMap(m, c));
+            if (mine || mapped ? !okToUnwatch(mine) : watch.length >= WATCH_MAX) return;
+            if (mapped) setMapWatch(mapWatch.filter((m) => !onMap(m, c)));
             setWatch(
-              mine
+              mine || mapped
                 ? watch.filter((x) => !same(x))
                 : [...watch, { key, lawd, province, district, aptName: c.aptName, dong: c.dong, ...(houseType === 'villa' ? { type: houseType } : {}), base: baseOf(c) }],
             );
@@ -1120,7 +1130,7 @@ export function MarketPanel({ type: houseType, onType, leading, available, kakao
   );
 }
 
-function DistrictDetail({ name, province, lawd, load, change, houseLabel, months, onMonths, annualIncome, evaluate, maxPrice, onUsePrice, onUseRent, focus, openSeq, onFocus, onPick, watch, watchFull, onToggleWatch }: {
+function DistrictDetail({ name, province, lawd, load, change, houseLabel, months, onMonths, annualIncome, evaluate, maxPrice, onUsePrice, onUseRent, focus, openSeq, onFocus, onPick, watch, mapWatched, watchFull, onToggleWatch }: {
   name: string;
   province: Province;
   lawd: string | undefined;
@@ -1142,6 +1152,8 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
   /** 단지 찾기 안에서 고르거나 닫은 것 (스크롤 없이 기억만) */
   onPick: (key: string | null) => void;
   watch: Watch[];
+  /** 지도 카드에서 담은 단지인지 */
+  mapWatched: (c: Complex) => boolean;
   /** 관심 단지가 꽉 차 더 담을 수 없는지 */
   watchFull: boolean;
   onToggleWatch: (c: Complex) => void;
@@ -1176,8 +1188,18 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
   const s = load.data.summary;
   const j = load.data.jeonse ?? null;
   const unit = houseLabel === '아파트' ? '단지' : '건물';
-  const recent = s.recent.filter((t) => band === 'all' || (t.areaM2 > AREA_BANDS[band].min && t.areaM2 <= AREA_BANDS[band].max));
+  const inBand = (m2: number) => band === 'all' || (m2 > AREA_BANDS[band].min && m2 <= AREA_BANDS[band].max);
+  // 면적을 고르면 최근 30건 안에서 거르지 않고, 그 면적의 거래 전체에서 최근 30건을 본다
+  const recent: Trade[] =
+    band === 'all' || !load.data.complexes
+      ? s.recent.filter((t) => inBand(t.areaM2))
+      : load.data.complexes
+          .flatMap((c) => c.trades.filter((t) => inBand(t[1])).map(([date, areaM2, floor, price]) => ({ aptName: c.aptName, dong: c.dong, buildYear: c.buildYear, jibun: '', date, areaM2, floor, price })))
+          .sort((a, b) => b.date.localeCompare(a.date) || b.price - a.price)
+          .slice(0, 30);
   const shown = more ? recent : recent.slice(0, 5);
+  const deals = load.data.complexes?.flatMap((c) => c.trades) ?? [];
+  const shareUnder = deals.length ? deals.filter((t) => t[3] <= maxPrice).length / deals.length : undefined;
   const affordable = s.recent.length ? s.recent.filter((t) => t.price <= maxPrice).length / s.recent.length : 0;
 
   return (
@@ -1300,7 +1322,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
               </div>
               <div className="min-w-0 lg:-mt-3">
               <VolumeBars monthly={s.monthly} months={load.data.months} />
-              {s.hist && <PriceHist hist={s.hist} maxPrice={maxPrice} noBasis={annualIncome === null} />}
+              {s.hist && <PriceHist hist={s.hist} share={shareUnder} maxPrice={maxPrice} noBasis={annualIncome === null} />}
               </div>
             </div>
           )}
@@ -1320,7 +1342,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
               onUsePrice={onUsePrice}
               initial={focus}
               onPick={onPick}
-              watched={(c) => watch.some((w) => sameComplex(w.key, c))}
+              watched={(c) => mapWatched(c) || watch.some((w) => sameComplex(w.key, c))}
               watchFull={watchFull}
               onToggleWatch={onToggleWatch}
             />
@@ -1383,7 +1405,7 @@ function DistrictDetail({ name, province, lawd, load, change, houseLabel, months
             </ul>
           )}
           {!more && recent.length > shown.length && (
-            <button type="button" onClick={() => setMore(true)} className="mt-2 min-h-11 text-sm text-mute underline underline-offset-4 print:hidden">
+            <button type="button" onClick={() => { setMore(true); focusNext('[aria-label="최근 매매 거래 목록"] li:nth-child(6) button'); }} className="mt-2 min-h-11 text-sm text-mute underline underline-offset-4 print:hidden">
               {comma(recent.length - shown.length)}건 더 보기
             </button>
           )}
@@ -1461,7 +1483,7 @@ function ComplexFinder({ unit = '단지', complexes, jeonse, maxPrice, onUsePric
             <li key={`${c.dong}|${c.aptName}|${c.buildYear}`}>
               <button
                 type="button"
-                onClick={() => setPicked(c)}
+                onClick={() => { setPicked(c); focusNext('#complex-card'); }}
                 className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-line px-3 text-left text-sm hover:border-ink"
               >
                 <span className="min-w-0 truncate"><b>{c.aptName}</b> <span className="text-mute">{c.dong}</span></span>
@@ -1474,7 +1496,7 @@ function ComplexFinder({ unit = '단지', complexes, jeonse, maxPrice, onUsePric
         </ul>
       )}
       {picked && (
-        <div ref={cardRef} id="complex-card" className="mt-3 scroll-mt-4 rounded-xl border border-ink p-4">
+        <div ref={cardRef} id="complex-card" tabIndex={-1} role="group" aria-label={picked.aptName} className="mt-3 scroll-mt-4 focus:outline-none rounded-xl border border-ink p-4">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
             <div className="min-w-0">
               <p className="font-bold">{picked.aptName}</p>
@@ -1490,7 +1512,7 @@ function ComplexFinder({ unit = '단지', complexes, jeonse, maxPrice, onUsePric
               >
                 {watched(picked) ? '★ 관심 단지' : watchFull ? `관심 단지가 꽉 찼어요 (${WATCH_MAX}곳)` : '☆ 관심 단지'}
               </button>
-              <button type="button" onClick={() => setPicked(null)} className="min-h-11 px-2 text-sm text-mute underline underline-offset-4">
+              <button type="button" onClick={() => { setPicked(null); focusNext(`[aria-label="찾은 ${unit}"] button`); }} className="min-h-11 px-2 text-sm text-mute underline underline-offset-4">
                 다른 {unit}
               </button>
             </div>
@@ -1575,7 +1597,7 @@ function AffordableList({ unit = '단지', complexes, maxPrice, noBasis, evaluat
   onOpen: (key: string) => void;
 }) {
   // 85㎡가 넘으면 취득세가 더 붙어, 최대 매매가 안이어도 현금이 모자랄 수 있다
-  const units = affordableUnits(complexes, maxPrice).filter((u) => evaluate(u.median, u.areaM2).cashGap >= 0);
+  const units = affordableUnits(complexes, maxPrice, 6, 2, (price, areaM2) => evaluate(price, areaM2).cashGap >= 0);
   return (
     <div className="mt-6 min-w-0">
       <p className="flex items-center gap-0.5 text-sm font-bold">

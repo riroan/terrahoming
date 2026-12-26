@@ -1,5 +1,5 @@
 import {
-  acquisitionTax, capitalGainsOnSale, oldHomeNet, priceCliffs, checkPolicyLoans, getRuleSetById, LOCAL_DEFERRAL_END_ID, maxPolicyPrices, maxPresalePrice, policyPlan, rentVsBuy, withBankLoan, affordableByRegion, calcPurchase, getRuleSet, grossFromNet, householdTakeHome, maxAffordablePrice, presaleSchedule, readiness, regionTerm, savingsPlan, waitAndBuy, type PresaleTerms,
+  acquisitionTax, rulesAtClosing, capitalGainsOnSale, oldHomeNet, priceCliffs, checkPolicyLoans, getRuleSetById, LOCAL_DEFERRAL_END_ID, maxPolicyPrices, maxPresalePrice, policyPlan, rentVsBuy, withBankLoan, affordableByRegion, calcPurchase, getRuleSet, grossFromNet, householdTakeHome, maxAffordablePrice, presaleSchedule, readiness, regionTerm, savingsPlan, waitAndBuy, type PresaleTerms,
   type PurchaseInput,
 } from '../src';
 import { PAYROLL_2026 } from '../src/rules/payroll';
@@ -211,4 +211,22 @@ test('보금자리론: 미성년 자녀 셋부터 우대금리를 뺀 가정 금
   const rate = (children?: number) => checkPolicyLoans({ ...h, children }).find((c) => c.product.id === 'bogeumjari')!.ratePct;
   expect(rate(2)).toBe(rate());
   expect(rate(3)).toBeCloseTo(rate() - 0.7, 9);
+});
+
+test('잔금 무렵 규칙은 더 불리할 때만 쓴다', () => {
+  const next = getRuleSet(new Date('2027-03-01'));
+  const loan = (x: PurchaseInput) => (r: typeof rules) => calcPurchase(x, r).loan;
+  const up: PurchaseInput = { ...base, region: 'metro', price: 60_000, annualIncome: 6_000, incomeBefore: 4_000 };
+  const a = rulesAtClosing(rules, next, loan(up));
+  expect(a.rules).toBe(next);
+  expect(a.cut).toBe(loan(up)(rules) - loan(up)(next));
+  expect(rulesAtClosing(rules, next, loan({ ...up, incomeBefore: 0 }))).toEqual({ rules, cut: 0 });
+  expect(rulesAtClosing(rules, null, loan(up)).rules).toBe(rules);
+});
+
+test('대출 없이 사기: 은행·정책대출 모두 대출이 0이고 필요한 현금은 집값 전부와 부대비용', () => {
+  const x: PurchaseInput = { ...base, region: 'metro', price: 40_000, annualIncome: 6_000, noLoan: true };
+  const r = calcPurchase(x, rules);
+  expect([r.loan, r.monthlyPayment]).toEqual([0, 0]);
+  expect(r.cashNeeded).toBe(40_000 + r.costs.total);
 });

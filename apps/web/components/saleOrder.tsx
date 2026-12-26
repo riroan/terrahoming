@@ -1,14 +1,16 @@
 'use client';
 
 import { useMemo } from 'react';
-import { calcPurchase, DEAL_RULES, formatManwon as won, maxAffordablePrice, type PurchaseInput, type RuleSet } from '@terrahoming/engine';
+import { calcPurchase, DEAL_RULES, formatManwon as won, maxAffordablePrice, rulesAtClosing, type PurchaseInput, type RuleSet } from '@terrahoming/engine';
 import { Help } from './ui';
 
 /** 갈아타기: 먼저 팔 때와 먼저 살 때 살 수 있는 집값·대출·잔금일 현금·매달 갚는 돈 */
-export function SaleOrder({ input, rules, saleCash, lateLease, oldYearly, oldEntered }: {
+export function SaleOrder({ input, rules: today, closing, saleCash, lateLease, oldYearly, oldEntered }: {
   /** 기존 집 대출 원리금을 뺀 조건 (현금에는 판 돈이 들어 있다) */
   input: PurchaseInput;
   rules: RuleSet;
+  /** 잔금 무렵 규칙 (오늘과 같으면 null) */
+  closing: RuleSet | null;
   saleCash: number;
   /** 잔금일 뒤에 돌려받는 보증금 */
   lateLease: number;
@@ -20,12 +22,13 @@ export function SaleOrder({ input, rules, saleCash, lateLease, oldYearly, oldEnt
   const [sell, buy] = useMemo(() => {
     const at = (cash: number, debt: number) => {
       const x = { ...input, cash: Math.max(0, cash - lateLease), otherAnnualDebt: input.otherAnnualDebt + debt };
-      const r = calcPurchase(x, rules);
+      const r = calcPurchase(x, rulesAtClosing(today, closing, (y) => calcPurchase(x, y).loan).rules);
       const { price: _price, ...rest } = x;
-      return { max: maxAffordablePrice(rest, rules).price, loan: r.loan, left: cash - lateLease - r.cashNeeded, monthly: r.monthlyPayment };
+      const maxAt = (y: RuleSet) => maxAffordablePrice(rest, y).price;
+      return { max: maxAt(rulesAtClosing(today, closing, maxAt).rules), loan: r.loan, left: cash - lateLease - r.cashNeeded, monthly: r.monthlyPayment };
     };
     return [at(input.cash, 0), at(input.cash - saleCash, oldEntered ? 0 : oldYearly)] as const;
-  }, [input, rules, saleCash, lateLease, oldYearly, oldEntered]);
+  }, [input, today, closing, saleCash, lateLease, oldYearly, oldEntered]);
   const left = (v: number) => (Math.round(v) < 0 ? <><b className="inline-block text-brick">{won(Math.round(-v))}</b> <b className="inline-block text-brick">부족</b></> : <><span className="inline-block">{won(Math.round(v))}</span> 남음</>);
   const rows: Array<[string, React.ReactNode, React.ReactNode]> = [
     ['살 수 있는 집값', <b key="s">{won(sell.max)}</b>, <b key="b">{won(buy.max)}</b>],

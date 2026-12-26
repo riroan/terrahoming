@@ -8,7 +8,7 @@ import { kaptOf } from '@/lib/kapt';
 export const dynamic = 'force-dynamic';
 
 /**
- * 시세 지도의 단지 이름 검색 (DB에서만 읽는다. 국토부를 부르는 /api/market/search 와 달리 좌표가 있는 단지만). 좌표가 있는 단지 중 거래가 많은 순으로 10개.
+ * 시세 지도의 단지 이름 검색 (DB에서만 읽는다. 국토부를 부르는 /api/market/search 와 달리 좌표가 있는 단지만). 좌표가 있는 단지 중 이름이 꼭 맞는 곳, 거래가 많은 순으로 10개.
  * q: 2~30자. 단지 이름이나 동 이름, 띄어 쓰면 구 이름과도 섞어서 ('대치 은마', '강남 래미안'). LIKE 와일드카드(%, _)는 글자 그대로 찾는다.
  */
 export async function GET(req: Request) {
@@ -28,8 +28,8 @@ export async function GET(req: Request) {
       `SELECT lawd, dong, jibun, name, lat, lng, last_price, last_area, last_date, deals_12m, median_per_pyeong, build_year,
               households, buildings, hall, heat, parking, subway, subway_min, builder
        FROM complexes WHERE (REPLACE(name, ' ', '') LIKE ? OR dong LIKE ?${many ? ` OR (${word.map((x) => x.sql).join(' AND ')})` : ''}) AND lat IS NOT NULL AND deals_12m > 0
-       ORDER BY deals_12m DESC LIMIT 10`,
-      [like(all), like(all), ...(many ? word.flatMap((x) => x.args) : [])],
+       ORDER BY REPLACE(name, ' ', '') = ? DESC, deals_12m DESC LIMIT 10`,
+      [like(all), like(all), ...(many ? word.flatMap((x) => x.args) : []), all],
     );
     const gu = new Map(MAP_AREAS.map((a) => [a.code, a.name.replace(/^(서울특별시|경기도) /, '')]));
     // 계산기로 넘길 때 지역 규제를 맞추게 시군구 전체 이름

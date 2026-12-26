@@ -148,6 +148,8 @@ export interface BorrowerInput {
   };
   /** 스스로 정한 주담대 월 상환 상한 (만원). 0이거나 없으면 따지지 않는다 */
   maxMonthlyPayment?: number;
+  /** 대출 없이 산다 */
+  noLoan?: boolean;
 }
 
 /** 중도금을 내는 방법: 무이자 대출 / 이자를 입주 때 한꺼번에(후불제) / 이자를 매달 / 내 돈 */

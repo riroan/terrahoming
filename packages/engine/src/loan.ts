@@ -101,7 +101,7 @@ function policyLimit(input: LimitInput, rules: RuleSet): LoanLimitResult | null 
     ltv: Math.max(0, (input.price * c.ltvPct) / 100 - c.room),
     cap: c.cap,
     dsr: principalFromAnnual(annualRoom, input.ratePct, termYears),
-    budget: (input.maxMonthlyPayment ?? 0) > 0 ? principalFromAnnual(input.maxMonthlyPayment! * 12, input.ratePct, termYears) : Infinity,
+    budget: input.noLoan ? 0 : (input.maxMonthlyPayment ?? 0) > 0 ? principalFromAnnual(input.maxMonthlyPayment! * 12, input.ratePct, termYears) : Infinity,
   };
   let binding: LimitKind = 'ltv';
   for (const k of ORDER) if (limits[k] < limits[binding]) binding = k;
@@ -148,7 +148,7 @@ export function calcLoanLimit(input: LimitInput, rules: RuleSet): LoanLimitResul
     cap: priceCap(input.price, input.region, rules),
     dsr: Math.max(0, principalFromAnnual(annualRoom, dsrRatePct, termYears)),
     // 실제로 낼 금리(스트레스 없이)로 월 상환액이 상한을 넘지 않는 원금
-    budget: (input.maxMonthlyPayment ?? 0) > 0 ? principalFromAnnual(input.maxMonthlyPayment! * 12, input.ratePct, termYears) : Infinity,
+    budget: input.noLoan ? 0 : (input.maxMonthlyPayment ?? 0) > 0 ? principalFromAnnual(input.maxMonthlyPayment! * 12, input.ratePct, termYears) : Infinity,
   };
 
   let binding: LimitKind = 'ltv';

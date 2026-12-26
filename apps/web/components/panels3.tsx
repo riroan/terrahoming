@@ -14,6 +14,7 @@ import {
   priceWall, type PriceWall, type RepaymentMethod, affordableByCash,
   affordableByRegion,
   regionTerm,
+  isVilla,
   DEFAULT_SCHEDULE,
   formatManwon as won,
   prepay,
@@ -507,7 +508,9 @@ const REGION_EG = { regulated: '서울, 과천·분당 등', metro: '인천, 그
 export function RegionComparePanel({ input, rules }: { input: PurchaseInput; rules: RuleSet }) {
   const xs = useMemo(() => {
     const { price: _p, region: _r, ...rest } = input;
-    return affordableByRegion({ ...rest, termYears: regionTerm(input, rules) }, rules);
+    const at = (villa: boolean) => affordableByRegion({ ...rest, villa, smallHome: villa && rest.smallHome, termYears: regionTerm(input, rules) }, rules);
+    const other = at(!isVilla(input));
+    return at(isVilla(input)).map((x, i) => ({ ...x, other: other[i]!.price }));
   }, [input, rules]);
   const max = Math.max(1, ...xs.map((x) => x.price));
   return (
@@ -528,6 +531,8 @@ export function RegionComparePanel({ input, rules }: { input: PurchaseInput; rul
             <p className="text-[13px] text-mute">
               대출 {won(x.loan)} · LTV {x.ltvPct}% · {limitName(x.binding, input.policyLoan)}{limitJosa(x.binding, input.policyLoan)} 결정 · 만기 {x.termYears}년
             </p>
+            {/* 정책대출은 빌라면 LTV와 방공제가 달라 최대 집값도 다르다 */}
+            {Math.abs(x.other - x.price) >= 100 && <p className="text-[13px]">{isVilla(input) ? '아파트면' : '빌라·오피스텔이면'} <b className="num">{won(x.other)}</b></p>}
           </div>
         ))}
       </div>

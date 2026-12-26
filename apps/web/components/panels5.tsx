@@ -105,13 +105,21 @@ export function BudgetPanel({ oldLoan = false, input, result, rules, dualIncome 
     ...(b.left > 0 && living !== null ? [['남는 돈', b.left, 'bg-ok'] as [string, number, string]] : []),
   ];
   const shown = parts.filter(([, v]) => v > 0.5);
+  // 수입이 줄 때 남는 비율: 맞벌이면 많이 버는 쪽 실수령액의 몫, 아니면 70%
+  const keep = useMemo(() => {
+    if (!dualIncome || est.net <= 0) return 0.7;
+    const higher = input.annualIncome - Math.min(lowerIncome ?? input.annualIncome / 2, input.annualIncome / 2);
+    return Math.min(1, householdTakeHome(higher, { dualIncome: false }, pay).net / est.net);
+  }, [dualIncome, lowerIncome, input.annualIncome, est.net, pay]);
+  /** 매달 모자라는 돈을 집 사고 남은 현금으로 메울 수 있는 달 수 */
+  const coverMonths = living !== null && b.left < 0 && result.cashGap > 0 ? Math.floor(result.cashGap / -b.left) : 0;
   // 위기 점검: 한 가지씩만 나빠질 때 매달 남는 돈 (생활비를 넣었을 때만 의미가 있다)
   const leftWith = (o: { mortgage?: number; takeHome?: number }) =>
     postPurchaseBudget({ takeHome: o.takeHome ?? takeHome, mortgage: o.mortgage ?? result.monthlyPayment, otherDebt, holdingTaxYear: taxYear, maintenance: mgmt, living: living ?? 0 }).left;
   const shocks: Array<[string, number, string]> = [
     ['금리가 2%p 오르면', leftWith({ mortgage: result.monthlyPaymentPlus2 }), input.rateType === 'fixed' ? '만기까지 고정금리라 월 상환은 그대로' : '변동·혼합형 금리가 다시 정해질 때'],
-    ['수입이 30% 줄면', leftWith({ takeHome: takeHome * 0.7 }), '이직·육아휴직·맞벌이 중 한 명 쉬기'],
-    ['둘 다 겹치면', leftWith({ mortgage: result.monthlyPaymentPlus2, takeHome: takeHome * 0.7 }), ''],
+    [dualIncome ? '한 사람만 벌면' : '수입이 30% 줄면', leftWith({ takeHome: takeHome * keep }), dualIncome ? '적게 버는 쪽이 쉴 때, 육아휴직 급여는 빼고' : '이직·육아휴직'],
+    ['둘 다 겹치면', leftWith({ mortgage: result.monthlyPaymentPlus2, takeHome: takeHome * keep }), ''],
   ];
   // 집값이 20% 내리면 내 몫(집값 − 대출)이 얼마나 줄어드나
   const equityNow = result.price - result.loan;
@@ -220,7 +228,9 @@ export function BudgetPanel({ oldLoan = false, input, result, rules, dualIncome 
         )}
         {living !== null && b.left < 0 && (
           <p className="mt-3 border-l-[3px] border-brick bg-brick-soft px-3 py-1.5 text-sm" role="note">
-            매달 {won(-b.left)}이 모자라요. 매매가나 대출을 줄이거나, 만기를 늘려 월 상환을 낮춰 보세요.
+            매달 {won(-b.left)}이 모자라요.
+            {coverMonths > 0 && ` 집을 사고 남는 현금 ${won(result.cashGap)}으로 ${coverMonths >= 12 ? `${Math.floor(coverMonths / 12)}년${coverMonths % 12 ? ` ${coverMonths % 12}개월` : ''}` : `${coverMonths}개월`} 메울 수 있어요.`}
+            {coverMonths < 120 && (result.loan > 0 ? ' 매매가나 대출을 줄이거나, 만기를 늘려 월 상환을 낮춰 보세요.' : ' 생활비나 매매가를 줄여 보세요.')}
           </p>
         )}
         {living !== null && b.left >= 0 && takeHome > 0 && (
@@ -235,7 +245,7 @@ export function BudgetPanel({ oldLoan = false, input, result, rules, dualIncome 
           <div className="mt-5">
             <h3 className="text-base font-bold">나빠지면 버틸 수 있나</h3>
             <ul className="mt-2 grid gap-1 text-sm">
-              {shocks.map(([k, v, why]) => (
+              {shocks.filter((_, i) => i === 1 || result.loan > 0).map(([k, v, why]) => (
                 <li key={k} className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-line py-1.5">
                   <span className="min-w-[10em] flex-1">
                     {k}

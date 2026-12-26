@@ -92,3 +92,12 @@ export function priceWall(input: Omit<PurchaseInput, 'price'>, maxPrice: number,
     ? { price: maxPrice, kind: 'ltv', below: rules.lowMidLtv.pct, above: rules.ltv[input.region][input.owner], cashToPass }
     : { price: maxPrice, kind: 'cap', below: rules.capTiers[i]![1], above: next![1], cashToPass };
 }
+
+/**
+ * 대출 심사는 잔금 무렵 규칙을 따른다. 잔금일 규칙(closing)으로 계산하면 100만원 넘게 불리해질 때만 그 규칙을, 아니면 오늘 규칙을 쓴다.
+ * amount: 견줄 값 (받을 수 있는 대출이나 살 수 있는 집값). cut: 오늘 규칙보다 줄어드는 만큼
+ */
+export function rulesAtClosing(today: RuleSet, closing: RuleSet | null, amount: (r: RuleSet) => number): { rules: RuleSet; cut: number } {
+  const cut = closing ? amount(today) - amount(closing) : 0;
+  return closing && cut >= 100 ? { rules: closing, cut } : { rules: today, cut: 0 };
+}

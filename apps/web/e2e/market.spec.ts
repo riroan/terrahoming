@@ -430,8 +430,12 @@ test('실거래가: 매매가 분포와 최대 매매가 표시', async ({ page 
   await expect(bars.getByRole('listitem')).toHaveCount(8);
   await expect(bars.getByText('5억 미만 10건')).toBeAttached();
   await expect(bars.getByText('11억 이상 5건')).toBeAttached();
-  // 최대 매매가 7억 1,000만 → 5~6억, 6~7억 칸까지 (10+25+40 = 75/180)
-  await expect(page.getByText(/이하 42%/)).toBeVisible();
+  // 비율은 칸이 아니라 거래를 하나씩 센다 (칸 폭이 2억이면 최대 매매가가 든 칸이 통째로 빠졌다)
+  const line = (await page.getByText(/^최대 매매가 .+ 이하 \d+%$/).textContent())!;
+  const [, eok, man] = line.match(/최대 매매가 (\d+)억 ?([\d,]+)?만? 이하/)!;
+  const max = Number(eok) * 10_000 + Number((man ?? '0').replace(/,/g, ''));
+  const prices = detail('11350').complexes!.flatMap((c) => c.trades.map((t) => Number(t[3])));
+  expect(line).toContain(`${Math.round((prices.filter((x) => x <= max).length / prices.length) * 100)}%`);
   // 휴대폰은 눌러서 본다 (손을 떼도 값이 남아 있어야 한다)
   if (info.project.name === 'phone') await bars.getByRole('listitem').nth(3).tap();
   else await bars.getByRole('listitem').nth(3).hover();
@@ -681,4 +685,49 @@ test('시세 지도: 저장된 조건에 칸이 빠졌거나 관심 단지 하�
   await expect(page.getByText('멀쩡한단지').first()).toBeVisible();
   await expect(page.getByText(/최대 매매가 \d억[\d,만 ]* 이하/).first()).toBeVisible();
   await expect(page.getByText('문제가 생겼어요')).toHaveCount(0);
+});
+
+test('관심 단지: 지도 카드·단지 페이지에서 담은 단지도 구 시세에서 ★로 보이고, 빼면 목록에서도 빠진다', async ({ page }) => {
+  await mockMarket(page);
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('homeready.apt.watch.v1')) localStorage.setItem('homeready.apt.watch.v1', JSON.stringify([{ id: 'a', lawd: '11350', dong: '연습동', jibun: '1', name: '푸른숲마을', lat: 37.6, lng: 127, gu: '노원구' }]));
+  });
+  await openMarket(page);
+  await page.getByRole('searchbox', { name: '단지 찾기', exact: true }).fill('푸른 숲');
+  const hit = page.getByRole('list', { name: '찾은 단지' }).getByRole('button', { name: /푸른숲마을/ });
+  await hit.focus();
+  await page.keyboard.press('Enter');
+  // 고르면 초점이 그 카드로 (페이지 맨 위로 떨어지지 않는다)
+  await expect(page.locator('#complex-card')).toBeFocused();
+  await expect(page.getByRole('heading', { name: /관심 단지 1곳/ })).toBeVisible();
+  const star = page.locator('#complex-card').getByRole('button', { name: /관심 단지/ });
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('heading', { name: /관심 단지 \d+곳/ })).toHaveCount(0);
+});
+
+test('최근 거래: 면적을 고르면 최근 30건 안이 아니라 그 면적의 거래 전체에서 찾는다', async ({ page }) => {
+  await mockMarket(page);
+  await openMarket(page);
+  const list = page.getByRole('list', { name: '최근 매매 거래 목록' });
+  const all = detail('11350').complexes!.flatMap((c) => c.trades).filter((t) => Number(t[1]) > 60 && Number(t[1]) <= 85).length;
+  await page.locator('#market-band').click();
+  await page.getByRole('option', { name: '60~85㎡' }).click();
+  while (await page.getByRole('button', { name: /건 더 보기/ }).first().isVisible().catch(() => false)) await page.getByRole('button', { name: /건 더 보기/ }).first().click();
+  await expect(list.getByRole('listitem')).toHaveCount(Math.min(30, all));
+});
+
+test('구별 색칠: 구 시세에서 다른 시·도의 구를 고르면 지도도 그 지역으로 바뀌고, 전세가율에는 면적 고르기가 없다', async ({ page }) => {
+  await mockMarket(page);
+  await openMarket(page);
+  await page.getByRole('button', { name: '경기 규제지역' }).click();
+  await expect(page.locator('svg[aria-label="경기 규제지역 지도"]')).toBeVisible();
+  await page.locator('#market-gu').click();
+  await page.getByRole('option', { name: /송파구/ }).click();
+  await expect(page.locator('svg[aria-label="서울 구 지도"]')).toBeVisible();
+  await expect(page.locator('#market-map-band')).toBeVisible();
+  await page.locator('#market-color').click();
+  await page.getByRole('option', { name: '전세가율' }).click();
+  await expect(page.locator('#market-map-band')).toHaveCount(0);
 });

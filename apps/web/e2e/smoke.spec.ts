@@ -1031,8 +1031,13 @@ test('소득이 크게 올랐으면 1년 전 소득을 넣어 평균 소득으�
   await expect(status).toHaveText('DSR 심사 소득 5,000만 (최근 3년 평균)');
   await page.locator('summary', { hasText: '계산 과정 보기' }).click();
   await expect(page.getByText(/③ DSR: 심사 소득 5,000만\(최근 3년 평균\) × 40%/)).toBeVisible();
-  // 2026년에는 아직 연소득 그대로지만 내년부터 달라진다고 알린다
+  // 2026년 말이어도 잔금일(기본 두세 달 뒤)이 2027년이면 그때 규칙으로 심사하니 평균 소득을 쓰고, 오늘 규칙과의 차이를 알린다
   await page.clock.setFixedTime(new Date('2026-12-28T10:00:00+09:00'));
+  await page.reload();
+  await expect(status).toHaveText('DSR 심사 소득 5,000만 (최근 3년 평균)');
+  await expect(page.getByText(/잔금 무렵 규칙\(.+\)으로 심사해서 그 기준으로 계산했어요/)).toBeVisible();
+  // 올해 안에 잔금을 치르면 오늘 규칙이라 연소득 그대로
+  await page.evaluate(() => localStorage.setItem('homeready.checklist.v1', JSON.stringify({ contract: '2026-10-28', balanceDays: 60 })));
   await page.reload();
   await expect(status).toHaveText('2027년부터 DSR 심사 소득 5,000만 (최근 3년 평균)');
   await page.locator('summary', { hasText: '계산 과정 보기' }).click();
