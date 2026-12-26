@@ -268,7 +268,10 @@ function DealSchedule({ order, input, result, lateCash = 0, saleCash = 0, oldLoa
     const early = addDealDays(lease.noticeBy, -7);
     const later = Math.round((addDealDays(contract, shift).getTime() - early.getTime()) / 86_400_000);
     const pull = later > 7 && early >= addDealDays(contract, 0) && balanceDays + later <= 180 ? later : 0;
-    return { contract: isoDay(addDealDays(contract, shift - pull)), days: balanceDays + pull };
+    // 계약일이 주말이면 앞 평일로 당기고, 잔금일은 그대로 두게 그만큼 늘린다
+    let back = pull;
+    while (isWeekend(addDealDays(contract, shift - back)) && shift - back > 0 && balanceDays + back < 180) back++;
+    return { contract: isoDay(addDealDays(contract, shift - back)), days: balanceDays + back };
   })();
   const dateOf = (d: number) => (contract ? fmtDealDate(addDealDays(contract, d)) : '');
   // 단계마다 그때까지 쓴 현금이 그때 가진 현금을 넘는 만큼 (첫 단계만 보면 뒤의 큰 부족분을 놓친다)
@@ -1024,8 +1027,8 @@ export function ComparePanel({ scenarios, current, rules, closing = null, leaseL
   const [name, setName] = useState('');
   const resultOf = (s: Scenario) => {
     const x = withPresaleTerms(s.input);
-    const assumed = s.scenario2027 && !rules.provisional ? getRuleSetById(LOCAL_DEFERRAL_END_ID) : null;
-    return calcPurchase(x, assumed ?? rulesAtClosing(rules, x.presale ? null : closing, (y) => calcPurchase(x, y).loan).rules);
+    const assumed = s.scenario2027 && x.region === 'local' && !rules.provisional ? getRuleSetById(LOCAL_DEFERRAL_END_ID) : null;
+    return calcPurchase(x, assumed ?? rulesAtClosing(rules, closing, x).rules);
   };
   const rows = scenarios.map((s) => ({ s, r: resultOf(s) }));
   /** 현금 합계에 들어 있지만 잔금일에는 없는 돈 (위 결과와 같은 기준) */

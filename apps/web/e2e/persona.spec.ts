@@ -610,3 +610,35 @@ test('한 달 살림: 맞벌이는 30% 대신 한 사람만 벌 때를 보여 �
   await page.getByRole('tab', { name: '부모님 지원' }).click();
   await expect(page.locator('#f-marriage')).toBeChecked();
 });
+
+test('잔금 무렵 규칙: 이 집 대출은 그대로여도 최대 집값이 줄면, 내 돈으로 보기와 최대 매매가 모드가 같은 값을 보여 준다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T10:00:00+09:00'));
+  const s = (mode: string) => ({ [V]: JSON.stringify({ ...JSON.parse(saved({ owner: 'firstTime', region: 'metro', price: 20000, cash: 20000, annualIncome: 6000, incomeBefore: 4000 })), mode }), 'homeready.checklist.v1': JSON.stringify({ contract: '2027-01-11', balanceDays: 60 }) });
+  await open(page, s('reverse'));
+  const max = (await page.getByRole('status').filter({ hasText: '최대 매매가' }).first().innerText()).match(/최대 매매가 ([\d억,만 ]+)원/)![1]!.trim();
+  const other = await page.context().newPage();
+  await other.clock.setFixedTime(new Date('2026-12-26T10:00:00+09:00'));
+  await open(other, s('forward'), 'compare');
+  await expect(other.getByRole('tabpanel').getByText(max, { exact: true }).first()).toBeVisible();
+});
+
+test('대출 없이 분양: 중도금도 내 돈으로 내니 이자가 없고, 지역 비교는 상환 상한 탓을 하지 않는다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T10:00:00+09:00'));
+  await open(page, { [V]: saved({ owner: 'noHome', region: 'regulated', price: 60000, cash: 62000, annualIncome: 6000, presale: true, noLoan: true }, { province: 'seoul', district: '노원구' }), 'homeready.checklist.v1': JSON.stringify({ presaleContract: '2027-01-11', moveIn: '2029-06-20' }) }, 'schedule');
+  const top = page.getByRole('region', { name: '계산 결과' });
+  await expect(top).toContainText('살 수 있어요');
+  await expect(top).not.toContainText('중도금 대출 이자');
+  await expect(page.locator('#ps-way')).toHaveCount(0);
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '따져 보기' }).click();
+  await page.getByRole('tab', { name: '조건 비교' }).click();
+  await expect(page.getByRole('tabpanel')).not.toContainText('월 상환 상한이 결정');
+});
+
+test('날짜 맞추기: 계약일도 평일로 잡고 잔금일은 만기 뒤 평일 그대로 둔다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T10:00:00+09:00'));
+  await open(page, { [V]: FREELANCE({ incomeBefore: 0 }), 'homeready.checklist.v1': JSON.stringify({ contract: '2027-01-11', leaseEnd: '2027-06-17', balanceDays: 60 }) }, 'schedule');
+  await page.getByRole('button', { name: /날짜 맞추기/ }).click();
+  await expect(page.locator('#sch-contract')).toHaveValue('2027-04-09');
+  await expect(page.locator('#bal')).toHaveValue('69');
+  await expect(page.getByRole('tabpanel')).not.toContainText('주말이에요');
+});

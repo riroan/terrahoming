@@ -217,11 +217,19 @@ test('잔금 무렵 규칙은 더 불리할 때만 쓴다', () => {
   const next = getRuleSet(new Date('2027-03-01'));
   const loan = (x: PurchaseInput) => (r: typeof rules) => calcPurchase(x, r).loan;
   const up: PurchaseInput = { ...base, region: 'metro', price: 60_000, annualIncome: 6_000, incomeBefore: 4_000 };
-  const a = rulesAtClosing(rules, next, loan(up));
+  const a = rulesAtClosing(rules, next, up);
   expect(a.rules).toBe(next);
   expect(a.cut).toBe(loan(up)(rules) - loan(up)(next));
-  expect(rulesAtClosing(rules, next, loan({ ...up, incomeBefore: 0 }))).toEqual({ rules, cut: 0 });
-  expect(rulesAtClosing(rules, null, loan(up)).rules).toBe(rules);
+  expect(rulesAtClosing(rules, next, { ...up, incomeBefore: 0 })).toEqual({ rules, cut: 0 });
+  expect(rulesAtClosing(rules, null, up).rules).toBe(rules);
+  // 싼 집이라 대출은 LTV에 걸려 그대로여도, 최대 집값이 줄면 잔금일 규칙으로 본다
+  const cheap = { ...up, price: 20_000, cash: 20_000 };
+  expect(loan(cheap)(rules)).toBe(loan(cheap)(next));
+  expect(rulesAtClosing(rules, next, cheap)).toEqual({ rules: next, cut: 0 });
+  expect(rulesAtClosing(rules, next, cheap, 'price').cut).toBeGreaterThan(100);
+  // 대출 없이 살 때도 은행 대출을 견주는 화면이 있어 같은 규칙으로, 분양은 오늘 규칙 그대로
+  expect(rulesAtClosing(rules, next, { ...up, noLoan: true }).rules).toBe(next);
+  expect(rulesAtClosing(rules, next, { ...up, presale: true }).rules).toBe(rules);
 });
 
 test('대출 없이 사기: 은행·정책대출 모두 대출이 0이고 필요한 현금은 집값 전부와 부대비용', () => {
@@ -229,4 +237,6 @@ test('대출 없이 사기: 은행·정책대출 모두 대출이 0이고 필요
   const r = calcPurchase(x, rules);
   expect([r.loan, r.monthlyPayment]).toEqual([0, 0]);
   expect(r.cashNeeded).toBe(40_000 + r.costs.total);
+  // 분양이면 중도금 대출도 받지 않으니 이자가 없다
+  expect(calcPurchase({ ...x, presale: true, presaleTerms: { days: 900, depositPct: 10, middlePct: 60, way: 'deferred', loanPct: 60 } }, rules).middleInterest).toBe(0);
 });

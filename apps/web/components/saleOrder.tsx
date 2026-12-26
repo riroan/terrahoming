@@ -22,10 +22,10 @@ export function SaleOrder({ input, rules: today, closing, saleCash, lateLease, o
   const [sell, buy] = useMemo(() => {
     const at = (cash: number, debt: number) => {
       const x = { ...input, cash: Math.max(0, cash - lateLease), otherAnnualDebt: input.otherAnnualDebt + debt };
-      const r = calcPurchase(x, rulesAtClosing(today, closing, (y) => calcPurchase(x, y).loan).rules);
+      const { rules } = rulesAtClosing(today, closing, x);
+      const r = calcPurchase(x, rules);
       const { price: _price, ...rest } = x;
-      const maxAt = (y: RuleSet) => maxAffordablePrice(rest, y).price;
-      return { max: maxAt(rulesAtClosing(today, closing, maxAt).rules), loan: r.loan, left: cash - lateLease - r.cashNeeded, monthly: r.monthlyPayment };
+      return { max: maxAffordablePrice(rest, rules).price, loan: r.loan, left: cash - lateLease - r.cashNeeded, monthly: r.monthlyPayment };
     };
     return [at(input.cash, 0), at(input.cash - saleCash, oldEntered ? 0 : oldYearly)] as const;
   }, [input, today, closing, saleCash, lateLease, oldYearly, oldEntered]);

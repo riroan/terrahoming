@@ -55,7 +55,7 @@ export function presaleMiddle(price: number, o: PresaleTerms & { ratePct: number
 
 /** 필요 현금에 더할 중도금 대출 이자 (분양이 아니거나 무이자면 0). 정책대출을 골라도 중도금 대출은 은행 금리고, 이자는 입주 때든 매달이든 내 돈으로 낸다 */
 export const middleInterestOf = (input: PurchaseInput): number =>
-  input.presale && input.presaleTerms ? presaleMiddle(input.price, { ...input.presaleTerms, ratePct: withBankLoan(input).ratePct }).middleInterest : 0;
+  input.presale && input.presaleTerms && !input.noLoan ? presaleMiddle(input.price, { ...input.presaleTerms, ratePct: withBankLoan(input).ratePct }).middleInterest : 0;
 
 /** 입주까지 매달 saving씩 모을 때 계약금부터 잔금까지 날짜마다 모자라지 않는 가장 비싼 분양가 (100만원 단위). upper보다 비싼 집은 보지 않는다 */
 export function maxPresalePrice(at: (price: number) => { shortAtContract: number; monthlyToSave: number }, saving: number, upper: number): number {

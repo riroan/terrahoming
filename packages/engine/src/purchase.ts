@@ -1,5 +1,5 @@
 import { purchaseCosts } from './costs';
-import { annualPayment, calcLoanLimit, lowMidOk } from './loan';
+import { annualPayment, calcLoanLimit, lowMidOk, withBankLoan } from './loan';
 import { middleInterestOf } from './presaleSchedule';
 import { monthlyAfterRateChange } from './rateShock';
 import type { PurchaseInput, PurchaseResult, RuleSet } from './types';
@@ -94,10 +94,18 @@ export function priceWall(input: Omit<PurchaseInput, 'price'>, maxPrice: number,
 }
 
 /**
- * 대출 심사는 잔금 무렵 규칙을 따른다. 잔금일 규칙(closing)으로 계산하면 100만원 넘게 불리해질 때만 그 규칙을, 아니면 오늘 규칙을 쓴다.
- * amount: 견줄 값 (받을 수 있는 대출이나 살 수 있는 집값). cut: 오늘 규칙보다 줄어드는 만큼
+ * 대출 심사는 잔금 무렵 규칙을 따른다. 잔금일 규칙(closing)이 100만원 넘게 불리하면 그 규칙을, 아니면 오늘 규칙을 쓴다.
+ * 이 집의 대출은 LTV에 걸려 그대로여도 살 수 있는 최대 집값이나 은행 대출 한도는 줄 수 있으니, 셋 중 하나라도 불리하면 모두 잔금일 규칙으로 본다 (화면마다 규칙이 갈리지 않게).
+ * cut: 오늘 규칙보다 줄어드는 만큼. headline이 'price'면 최대 매매가, 'loan'이면 대출
  */
-export function rulesAtClosing(today: RuleSet, closing: RuleSet | null, amount: (r: RuleSet) => number): { rules: RuleSet; cut: number } {
-  const cut = closing ? amount(today) - amount(closing) : 0;
-  return closing && cut >= 100 ? { rules: closing, cut } : { rules: today, cut: 0 };
+export function rulesAtClosing(today: RuleSet, closing: RuleSet | null, input: PurchaseInput, headline: 'loan' | 'price' = 'loan'): { rules: RuleSet; cut: number } {
+  if (!closing || input.presale) return { rules: today, cut: 0 };
+  const { price: _price, ...rest } = input;
+  const bank: PurchaseInput = { ...withBankLoan(input), noLoan: undefined };
+  const drop = (f: (r: RuleSet) => number) => {
+    const d = f(today) - f(closing);
+    return d >= 100 ? d : 0;
+  };
+  const cuts = { loan: drop((r) => calcPurchase(input, r).loan), price: drop((r) => maxAffordablePrice(rest, r).price) };
+  return cuts.loan || cuts.price || drop((r) => calcPurchase(bank, r).loan) ? { rules: closing, cut: cuts[headline] } : { rules: today, cut: 0 };
 }

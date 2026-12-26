@@ -332,7 +332,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
   const canDefer = input.owner !== 'oneHomeDispose' && todayIso <= defer.applyUntil;
   // 계약은 허가 뒤에 하므로 계약일부터 넉 달이면 이미 늦다
   const lateForPermit = input.region === 'regulated' && B >= DEAL_RULES.permit.closeWithinMonths * 30;
-  const terms = usePresaleTerms(input.region);
+  const terms = usePresaleTerms(input.region, input.noLoan);
   const presaleDeposit = Math.round((input.price * terms.depositPct) / 100);
   const visit = DEAL_RULES.presaleVisit;
   const policy = policyProduct(input.policyLoan?.id);
@@ -529,7 +529,7 @@ export function RegionComparePanel({ input, rules }: { input: PurchaseInput; rul
               <div className="h-full rounded-full bg-brick" style={{ width: `${(x.price / max) * 100}%` }} />
             </div>
             <p className="text-[13px] text-mute">
-              대출 {won(x.loan)} · LTV {x.ltvPct}% · {limitName(x.binding, input.policyLoan)}{limitJosa(x.binding, input.policyLoan)} 결정 · 만기 {x.termYears}년
+              {input.noLoan ? '대출 없이' : <>대출 {won(x.loan)} · LTV {x.ltvPct}% · {limitName(x.binding, input.policyLoan)}{limitJosa(x.binding, input.policyLoan)} 결정 · 만기 {x.termYears}년</>}
             </p>
             {/* 정책대출은 빌라면 LTV와 방공제가 달라 최대 집값도 다르다 */}
             {Math.abs(x.other - x.price) >= 100 && <p className="text-[13px]">{isVilla(input) ? '아파트면' : '빌라·오피스텔이면'} <b className="num">{won(x.other)}</b></p>}

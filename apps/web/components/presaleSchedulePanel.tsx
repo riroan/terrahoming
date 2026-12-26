@@ -25,7 +25,7 @@ const paidWith = (s: PresaleStep) => [s.fromLoan > 0 && `대출 ${won(s.fromLoan
 /** 분양(청약)으로 살 때 돈 내는 일정: 계약금 → 중도금 여러 회 → 입주 때 잔금 */
 export function PresaleSchedulePanel({ input, result, rules, takeHome = 0, lateCash = 0, saleCash = 0 }: { input: PurchaseInput; result: PurchaseResult; rules: RuleSet; /** 월 실수령 어림 */ takeHome?: number; lateCash?: number; saleCash?: number }) {
   const [saleTiming, setSaleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
-  const { depositPct, setDeposit, middlePct, setMiddle, way, setWay, loanPct, setLoanPct } = usePresaleTerms(input.region);
+  const { depositPct, setDeposit, middlePct, setMiddle, way, setWay, loanPct, setLoanPct } = usePresaleTerms(input.region, input.noLoan);
   // 중도금 집단대출은 은행 대출이라 정책대출을 골랐어도 은행 금리로
   const { ratePct } = withBankLoan(input);
   const [contract, setContract] = useState('');
@@ -85,14 +85,14 @@ export function PresaleSchedulePanel({ input, result, rules, takeHome = 0, lateC
         {saleCash > 0 && <SaleTiming saleCash={saleCash} value={saleTiming} onChange={setSaleTiming} />}
         <NumberInput id="ps-dep" label="계약금 비율" unit="%" value={depositPct} step={5} onChange={(v) => { const d = Math.max(0, Math.min(100, v)); setDeposit(d); if (middlePct > 100 - d) setMiddle(100 - d); }} />
         <NumberInput id="ps-mid" label="중도금 비율" unit="%" value={middlePct} step={10} onChange={(v) => setMiddle(Math.max(0, Math.min(100 - depositPct, v)))} />
-        <Select
+        {!input.noLoan && <Select
           id="ps-way"
           label="중도금은 어떻게 내나요"
           value={way}
           options={WAYS}
           onChange={setWay}
           help={<Help term="중도금 대출 이자">공고문에 적혀 있어요. 이자후불제는 이자를 미뤘다가 입주 때 한꺼번에 내요. 이자는 {input.policyLoan ? '은행 주담대' : '위에 넣은'} 금리 {ratePct}%로 어림했어요. 실제 중도금 대출 금리는 계약할 때 정해져요.</Help>}
-        />
+        />}
         {way !== 'cash' && (
           <NumberInput
             id="ps-loan"
