@@ -35,7 +35,7 @@ export interface PolicyProduct {
   /** 수도권 분양 아파트의 잔금(등기 전 후취담보)에는 원칙적으로 내주지 않는다. 예외는 roomDeduction과 같다 */
   noCapitalPresale?: boolean;
   /** 규제지역에서 낮아지는 LTV·DTI. 생애최초와, 부부합산 소득이 keepIncome 이하인 무주택자는 그대로다 */
-  regulated?: { ltvPct: number; dtiPct: number; keepIncome: number };
+  regulated?: { ltvPct: number; otherHousingLtvPct?: number; dtiPct: number; keepIncome: number };
   /** 아파트가 아닌 집의 LTV 상한. 생애최초는 특례구입자금보증으로 넘는 몫을 채워 그대로 본다 */
   otherHousingLtvPct?: number;
   /** 순자산 상한 (없으면 심사 안 함). 해마다 가계금융복지조사 결과로 1월에 바뀐다: [신청하는 해, 상한], 빠른 해부터 */
@@ -120,7 +120,8 @@ export const POLICY_PRODUCTS: PolicyProduct[] = [
     // 생애최초 4.2억, 다자녀 4억 (다자녀를 2명으로 적은 자료도 있어 3명부터로 본다)
     cap: { base: 36_000, firstTime: 42_000, threeChildren: 40_000 },
     // 10·15 대책 뒤 규제지역 아파트 LTV 70→60%, DTI 60→50%. 생애최초와 실수요자(무주택, 합산 7,000만 이하, 6억 이하)는 그대로 (서울경제 등 보도)
-    regulated: { ltvPct: 60, dtiPct: 50, keepIncome: 7_000 },
+    // 비아파트는 65→55% (금융위 발표를 전한 2025.10 언론 보도, 공사 기준표 원문은 확인 못 함)
+    regulated: { ltvPct: 60, otherHousingLtvPct: 55, dtiPct: 50, keepIncome: 7_000 },
     // 보금자리론 업무처리기준(2023.11 개정본): 아파트 70%, 기타주택 65%
     otherHousingLtvPct: 65,
     noHomeOnly: false,

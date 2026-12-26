@@ -748,6 +748,9 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
           </Help>
         </div>
       </div>
+      {stay && (stayLoan < 0 || stayRent < 0) ? (
+        <p className="rounded-lg border border-line px-3 py-2.5 text-[15px]" role="status">{[stayLoan < 0 && '지금 받은 전세대출', stayRent < 0 && '지금 내는 월세'].filter(Boolean).join('과 ')}{stayRent < 0 ? '를' : '을'} 넣으면 비교해 드려요. 없으면 0을 넣어 주세요.</p>
+      ) : (
       <div>
         <p className="flex items-center gap-0.5 text-sm text-mute">{years}년 살면<Help term="비교 기준">관리비와 이사 비용은 양쪽이 같다고 보고 뺐어요. 전월세 중개보수는 4년(2년 + 계약갱신 2년)마다 새로 낸다고 봤어요. 팔 때 드는 중개보수·양도세, 보증금 떼일 위험은 넣지 않은 간이 비교예요.</Help></p>
         <p className="text-[clamp(26px,3.6vw,40px)] font-extrabold leading-tight">
@@ -790,6 +793,7 @@ export function RentVsBuyPanel({ input, result, district, prefill, dualIncome = 
           <Table title={wolse ? '월세로 살 때' : '전세로 살 때'} rows={rentRows} total={x.rent.net} />
         </div>
       </div>
+      )}
     </div>
   );
 }

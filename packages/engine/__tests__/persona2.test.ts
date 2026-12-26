@@ -1,5 +1,5 @@
 import {
-  acquisitionTax, checkPolicyLoans, maxPolicyPrices, maxPresalePrice, policyPlan, rentVsBuy, affordableByRegion, calcPurchase, getRuleSet, grossFromNet, householdTakeHome, maxAffordablePrice, presaleSchedule, readiness, regionTerm, savingsPlan, waitAndBuy, type PresaleTerms,
+  acquisitionTax, checkPolicyLoans, getRuleSetById, LOCAL_DEFERRAL_END_ID, maxPolicyPrices, maxPresalePrice, policyPlan, rentVsBuy, withBankLoan, affordableByRegion, calcPurchase, getRuleSet, grossFromNet, householdTakeHome, maxAffordablePrice, presaleSchedule, readiness, regionTerm, savingsPlan, waitAndBuy, type PresaleTerms,
   type PurchaseInput,
 } from '../src';
 import { PAYROLL_2026 } from '../src/rules/payroll';
@@ -97,12 +97,25 @@ describe('기다리면 얼마짜리까지', () => {
     expect(w[0]!.loan).toBeGreaterThan(0);
     expect(w[1]!.loan).toBeGreaterThan(0);
   });
+  test('정책대출의 집값 상한에 막히면 은행 주담대로 더 비싼 집을 본다 (목표 시점 계산과 같은 답)', () => {
+    const x: PurchaseInput = { ...base, region: 'metro', owner: 'noHome', price: 64_000, cash: 30_000, annualIncome: 6_500, policyLoan: { id: 'bogeumjari', bank: { ratePct: 5, rateType: 'mixed', lender: 'bank' }, assetsFromCash: true, household: { newlywed: false, newborn: false, dualIncome: false, seoul: false, netAssets: 30_000 } } };
+    const { price: _q, ...y } = x;
+    const w = waitAndBuy(y, plan, [0, 1, 2, 3], rules);
+    const bank = waitAndBuy(withBankLoan(y), plan, [0, 1, 2, 3], rules);
+    w.forEach((k, i) => expect(k.price).toBeGreaterThanOrEqual(bank[i]!.price));
+    expect(w.some((k) => k.byBank)).toBe(true);
+    const months = savingsPlan(x, plan, rules).months!;
+    const after = w.find((k) => k.year * 12 >= months);
+    if (after) expect(after.todayPrice).toBeGreaterThanOrEqual(x.price - 100);
+  });
 });
 
-test('보금자리론: 생애최초가 아니면 빌라는 LTV 65%', () => {
+test('보금자리론: 생애최초가 아니면 빌라는 LTV 65%, 규제지역은 55%', () => {
   const h = { region: 'metro', price: 30_000, householdIncome: 6_000, newlywed: false, newborn: false, dualIncome: false, netAssets: 10_000 } as const;
   const ltv = (owner: 'noHome' | 'firstTime', apartment: boolean) => checkPolicyLoans({ ...h, owner, apartment }).find((c) => c.product.id === 'bogeumjari')!.ltvPct;
   expect([ltv('noHome', true), ltv('noHome', false), ltv('firstTime', false)]).toEqual([70, 65, 70]);
+  const strict = (apartment: boolean) => checkPolicyLoans({ ...h, region: 'regulated', owner: 'noHome', householdIncome: 7_001, apartment }).find((c) => c.product.id === 'bogeumjari')!.ltvPct;
+  expect([strict(true), strict(false)]).toEqual([60, 55]);
 });
 
 describe('분양 이자를 다른 계산도 같이 본다', () => {
@@ -134,4 +147,25 @@ describe('분양 이자를 다른 계산도 같이 본다', () => {
     expect(at(p).shortAtContract).toBe(0);
     expect(at(p + 100).monthlyToSave > 200 || at(p + 100).shortAtContract > 0).toBe(true);
   });
+});
+
+test('늦게 들어올 보증금은 잔금일의 비상금으로 치지 않는다', () => {
+  const x: PurchaseInput = { ...base, region: 'local', price: 42_000, cash: 21_000, annualIncome: 9_500, termYears: 40 };
+  const r = calcPurchase(x, rules);
+  const late = Math.floor(r.cashGap) - 19;
+  expect(readiness(x, r).checks.find((c) => c.id === 'buffer')!.ok).toBe(true);
+  const rd = readiness(x, r, { lateCash: late });
+  expect(rd.checks.find((c) => c.id === 'buffer')).toMatchObject({ ok: false, detail: expect.stringContaining('나중에 들어와요') });
+  expect(rd.stage).toBe(4);
+});
+
+test('기다리는 사이 지방 유예가 끝나면 그 규칙으로 본다', () => {
+  const { price: _p, ...rest } = { ...base, region: 'local' as const, cash: 21_000, annualIncome: 9_500, termYears: 40 };
+  const plan = { monthlySaving: 200, annualReturnPct: 3, priceGrowthPct: 2, incomeGrowthPct: 3 };
+  const later = getRuleSetById(LOCAL_DEFERRAL_END_ID);
+  const same = waitAndBuy(rest, plan, [0, 2], rules);
+  const w = waitAndBuy(rest, { ...plan, rulesAt: (m) => (m >= 7 ? later : rules) }, [0, 2], rules);
+  expect(w[0]!.price).toBe(same[0]!.price);
+  expect(w[1]!.price).toBeLessThan(same[1]!.price);
+  expect(w[1]!.price).toBe(waitAndBuy(rest, plan, [2], later)[0]!.price);
 });

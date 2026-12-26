@@ -14,6 +14,8 @@ export interface SavingsPlanInput {
   incomeGrowthPct: number;
   /** 현금 중 수익이 붙지 않는 돈 (사는 집에 묶인 보증금) */
   idleCash?: number;
+  /** m개월 뒤에 적용될 규칙. 없으면 지금 규칙이 이어진다고 본다 */
+  rulesAt?: (month: number) => RuleSet;
   /** 최대 탐색 기간 (개월) */
   maxMonths?: number;
 }
@@ -70,10 +72,11 @@ export function savingsPlan(input: PurchaseInput, plan: SavingsPlanInput, rules:
   const lowMid = (x: PurchaseInput) => lowMidOk(x, rules) && x.price <= rules.lowMidLtv.maxPrice;
   const ends: Pick<SavingsPlan, 'lowMidEnds' | 'policyEnds'> = {};
   for (const { m, x } of monthly(input, plan)) {
-    let r = calcPurchase(x, rules);
+    const at = plan.rulesAt?.(m) ?? rules;
+    let r = calcPurchase(x, at);
     if (r.policy && !r.policy.eligible) {
       ends.policyEnds ??= { month: m, reasons: r.policy.reasons };
-      r = calcPurchase(withBankLoan(x), rules);
+      r = calcPurchase(withBankLoan(x), at);
     }
     if (ends.lowMidEnds === undefined && lowMid(input) && !lowMid(x)) ends.lowMidEnds = m;
     if (m % 12 === 0 || r.cashGap >= 0) points.push({ month: m, cash: x.cash, cashNeeded: r.cashNeeded, price: x.price });
@@ -90,18 +93,23 @@ export interface WaitPoint {
   todayPrice: number;
   loan: number;
   cash: number;
+  /** 정책대출을 골랐지만 그해에는 은행 주담대로 더 비싼 집을 살 수 있어 은행으로 계산했는지 */
+  byBank: boolean;
 }
 
-/** 지금 사지 않고 몇 년 더 모으면 얼마짜리까지 살 수 있는지. 소득·집값·현금은 savingsPlan과 같은 가정, 규제는 지금 것 */
+/** 지금 사지 않고 몇 년 더 모으면 얼마짜리까지 살 수 있는지. 소득·집값·현금·규제는 savingsPlan과 같은 가정 */
 export function waitAndBuy(input: Omit<PurchaseInput, 'price'>, plan: SavingsPlanInput, years: number[], rules: RuleSet): WaitPoint[] {
   const out: WaitPoint[] = [];
   for (const { m, x } of monthly({ ...input, price: 1 }, { ...plan, maxMonths: Math.max(0, ...years) * 12 })) {
     if (m % 12 !== 0 || !years.includes(m / 12)) continue;
     const { price: index, ...rest } = x;
-    let r = maxAffordablePrice(rest, rules);
-    // 소득이 올라 정책대출을 못 받게 되면 은행 주담대로
-    if (rest.policyLoan && r.loan <= 0) r = maxAffordablePrice(withBankLoan(rest), rules);
-    out.push({ year: m / 12, price: r.price, todayPrice: r.price / index, loan: r.loan, cash: x.cash });
+    const at = plan.rulesAt?.(m) ?? rules;
+    let r = maxAffordablePrice(rest, at);
+    // 정책대출은 집값·소득 기준에 막힌다. 은행 주담대로 더 비싼 집을 살 수 있으면 그쪽 (savingsPlan도 기준을 넘으면 은행으로 본다)
+    const bank = rest.policyLoan ? maxAffordablePrice(withBankLoan(rest), at) : undefined;
+    const byBank = bank !== undefined && (bank.price > r.price || r.loan <= 0);
+    if (byBank) r = bank;
+    out.push({ year: m / 12, price: r.price, todayPrice: r.price / index, loan: r.loan, cash: x.cash, byBank });
   }
   return out;
 }
@@ -114,7 +122,7 @@ export function policySavings(input: PurchaseInput, plan: SavingsPlanInput, h: O
   for (const { m, x, growth } of monthly(input, plan)) {
     const best = checkPolicyLoans({ ...h, price: x.price, householdIncome: x.annualIncome, lowerIncome: h.lowerIncome === undefined ? undefined : h.lowerIncome * growth, netAssets: h.netAssets + x.cash - input.cash }, on)
       .filter((c) => c.eligible)
-      .map((c) => policyPlan(c, x, rules))
+      .map((c) => policyPlan(c, x, plan.rulesAt?.(m) ?? rules))
       .filter((p) => p.loan > 0 && p.cashNeeded <= x.cash)
       .sort((a, b) => a.monthly - b.monthly)[0];
     if (best) return { months: m, plan: best };

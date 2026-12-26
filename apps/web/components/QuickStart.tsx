@@ -14,6 +14,8 @@ export interface QuickStartValues {
   leaseDeposit: number;
   /** 신용대출 잔액 (안 넣으면 0) */
   credit: number;
+  /** 자동차 할부·학자금처럼 해마다 갚는 돈 (안 넣으면 0) */
+  otherDebt: number;
   /** 갈아타기: 기존 집 시세·남은 대출 */
   sale?: { salePrice: number; loanBalance: number };
 }
@@ -37,6 +39,7 @@ export function QuickStart({ onDone, onSkip }: { onDone: (v: QuickStartValues) =
   const [salePrice, setSalePrice] = useState<number | null>(null);
   const [saleLoan, setSaleLoan] = useState<number | null>(null);
   const [credit, setCredit] = useState<number | null>(null);
+  const [otherMonthly, setOtherMonthly] = useState<number | null>(null);
   const [tried, setTried] = useState(false);
   const dispose = owner === 'oneHomeDispose';
   // 비어 있는 필수 칸 (화면 순서)
@@ -70,6 +73,7 @@ export function QuickStart({ onDone, onSkip }: { onDone: (v: QuickStartValues) =
             cash: cash ?? 0,
             annualIncome: income ?? 0,
             credit: Math.max(0, credit ?? 0),
+            otherDebt: Math.max(0, otherMonthly ?? 0) * 12,
             leaseDeposit: renting && !dispose ? Math.max(0, lease ?? 0) : 0,
             sale: dispose ? { salePrice: Math.max(0, salePrice ?? 0), loanBalance: Math.max(0, saleLoan ?? 0) } : undefined,
           });
@@ -132,6 +136,7 @@ export function QuickStart({ onDone, onSkip }: { onDone: (v: QuickStartValues) =
         </div>
         <MoneyInput id="qs-income" label="④ 연소득 (세전, 부부 합산 가능)" value={income} onChange={setIncome} onClear={() => setIncome(null)} required showMissing={tried} placeholder="예: 6,000 (6천만)" steps={[500, 1_000]} />
         <MoneyInput id="qs-credit" label="⑤ 신용대출 잔액 (있으면)" value={credit} onChange={setCredit} onClear={() => setCredit(null)} placeholder="없으면 비워 두세요" steps={[500, 1_000]} />
+        <MoneyInput id="qs-other" label="⑥ 자동차 할부·학자금 등 매달 갚는 돈 (있으면)" value={otherMonthly} onChange={setOtherMonthly} onClear={() => setOtherMonthly(null)} placeholder="없으면 비워 두세요" steps={[10, 50]} />
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
           {/* 휴대폰에서는 주 버튼을 칸 가득 (엄지로 누르기 쉽게), 넓은 화면은 글 폭 */}
           <button type="submit" className="min-h-12 w-full rounded-lg bg-brick px-6 text-[16px] font-bold text-stone sm:w-auto">

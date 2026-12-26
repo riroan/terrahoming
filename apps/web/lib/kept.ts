@@ -28,7 +28,7 @@ const { subscribe, notify } = sharedStore(KEY, () => {
   if (!blocked) cur = null;
 });
 
-function write(name: string, value: Value) {
+function write(name: string, value: Value | undefined) {
   // 다른 창에서 바꾼 값을 덮어쓰지 않게 다시 읽어 합친다
   cur = { ...(blocked ? snapshot() : read()), [name]: value };
   try {
@@ -39,6 +39,10 @@ function write(name: string, value: Value) {
   }
   notify();
 }
+
+/** 화면 밖에서 읽고 쓰기 (공유 링크·저장한 조건을 열 때). 저장한 적 없으면 undefined, undefined를 넣으면 기본값으로 돌아간다 */
+export const peekKept = (name: string): unknown => snapshot()[name];
+export const putKept = (name: string, value: Value | undefined) => write(name, value);
 
 type Widen<T> = T extends number ? number : T extends boolean ? boolean : T;
 

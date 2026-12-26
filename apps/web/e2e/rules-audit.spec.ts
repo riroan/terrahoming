@@ -100,7 +100,7 @@ test('정책대출 탭에서 고르면 상환 계획·결과가 그 대출이고
   await expect(card.getByText('이 대출로 계산 중')).toBeVisible();
   await expect(page.getByText('4억 5,000만 집, 살 수 있어요')).toBeVisible();
   await page.locator('#price').fill('61000');
-  await expect(page.getByText(/지금 조건으로는 보금자리론을 받을 수 없어요\. 집값이 6억원을 넘어요\./).first()).toBeVisible();
+  await expect(page.getByText(/지금 조건으로는 보금자리론을 받을 수 없어요\. 집값이 6억원을 .+ 넘어요\./).first()).toBeVisible();
   await page.getByRole('button', { name: '은행 주담대로 보기' }).first().click();
   await expect(page.getByText(/지금 조건으로는 보금자리론을 받을 수 없어요/)).toHaveCount(0);
 });
@@ -164,7 +164,7 @@ test('정책대출로 저장한 조건: 순자산을 넣지 않았으면 불러�
   await page.getByRole('tabpanel').getByRole('button', { name: '비교에 추가' }).click();
   await page.getByRole('tabpanel').getByRole('button', { name: /불러오기/ }).first().click();
   await page.locator('#cash').fill('55000');
-  await expect(page.getByText(/순자산이 5억 1,100만원을 넘어요/).first()).toBeVisible();
+  await expect(page.getByText(/순자산이 5억 1,100만원을 .+ 넘어요/).first()).toBeVisible();
 });
 
 test('정책대출: 저축하는 사이 자격을 잃으면 은행 주담대로 잇고 알린다', async ({ page }) => {

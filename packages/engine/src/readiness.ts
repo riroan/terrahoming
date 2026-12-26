@@ -90,8 +90,9 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
     {
       id: 'buffer',
       label: `잔금 후 비상금 ${bufferMonths}개월치`,
-      ok: r.cashGap >= buffer,
-      detail: `월 상환액 ${bufferMonths}개월치는 ${formatManwon(Math.round(buffer))}원이에요.`,
+      // 늦게 들어올 돈은 잔금일의 비상금이 못 된다
+      ok: gap >= buffer,
+      detail: `${late > 0 && gap >= 0 && gap < buffer && r.cashGap >= buffer ? `잔금일에는 ${formatManwon(Math.round(gap))}원만 남고 ${formatManwon(late)}원은 나중에 들어와요. ` : ''}월 상환액 ${bufferMonths}개월치는 ${formatManwon(Math.round(buffer))}원이에요.`,
     },
     {
       id: 'burden',

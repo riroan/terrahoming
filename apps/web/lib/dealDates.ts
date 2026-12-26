@@ -73,3 +73,27 @@ export function saveDealDates(patch: Partial<DealDates>) {
     /* 무시 */
   }
 }
+
+/** 링크에 담아 보내는 날짜. 지금 사는 집 이름·구와 분양 공고는 넣지 않는다 */
+export type SharedDates = Pick<DealDates, 'contract' | 'leaseEnd' | 'presaleContract' | 'moveIn'> & { balanceDays: number };
+const rawDates = (): Record<string, unknown> => {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(DEAL_DATES_KEY) ?? '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+};
+/** 넣은 날짜만 (넣지 않은 칸은 빈 글자. 받는 쪽도 그날 기준 기본값으로 본다) */
+export function sharedDates(v: unknown = rawDates()): SharedDates | null {
+  if (!v || typeof v !== 'object') return null;
+  const d = v as Record<string, unknown>;
+  const n = Number(d.balanceDays);
+  return { contract: day(d.contract), leaseEnd: day(d.leaseEnd), presaleContract: day(d.presaleContract), moveIn: day(d.moveIn), balanceDays: n >= 30 && n <= 180 ? Math.round(n) : 0 };
+}
+/** 받은 날짜를 넣는다. 돌려주는 함수를 부르면 넣기 전으로 돌아간다 */
+export function putSharedDates(d: SharedDates): () => void {
+  const before = rawDates();
+  saveDealDates({ ...d, presaleId: '' });
+  return () => saveDealDates({ contract: '', leaseEnd: '', presaleContract: '', moveIn: '', balanceDays: 0, presaleId: '', ...before } as Partial<DealDates>);
+}

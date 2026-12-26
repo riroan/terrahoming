@@ -117,7 +117,7 @@ describe('정책대출 자격', () => {
   });
   test('탈락 사유의 금액은 화면과 같은 꼴로 쓴다 (5억 1,100만)', () => {
     const r = checkPolicyLoans({ ...h, price: 50_000, householdIncome: 6_000, netAssets: 60_000 }, new Date(2026, 11, 1));
-    expect(byId(r, 'didimdol').reasons).toContain('순자산이 5억 1,100만원을 넘어요');
+    expect(byId(r, 'didimdol').reasons).toContain('순자산이 5억 1,100만원을 8,900만 넘어요');
   });
   test('2년 내 출산이면 신생아 특례 4억', () => {
     const n = byId(checkPolicyLoans({ ...h, newborn: true }), 'newborn');

@@ -105,6 +105,12 @@ test('살까 말까: 지금 사는 전세에 계속 살기와 비교한다', asy
   await page.locator('#rvb-stay-loan').fill('16000');
   await page.locator('#rvb-stay-loan').blur();
   await expect(page.getByText('보증금 2억 8,000만 (내 돈 1억 2,000만)')).toBeVisible();
+  // 월세를 넣기 전에는 0으로 보고 답을 내지 않는다
+  await expect(page.getByText(/지금 내는 월세를 넣으면 비교해 드려요/)).toBeVisible();
+  await expect(page.locator('[data-cost-bars]')).toHaveCount(0);
+  await page.locator('#rvb-rent').fill('0');
+  await page.locator('#rvb-rent').blur();
+  await expect(page.locator('[data-cost-bars]')).toBeVisible();
   await expect(page.getByText(/위 .전월세 vs 매수.와 같아요/)).toHaveCount(0);
   // 아래 주식 비교가 쓰는 '같은 집 전세'는 바뀌지 않는다
   await page.getByRole('checkbox', { name: '지금 사는 집에 계속 살기와 비교' }).uncheck();
@@ -222,6 +228,12 @@ for (const [name, input, mode] of [['분양', { price: 80000, presale: true }, '
     await open(page, { [V]: saved({ owner: 'oneHomeDispose', cash: 10000, ...input }, { sale: OLD_HOME, mode }), ...BUY_FIRST });
     await expect(page.getByText(/먼저 사면 잔금 때 기존 집 판 돈 .+이 없어 모두 .+ 모자라요/)).toBeVisible();
     await expect(page.getByText(/집, 살 수 있어요/)).toHaveCount(0);
+    if (name === '이미 모자랄 때') {
+      // 제목·메모가 같은 부족액을 말한다
+      const short = (await page.getByText(/이 없어 모두 .+ 모자라요/).textContent())!.match(/모두 (.+?) 모자라요/)![1]!;
+      await expect(page.getByText(`현금 ${short} 부족해요`)).toBeVisible();
+      await expect(page.getByText(/판 돈이 다 들어와도 현금이/)).toBeVisible();
+    }
   });
 
 test('분양: 필요한 총 현금의 구성에 중도금 이자가 보인다', async ({ page }) => {
@@ -255,4 +267,101 @@ test('생애최초가 아니어도 빌라라고 표시할 수 있고, 허가 절
   await expect(p).not.toContainText('토지거래허가구역이면 허가 신청');
   await box.uncheck();
   await expect(p).toContainText('토지거래허가구역이면 허가 신청');
+});
+
+test('분양: 납부 조건도 공유 링크에 담기고, 되돌리면 내 조건으로 돌아온다', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const way = () => page.evaluate(() => (JSON.parse(localStorage.getItem('homeready.tools.v1') ?? '{}') as Record<string, unknown>)['presale.way']);
+  await open(page, { [V]: saved({ price: 50000, cash: 20000, presale: true }), 'homeready.tools.v1': JSON.stringify({ 'presale.way': 'free' }) });
+  await expect(page.getByText(/^세금·법무 /)).toBeVisible();
+  await page.getByRole('button', { name: '조건 링크 복사' }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  // 받는 사람은 매달 이자를 낸다
+  await page.evaluate(() => localStorage.setItem('homeready.tools.v1', JSON.stringify({ 'presale.way': 'monthly' })));
+  await page.goto('about:blank');
+  await page.goto(link);
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(page.getByText(/^세금·법무 /)).toBeVisible();
+  expect(await way()).toBe('free');
+  await page.getByRole('status').getByRole('button', { name: '되돌리기' }).click();
+  await expect(page.getByText(/^세금·법무·중도금 이자 /)).toBeVisible();
+  expect(await way()).toBe('monthly');
+});
+
+test('지방에서도 빌라라고 표시할 수 있고, 생애최초가 아니면 보금자리론 한도가 준다', async ({ page }) => {
+  await open(page, { [V]: saved({ region: 'local', owner: 'noHome', price: 40000, annualIncome: 6000 }, { province: 'other', district: '' }) }, 'policy');
+  const p = page.getByRole('tabpanel');
+  await expect(p).toContainText('2억 8,000만');
+  await page.getByRole('checkbox', { name: /아파트가 아니에요/ }).check();
+  await expect(p).toContainText('2억 6,000만');
+});
+
+test('저장한 분양 조건을 불러오면 표에서 본 필요 현금과 같다', async ({ page }) => {
+  await open(page, { [V]: saved({ price: 60000, cash: 20000, presale: true }) }, 'compare');
+  const p = page.getByRole('tabpanel');
+  await p.getByRole('textbox').first().fill('분양');
+  await p.getByRole('button', { name: '비교에 추가' }).click();
+  await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.includes('scenarios'))!;
+    const s = JSON.parse(localStorage.getItem(k)!) as Array<{ input: { presaleTerms: Record<string, unknown> } }>;
+    s[0]!.input.presaleTerms.loanPct = 20;
+    localStorage.setItem(k, JSON.stringify(s));
+  });
+  await page.reload();
+  const cash = (await p.getByRole('row', { name: /^필요한 현금/ }).getByRole('cell').nth(1).textContent())!.trim();
+  await p.getByRole('button', { name: '불러오기' }).first().click();
+  await expect(page.getByText(/조건을 불러왔어요/)).toBeVisible();
+  await expect(page.locator('div').filter({ hasText: /^필요한 총 현금/ }).or(page.locator('div').filter({ hasText: /필요한 총 현금$/ })).last()).toContainText(cash);
+});
+
+const DAEGU = saved({ region: 'local', price: 42000, cash: 9000, annualIncome: 9500, otherAnnualDebt: 300 }, { province: 'other', district: '', leaseDeposit: 12000 });
+const LEASE = { 'homeready.checklist.v1': JSON.stringify({ leaseEnd: '2027-09-15' }) };
+
+test('보증금이 잔금일보다 늦으면: 비상금이 모자란다고 알리고, 계약일을 미뤄 날짜를 맞춘다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
+  await open(page, { [V]: DAEGU, ...LEASE }, 'schedule');
+  await expect(page.getByLabel('자산 준비 단계')).toContainText('4/5');
+  await expect(page.getByText(/잔금일에는 .+만 남아요\. 보증금 1억 2,000만은 그 뒤에 들어오니/)).toBeVisible();
+  const p = page.getByRole('tabpanel');
+  await expect(p.getByText(/개월은 주담대\(월 .+\)와 지금 집/)).toBeVisible();
+  await page.locator('#bal').fill('250');
+  await page.locator('#bal').blur();
+  await expect(p.getByText(/180일까지만 넣을 수 있어요/)).toBeVisible();
+  await p.getByRole('button', { name: /계약일을 .+로 미뤄 날짜 맞추기/ }).click();
+  await expect(p.getByText('잔금일과 보증금 받는 날이 같아요.', { exact: false })).toBeVisible();
+  await expect(page.locator('#sch-contract')).toHaveValue('2027-03-19');
+  await expect(page.getByLabel('자산 준비 단계')).toContainText('5/5');
+});
+
+test('보증금이 늦는 것을 조건 비교와 공유 링크도 안다', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
+  await open(page, { [V]: DAEGU, ...LEASE }, 'compare');
+  const p = page.getByRole('tabpanel');
+  await p.getByRole('textbox').first().fill('대구');
+  await p.getByRole('button', { name: '비교에 추가' }).click();
+  await expect(p.getByRole('row', { name: /^준비 단계/ })).toContainText('4/5');
+  await expect(p.getByRole('row', { name: /^잔금일에는/ })).toBeVisible();
+  await page.getByRole('button', { name: '조건 링크 복사' }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  // 받는 사람은 만기일이 없다
+  await page.evaluate(() => localStorage.setItem('homeready.checklist.v1', JSON.stringify({ home: { district: '노원구', areaM2: 59, name: '' } })));
+  await page.goto('about:blank');
+  await page.goto(link);
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(page.getByLabel('자산 준비 단계')).toContainText('4/5');
+  const dates = () => page.evaluate(() => JSON.parse(localStorage.getItem('homeready.checklist.v1')!) as { leaseEnd: string; home: { district: string } });
+  expect(await dates()).toMatchObject({ leaseEnd: '2027-09-15', home: { district: '노원구' } });
+  await page.getByRole('status').getByRole('button', { name: '되돌리기' }).click();
+  expect((await dates()).leaseEnd).toBe('');
+});
+
+test('빠른 시작: 매달 갚는 다른 빚도 넣으면 한도에 들어간다', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await page.locator('#qs-cash').fill('21000');
+  await page.locator('#qs-income').fill('9500');
+  await page.locator('#qs-other').fill('25');
+  await page.getByRole('button', { name: '얼마까지 되는지 보기' }).click();
+  await expect.poll(() => page.evaluate((k) => (JSON.parse(localStorage.getItem(k) ?? '{}') as { input?: { otherAnnualDebt?: number } }).input?.otherAnnualDebt, V)).toBe(300);
 });

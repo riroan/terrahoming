@@ -49,7 +49,7 @@ describe('정책대출 상한', () => {
     for (const id of ['newborn', 'didimdol'])
       for (const on of [new Date(2027, 0, 1), new Date(2028, 5, 1)]) {
         expect(check(id, { netAssets: 53_900 }, on).eligible).toBe(true);
-        expect(check(id, { netAssets: 53_901 }, on).reasons).toEqual(['순자산이 5억 3,900만원을 넘어요']);
+        expect(check(id, { netAssets: 53_901 }, on).reasons).toEqual(['순자산이 5억 3,900만원을 1만 넘어요']);
       }
     expect(check('newborn', { netAssets: 51_101 }).eligible).toBe(false);
   });

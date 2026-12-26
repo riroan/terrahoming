@@ -55,7 +55,7 @@ test('최대 매매가는 100만 단위 전수 탐색과 같고, 대출이 나�
 test('자격이 안 되면 대출이 0이고 까닭을 남긴다. 모르는 상품이면 은행 주담대로 계산한다', () => {
   const r = calcPurchase(withLoan('bogeumjari', { price: 61_000 }), R);
   expect(r).toMatchObject({ loan: 0, monthlyPayment: 0 });
-  expect(r.policy!.reasons).toEqual(['집값이 6억원을 넘어요']);
+  expect(r.policy!.reasons).toEqual(['집값이 6억원을 1,000만 넘어요']);
   expect(calcLoanLimit(withLoan('none', { ratePct: 4 }), R)).toEqual(calcLoanLimit(base, R));
 });
 
@@ -113,7 +113,7 @@ test('저축하는 사이 자격을 잃으면 은행 주담대로 이어서 보�
   const got = savingsPlan(x, plan, R);
   const byBank = savingsPlan(withBankLoan(x), plan, R);
   expect(withBankLoan(x)).toMatchObject({ ...bank, policyLoan: undefined });
-  expect(got.policyEnds).toMatchObject({ month: 1, reasons: ['집값이 6억원을 넘어요'] });
+  expect(got.policyEnds).toMatchObject({ month: 1, reasons: [expect.stringContaining('집값이 6억원을')] });
   expect(got.months).toBe(byBank.months);
   expect(got.atGoal!.loan).toBeGreaterThan(0);
   expect(requiredMonthlySaving(x, plan, 60, R)).toBe(requiredMonthlySaving(withBankLoan(x), plan, 60, R));
@@ -151,7 +151,7 @@ test('상한과 딱 같은 값은 된다: 전용 85㎡, 순자산, 맞벌이 2�
   const nb = (p: Partial<HouseholdInput> = {}, day = on) => checkPolicyLoans({ ...h, ...p }, day).find((c) => c.product.id === 'newborn')!.reasons;
   expect(nb()).toEqual([]);
   expect(nb({ areaM2: 85.1 })).toEqual(['전용 85㎡ 이하만 가능해요']);
-  expect(nb({ netAssets: 51_101 })).toEqual(['순자산이 5억 1,100만원을 넘어요']);
+  expect(nb({ netAssets: 51_101 })).toEqual(['순자산이 5억 1,100만원을 1만 넘어요']);
   // 2027년에 신청하면 그해 상한
   expect(nb({ netAssets: 53_900 }, new Date(2027, 0, 2))).toEqual([]);
   expect(nb({ dualIncome: true, householdIncome: 20_000, lowerIncome: 7_000 })).toEqual([]);

@@ -93,7 +93,7 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
     const one = h.newlywed ? p.income.oneSpouse : undefined;
     let applicantIncome: number | undefined;
     if (h.householdIncome > incomeLimit) {
-      const over = `${h.singleAge !== undefined && !h.newlywed ? '소득이' : '부부합산 소득이'} ${won(incomeLimit)}원을 넘어요`;
+      const over = `${h.singleAge !== undefined && !h.newlywed ? '소득이' : '부부합산 소득이'} ${won(incomeLimit)}원을 ${won(h.householdIncome - incomeLimit)} 넘어요`;
       if (!one) reasons.push(over);
       else if (!h.dualIncome || h.lowerIncome === undefined) reasons.push(`${over} (맞벌이 중 한 사람이 ${won(one.limit)}원 이하면 돼요)`);
       else {
@@ -109,7 +109,7 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
       const higher = h.householdIncome - Math.min(h.lowerIncome, h.householdIncome / 2);
       if (higher > p.income.eachSpouse) reasons.push(`부부 중 한 사람 소득이 ${won(p.income.eachSpouse)}원을 넘어요`);
     }
-    if (h.price > priceLimit) reasons.push(`집값이 ${won(priceLimit)}원을 넘어요`);
+    if (h.price > priceLimit) reasons.push(`집값이 ${won(priceLimit)}원을 ${won(h.price - priceLimit)} 넘어요`);
     const free = p.roomDeduction?.exempt;
     /** 수도권 아파트 관리방안(방공제, 분양 잔금 제한) 대상인지 */
     const managed = free && h.apartment !== false && h.region !== 'local' && !(h.householdIncome <= free.income && h.price <= free.price);
@@ -117,11 +117,11 @@ export function checkPolicyLoans(h: HouseholdInput, on: Date = new Date()): Poli
     if (maxArea !== undefined && h.areaM2 !== undefined && h.areaM2 > maxArea) reasons.push(`전용 ${maxArea}㎡ 이하만 가능해요`);
     // 신청하는 해의 상한 (아직 모르는 해는 가장 가까운 앞 해 것으로)
     const assetLimit = p.netAssetLimit && (p.netAssetLimit.filter(([y]) => y <= on.getFullYear()).at(-1) ?? p.netAssetLimit[0])?.[1];
-    if (assetLimit !== undefined && h.netAssets > assetLimit) reasons.push(`순자산이 ${won(assetLimit)}원을 넘어요`);
+    if (assetLimit !== undefined && h.netAssets > assetLimit) reasons.push(`순자산이 ${won(assetLimit)}원을 ${won(h.netAssets - assetLimit)} 넘어요`);
 
     const eligible = reasons.length === 0;
     const strict = p.regulated && h.region === 'regulated' && !firstTime && !(noHome && h.householdIncome <= p.regulated.keepIncome) ? p.regulated : undefined;
-    const other = h.apartment === false && !firstTime ? p.otherHousingLtvPct : undefined;
+    const other = h.apartment === false && !firstTime ? (strict?.otherHousingLtvPct ?? p.otherHousingLtvPct) : undefined;
     const ltvPct = Math.min(strict?.ltvPct ?? baseLtv, other ?? Infinity);
     const byLtv = (h.price * ltvPct) / 100;
     const room = managed ? (h.region === 'regulated' && h.seoul !== false ? ROOM_DEDUCTION.seoul : ROOM_DEDUCTION.capital) : 0;

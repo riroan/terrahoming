@@ -1,5 +1,5 @@
-import { PRESALE_WAYS } from './presaleTerms';
-import { getRuleSet, getRuleSetById, MARKET_MORTGAGE_RATE, type Lender, type OwnerStatus, type PurchaseInput, type RateType, type Region, type RuleSet, type PresaleTerms } from '@terrahoming/engine';
+import { cleanTerms } from './presaleTerms';
+import { getRuleSet, getRuleSetById, MARKET_MORTGAGE_RATE, type Lender, type OwnerStatus, type PurchaseInput, type RateType, type Region, type RuleSet } from '@terrahoming/engine';
 import { cleanPolicyLoan } from './policyLoan';
 
 /** 계산기의 기본 조건 (첫 화면 예시값) */
@@ -30,13 +30,6 @@ const OWNERS: Record<OwnerStatus, 1> = { firstTime: 1, noHome: 1, oneHomeDispose
 const RATES: Record<RateType, 1> = { variable: 1, mixed: 1, periodic: 1, fixed: 1 };
 const LENDERS: Record<Lender, 1> = { bank: 1, nonBank: 1 };
 const oneOf = <T extends string>(all: Record<T, 1>, v: unknown, d: T): T => (typeof v === 'string' && Object.hasOwn(all, v) ? (v as T) : d);
-
-function cleanTerms(t: unknown): PresaleTerms | undefined {
-  if (!t || typeof t !== 'object') return undefined;
-  const v = t as Record<string, unknown>;
-  const ok = (['days', 'depositPct', 'middlePct', 'loanPct'] as const).every((k) => typeof v[k] === 'number' && Number.isFinite(v[k]) && (v[k] as number) >= 0);
-  return ok && PRESALE_WAYS.includes(v.way as PresaleTerms['way']) ? (t as PresaleTerms) : undefined;
-}
 
 /**
  * 저장된 조건을 계산에 쓸 수 있게 채운다. 예전 버전이 저장했거나 가져온 파일로 들어온 값에는 빠지거나 틀린 칸이 있을 수 있고,

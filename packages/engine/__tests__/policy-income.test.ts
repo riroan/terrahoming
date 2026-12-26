@@ -28,10 +28,10 @@ describe('신혼 맞벌이: 합산 상한을 넘어도 한 사람 소득으로 (
     expect(get('didimdol', { householdIncome: 8_500, lowerIncome: 3_000 })).toMatchObject({ eligible: true, applicantIncome: undefined, ratePct: 3.3 });
   });
   test('적은 쪽 소득을 모르거나 맞벌이가 아니면 안 되는 까닭과 함께 길을 알려 주고, 신혼이 아니면 말하지 않는다', () => {
-    const hint = ['부부합산 소득이 8,500만원을 넘어요 (맞벌이 중 한 사람이 7,000만원 이하면 돼요)'];
+    const hint = ['부부합산 소득이 8,500만원을 2,500만 넘어요 (맞벌이 중 한 사람이 7,000만원 이하면 돼요)'];
     expect(get('bogeumjari')).toMatchObject({ eligible: false, reasons: hint });
     expect(get('bogeumjari', { dualIncome: false, lowerIncome: 3_000 })).toMatchObject({ eligible: false, reasons: hint });
-    expect(get('bogeumjari', { newlywed: false, lowerIncome: 3_000 })).toMatchObject({ eligible: false, reasons: ['부부합산 소득이 7,000만원을 넘어요'] });
+    expect(get('bogeumjari', { newlywed: false, lowerIncome: 3_000 })).toMatchObject({ eligible: false, reasons: ['부부합산 소득이 7,000만원을 4,000만 넘어요'] });
   });
   test('적은 쪽이라고 넣은 값이 합산의 반보다 크면 반으로 본다', () => {
     expect(get('bogeumjari', { householdIncome: 12_000, lowerIncome: 9_000 })).toMatchObject({ eligible: true, applicantIncome: 6_000 });
