@@ -761,6 +761,8 @@ type PlanKey = (typeof PLAN_FIELDS)[number][0];
 export function FundingPlanPanel({ input, result, saleCash, leaseDeposit, parents }: { input: PurchaseInput; result: PurchaseResult; saleCash: number; leaseDeposit: number; /** 계산에 더한 부모님 지원 */ parents?: ParentsCash }) {
   const [vals, setVals] = useState<Partial<Record<PlanKey, number>>>({});
   const [saleTiming] = useKept<SaleTimingValue>('schedule.saleTiming', 'sellFirst', ['sellFirst', 'sold', 'buyFirst']);
+  const [depositPct] = useKept('schedule.deposit', 10);
+  const [middlePct] = useKept('schedule.middle', 0);
   const read = () => {
     try {
       const raw = JSON.parse(localStorage.getItem(FUNDPLAN_KEY) ?? 'null') as Record<string, unknown> | null;
@@ -793,10 +795,12 @@ export function FundingPlanPanel({ input, result, saleCash, leaseDeposit, parent
   const entered = PLAN_FIELDS.reduce((n, [k]) => n + v(k), 0);
   // 먼저 사고 나중에 팔면 판 돈은 이 집 잔금에 쓰지 못한다. 직접 넣은 돈이 있으면 처분대금은 남은 만큼만
   const saleOut = saleTiming === 'buyFirst' && saleCash > 0;
-  const disposal = Math.min((saleOut ? 0 : saleCash) + leaseDeposit, Math.max(0, need - entered));
+  const myDeposit = Math.max(0, input.cash - saleCash - leaseDeposit - parentsTotal(parents));
+  // 판 돈·보증금은 잔금 때 들어오니 계약금·중도금은 내 예금으로 낸다 (이미 받았으면 가리지 않는다)
+  const early = input.presale || saleTiming === 'sold' || (saleCash <= 0 && leaseDeposit <= 0) ? 0 : Math.min(myDeposit, Math.max(0, (price * (depositPct + middlePct)) / 100 - entered));
+  const disposal = Math.min((saleOut ? 0 : saleCash) + leaseDeposit, Math.max(0, need - entered - early));
   // 예금은 남은 부분을 채운다고 보고, 내가 가진 예금(보유 현금에서 판 돈·보증금을 뺀 것)과 비교한다
   const deposit = Math.max(0, need - disposal - entered);
-  const myDeposit = Math.max(0, input.cash - saleCash - leaseDeposit - parentsTotal(parents));
   const total = result.loan + disposal + deposit + entered;
   const over = total - price;
   const required = input.region === 'regulated' || price >= DEAL_RULES.fundingPlanMinPriceNonRegulated;

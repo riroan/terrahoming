@@ -52,4 +52,9 @@ export const DEAL_RULES = {
   jeonseLoanRecall: { regulatedAptOver: 30_000 },
   /** 신용대출이 이 금액(만원)을 넘으면 받은 날부터 이 개월 안에 규제지역 집을 사지 못하고, 사면 대출을 갚아야 한다 (10·15 대책, 언론 보도 기준) */
   creditLoanRecall: { over: 10_000, months: 12 },
+  /**
+   * 일시적 2주택 양도세 비과세: 새 집을 산 뒤 기존 집을 팔아야 하는 기한(년). 두 집이 모두 조정대상지역이면 2년, 아니면 3년.
+   * 2026.10.1 시행 소득세법 시행령 제155조 (세무 블로그·택스넷·삼일PwC 자료 기준, 법령 원문은 확인 못 함. 2026.8.3까지 계약한 집은 3년)
+   */
+  tempTwoHomes: { bothAdjustedYears: 2, years: 3 },
 } as const;

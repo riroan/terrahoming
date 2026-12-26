@@ -140,3 +140,17 @@ export function getRuleSetById(id: string): RuleSet {
   if (!r) throw new Error(`규칙 ${id}를 찾을 수 없습니다`);
   return r;
 }
+
+/** m개월 뒤에 적용될 규칙 (아직 가정인 규칙 포함). 고른 규칙(rules)보다 앞 규칙으로는 돌아가지 않는다 */
+export function rulesByMonth(rules: RuleSet, from: Date = new Date()): (month: number) => RuleSet {
+  const cache = new Map<number, RuleSet>();
+  return (m) => {
+    let v = cache.get(m);
+    if (!v) {
+      const then = getRuleSet(new Date(from.getFullYear(), from.getMonth() + m, Math.min(28, from.getDate())), true);
+      v = m > 0 && then.effectiveFrom > rules.effectiveFrom ? then : rules;
+      cache.set(m, v);
+    }
+    return v;
+  };
+}

@@ -1,4 +1,4 @@
-import { DEFAULT_SCHEDULE, isVilla, type PurchaseInput } from '@terrahoming/engine';
+import { DEAL_RULES, DEFAULT_SCHEDULE, isVilla, type PurchaseInput } from '@terrahoming/engine';
 
 /** 계약일·잔금일·입주일: 매수 절차, 돈 내는 일정, 분양 지도가 같은 곳에 둔다 */
 export const DEAL_DATES_KEY = 'homeready.checklist.v1';
@@ -89,11 +89,19 @@ export function sharedDates(v: unknown = rawDates()): SharedDates | null {
   if (!v || typeof v !== 'object') return null;
   const d = v as Record<string, unknown>;
   const n = Number(d.balanceDays);
-  return { contract: day(d.contract), leaseEnd: day(d.leaseEnd), presaleContract: day(d.presaleContract), moveIn: day(d.moveIn), balanceDays: n >= 30 && n <= 180 ? Math.round(n) : 0 };
+  const out = { contract: day(d.contract), leaseEnd: day(d.leaseEnd), presaleContract: day(d.presaleContract), moveIn: day(d.moveIn), balanceDays: n >= 30 && n <= 180 ? Math.round(n) : 0 };
+  // 넣은 날짜가 하나도 없으면 받는 사람 날짜를 건드리지 않는다
+  return Object.values(out).some(Boolean) ? out : null;
 }
 /** 받은 날짜를 넣는다. 돌려주는 함수를 부르면 넣기 전으로 돌아간다 */
 export function putSharedDates(d: SharedDates): () => void {
-  const before = rawDates();
+  const b = rawDates();
+  // 되돌릴 때 그사이 체크한 매수 절차 등은 두고 날짜만 돌린다
+  const before = Object.fromEntries(['contract', 'leaseEnd', 'presaleContract', 'moveIn', 'balanceDays', 'presaleId'].map((k) => [k, b[k] ?? (k === 'balanceDays' ? 0 : '')])) as Partial<DealDates>;
   saveDealDates({ ...d, presaleId: '' });
-  return () => saveDealDates({ contract: '', leaseEnd: '', presaleContract: '', moveIn: '', balanceDays: 0, presaleId: '', ...before } as Partial<DealDates>);
+  return () => saveDealDates(before);
 }
+
+/** 일시적 2주택으로 비과세를 받으려면 새 집을 산 뒤 언제까지 팔아야 하는지 */
+export const tempTwoHomes = (i: Pick<PurchaseInput, 'region'>) =>
+  i.region === 'regulated' ? `${DEAL_RULES.tempTwoHomes.bothAdjustedYears}년(기존 집이 규제지역이 아니면 ${DEAL_RULES.tempTwoHomes.years}년)` : `${DEAL_RULES.tempTwoHomes.years}년`;

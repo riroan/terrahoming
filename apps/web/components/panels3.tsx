@@ -1,5 +1,5 @@
 'use client';
-
+import { tempTwoHomes } from '@/lib/dealDates';
 import { limitJosa, limitName, policyProduct } from '@/lib/policyLoan';
 import { usePresaleTerms } from '@/lib/presaleTerms';
 import { DEAL_DATES_KEY as CHECK_KEY, addDays, loadDealDates, needsPermit } from '@/lib/dealDates';
@@ -34,7 +34,7 @@ export const RATE_TYPE_NAME = { variable: '변동형', mixed: '혼합형', perio
 export const PREPAY_FEE_PCT = 0.7;
 
 /* ───────── 자산 준비 단계 ───────── */
-export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onForward, saveHint }: { /** 현금이 모자랄 때: n년 안에 모으려면 매달 얼마 */ saveHint?: { years: number; monthly: number; pctOfIncome: number | null } | null; r: Readiness; onGo: (tab: 'savings' | 'levers' | 'checklist' | 'policy' | 'budget') => void; /** 정책대출이 의미 있는 조건(무주택, 9억 이하)인지 */ policyRelevant?: boolean; /** '얼마짜리까지' 모드면 그 최대 매매가 (이 단계는 그 집값 기준이라 늘 살 수 있음으로 나온다) */ maxPrice?: number; onForward?: () => void }) {
+export function ReadinessStrip({ r, late = false, onGo, policyRelevant = true, maxPrice, onForward, saveHint }: { /** 현금이 모자랄 때: n년 안에 모으려면 매달 얼마 */ saveHint?: { years: number; monthly: number; pctOfIncome: number | null } | null; /** 잔금일 뒤에 들어올 돈이 현금에 들어 있다 */ late?: boolean; r: Readiness; onGo: (tab: 'savings' | 'levers' | 'checklist' | 'policy' | 'budget') => void; /** 정책대출이 의미 있는 조건(무주택, 9억 이하)인지 */ policyRelevant?: boolean; /** '얼마짜리까지' 모드면 그 최대 매매가 (이 단계는 그 집값 기준이라 늘 살 수 있음으로 나온다) */ maxPrice?: number; onForward?: () => void }) {
   const stages = [1, 2, 3, 4, 5] as ReadinessStage[];
   const action: Record<ReadinessStage, ['savings' | 'levers' | 'checklist' | 'policy' | 'budget', string] | null> = {
     1: r.debtLimits ? ['levers', '한도 늘리기 보기'] : null,
@@ -50,7 +50,7 @@ export function ReadinessStrip({ r, onGo, policyRelevant = true, maxPrice, onFor
         <p className="text-sm text-mute">
           내 집 준비 단계 <b className="num text-ink">{r.stage}/5</b>
         </p>
-        <p className="text-[13px] text-mute">필요 현금의 {pctBeside(r.cashProgressPct, 100)} 확보</p>
+        <p className="text-[13px] text-mute">필요 현금의 {pctBeside(r.cashProgressPct, 100)} 확보{late ? ' (늦게 들어올 돈 포함)' : ''}</p>
       </div>
       <ol className="mt-2 grid grid-cols-5 gap-1.5" aria-hidden>
         {stages.map((s) => (
@@ -360,7 +360,7 @@ export function ChecklistPanel({ input, renting = true }: { input: PurchaseInput
       ? [{ id: 'firstMove', from, when: '잔금 후 6개월 안', day: base + 182, title: '주담대 전입 의무', detail: '수도권·규제지역에서 주담대로 집을 샀다면 대출받은 날부터 6개월 안에 전입해야 해요.' + (from ? ' 분양은 공고한 날에 따라 다를 수 있어 은행에 확인하세요.' : '') }]
       : []),
     ...(input.owner === 'oneHomeDispose' && (saleTiming === 'buyFirst' || (from && saleTiming === 'sellFirst'))
-      ? [{ id: 'sell', from, when: '잔금 후 6개월 안', day: base + 182, title: '기존 집 처분', detail: `${from ? '기존 집을 팔기로 하고 당첨됐거나 ' : ''}처분조건부로 대출을 받았다면 약정한 기한 안에 팔아야 해요. 못 팔면 대출을 회수당할 수 있어요.` }]
+      ? [{ id: 'sell', from, when: '잔금 후 6개월 안', day: base + 182, title: '기존 집 처분', detail: `${from ? '기존 집을 팔기로 하고 당첨됐거나 ' : ''}처분조건부로 대출을 받았다면 약정한 기한 안에 팔아야 해요. 못 팔면 대출을 회수당할 수 있어요. 양도세 비과세는 새 집을 산 뒤 ${tempTwoHomes(input)} 안에 팔아야 받아요(일시적 2주택).` }]
       : []),
   ];
   const items: Item[] = input.presale ? [...presaleItems, ...after(0, 'moveIn')] : [

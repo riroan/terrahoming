@@ -92,7 +92,7 @@ test('갈아타기: 먼저 사면 기존 대출 경고가 늘 보이고, 매수 
   await page.getByRole('tab', { name: '돈 내는 일정' }).click();
   await page.getByRole('radio', { name: /먼저 사고 나중에 팔기/ }).check();
   await expect(p.getByRole('note').filter({ hasText: '기존 집 대출 2억이 남은 채로' })).toBeVisible();
-  await expect(page.getByText(/먼저 사면 기존 집 대출\(2억\)의 원리금도 DSR에 들어가요/)).toBeVisible();
+  await expect(page.getByText(/먼저 사면 기존 집 대출\(2억\)의 원리금\(연 .+\)도 DSR에 들어가요/)).toBeVisible();
   await page.getByLabel('도구 묶음').getByRole('button', { name: '살 준비' }).click();
   await page.getByRole('tab', { name: '매수 절차' }).click();
   await expect(p).toContainText('기존 집 처분');
@@ -364,4 +364,54 @@ test('빠른 시작: 매달 갚는 다른 빚도 넣으면 한도에 들어간�
   await page.locator('#qs-other').fill('25');
   await page.getByRole('button', { name: '얼마까지 되는지 보기' }).click();
   await expect.poll(() => page.evaluate((k) => (JSON.parse(localStorage.getItem(k) ?? '{}') as { input?: { otherAnnualDebt?: number } }).input?.otherAnnualDebt, V)).toBe(300);
+});
+
+const NOWON = { salePrice: 85000, acquisitionCost: 42600, holdYears: 11, resideYears: 11, adjustedAtPurchase: false, loanBalance: 11000, include: true };
+const TRADE = (i = {}) => saved({ owner: 'oneHomeDispose', price: 130000, cash: 18000, annualIncome: 11000, ...i }, { sale: NOWON });
+
+test('갈아타기, 먼저 사기: 기존 집 대출 원리금을 한 번에 더하고, 로드맵·절차가 판 돈과 세금 기한을 말한다', async ({ page }) => {
+  await open(page, { [V]: TRADE({ price: 145000 }), 'homeready.tools.v1': JSON.stringify({ 'schedule.saleTiming': 'buyFirst', 'moveup.rate': 3.9, 'moveup.term': 17 }) }, 'savings');
+  const p = page.getByRole('tabpanel');
+  await expect(p.getByText(/기존 집을 먼저 팔 때 기준이에요/)).toBeVisible();
+  await expect(page.getByLabel('자산 준비 단계')).toContainText('늦게 들어올 돈 포함');
+  const note = page.getByText(/원리금\(연 .+쯤, 금리 3\.9%·남은 17년으로 어림\)도 DSR에 들어가요/);
+  await expect(note).toContainText('더하면 한도가 줄어요');
+  await page.getByRole('button', { name: '더하기', exact: true }).click();
+  await expect(page.getByText(/에 더하면 한도가 줄어요/)).toHaveCount(0);
+  const other = await page.evaluate((k) => (JSON.parse(localStorage.getItem(k)!) as { input: { otherAnnualDebt: number } }).input.otherAnnualDebt, V);
+  expect(other).toBeGreaterThan(850);
+  expect(other).toBeLessThan(950);
+  await page.getByLabel('도구 묶음').getByRole('button', { name: '살 준비' }).click();
+  await page.getByRole('tab', { name: '매수 절차' }).click();
+  await expect(p.getByText(/2년\(기존 집이 규제지역이 아니면 3년\) 안에 팔아야/)).toBeVisible();
+});
+
+test('현금이 넉넉하면 덜 빌리는 길을 알려 주고, 누르면 그만큼만 빌린다', async ({ page }) => {
+  await open(page, { [V]: TRADE({ price: 90000, region: 'metro' }) });
+  await expect(page.getByText(/한도까지 빌리지 않아도 돼요/)).toBeVisible();
+  await page.getByRole('button', { name: '이만큼만 빌리기' }).click();
+  await expect(page.getByText(/한도까지 빌리지 않아도 돼요/)).toHaveCount(0);
+  await expect(page.getByLabel('자산 준비 단계')).toContainText('5/5');
+});
+
+test('자금조달계획서: 먼저 팔아도 계약금은 내 예금에서 나간다', async ({ page }) => {
+  await open(page, { [V]: TRADE({ price: 90000 }) }, 'fundplan');
+  await expect(page.getByRole('tabpanel').getByRole('row', { name: /금융기관 예금액/ })).toContainText('9,000만');
+});
+
+test('공유 링크: 날짜를 안 넣은 사람이 보내면 받는 사람 날짜를 지우지 않고, 지금 대출 금리·기간은 같이 간다', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page, { [V]: TRADE(), 'homeready.tools.v1': JSON.stringify({ 'moveup.rate': 3.9, 'moveup.term': 17 }) });
+  await page.getByRole('button', { name: '조건 링크 복사' }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  await page.evaluate(() => {
+    localStorage.setItem('homeready.checklist.v1', JSON.stringify({ contract: '2027-01-20', leaseEnd: '2027-04-10', balanceDays: 75 }));
+    localStorage.setItem('homeready.tools.v1', '{}');
+  });
+  await page.goto('about:blank');
+  await page.goto(link);
+  await page.locator('[data-ready]').waitFor({ state: 'attached' });
+  await expect(page.locator('#price')).toHaveValue('130,000');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.checklist.v1')!))).toMatchObject({ contract: '2027-01-20', leaseEnd: '2027-04-10', balanceDays: 75 });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('homeready.tools.v1')!))).toMatchObject({ 'moveup.rate': 3.9, 'moveup.term': 17 });
 });

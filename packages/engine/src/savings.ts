@@ -1,7 +1,34 @@
 import { lowMidOk, withBankLoan } from './loan';
 import { checkPolicyLoans, policyPlan, type HouseholdInput, type PolicyPlan } from './policy';
 import { calcPurchase, maxAffordablePrice } from './purchase';
+import { annualPayment } from './annuity';
+import { capitalGainsOnSale, type SaleInput } from './tax';
+import type { TaxRules } from './rules/tax';
 import type { PurchaseInput, PurchaseResult, RuleSet } from './types';
+
+export interface OldHome {
+  /** 지금 팔 때의 값. 여기서 나온 순수령액이 현금에 들어 있다 */
+  sale: SaleInput;
+  /** 취득가를 아직 몰라 양도차익이 없다고 보는지 */
+  gainUnknown?: boolean;
+  /** 남은 대출의 금리(%)와 남은 기간(년): 기다리는 사이 갚아 나간다 */
+  ratePct: number;
+  termYears: number;
+  tax?: TaxRules;
+}
+
+/** m개월 뒤에 팔면 손에 남는 돈: 집값이 오르고 대출은 원리금균등으로 줄고 보유·거주 기간이 는다 */
+export function oldHomeNet(h: OldHome, growthPct: number, m: number): number {
+  const salePrice = h.sale.salePrice * Math.pow(1 + growthPct / 100, m / 12);
+  const i = h.ratePct / 1200;
+  const pay = annualPayment(h.sale.loanBalance, h.ratePct, h.termYears) / 12;
+  const left = i === 0 ? h.sale.loanBalance - pay * m : h.sale.loanBalance * Math.pow(1 + i, m) - (pay * (Math.pow(1 + i, m) - 1)) / i;
+  const y = m / 12;
+  return capitalGainsOnSale(
+    { ...h.sale, salePrice, acquisitionCost: h.gainUnknown ? salePrice : h.sale.acquisitionCost, holdYears: h.sale.holdYears + y, resideYears: h.sale.resideYears + y, loanBalance: m >= h.termYears * 12 ? 0 : Math.max(0, left) },
+    h.tax,
+  ).netProceeds;
+}
 
 export interface SavingsPlanInput {
   /** 매달 모으는 금액 (만원) */
@@ -16,6 +43,8 @@ export interface SavingsPlanInput {
   idleCash?: number;
   /** m개월 뒤에 적용될 규칙. 없으면 지금 규칙이 이어진다고 본다 */
   rulesAt?: (month: number) => RuleSet;
+  /** 아직 팔지 않은 기존 집. 넣으면 현금에 든 판 돈을 이자가 붙는 돈이 아니라 집값을 따라 오르는 집으로 본다 */
+  oldHome?: OldHome;
   /** 최대 탐색 기간 (개월) */
   maxMonths?: number;
 }
@@ -43,11 +72,14 @@ export interface SavingsPlan {
 /** 매달 저축하며 집값·소득·현금이 바뀐 조건을 한 달씩 낸다 */
 function* monthly(input: PurchaseInput, plan: SavingsPlanInput): Generator<{ m: number; x: PurchaseInput; /** 처음보다 몇 배의 소득인지 */ growth: number }> {
   const mr = Math.pow(1 + plan.annualReturnPct / 100, 1 / 12) - 1;
-  let cash = input.cash;
+  const net = (m: number) => (plan.oldHome ? oldHomeNet(plan.oldHome, plan.priceGrowthPct, m) : 0);
+  /** 팔 집을 뺀 내 돈 */
+  let own = input.cash - net(0);
   const idle = Math.min(input.cash, Math.max(0, plan.idleCash ?? 0));
   // 분양가는 계약할 때 정해져 오르지 않는다
   const priceGrowth = input.presale ? 0 : plan.priceGrowthPct;
   for (let m = 0; m <= (plan.maxMonths ?? 360); m++) {
+    const cash = plan.oldHome ? own + net(m) : own;
     const t = m / 12;
     const price = input.price * Math.pow(1 + priceGrowth / 100, t);
     const y = Math.floor(t);
@@ -59,7 +91,7 @@ function* monthly(input: PurchaseInput, plan: SavingsPlanInput): Generator<{ m: 
     const p = input.policyLoan;
     const policyLoan = p && { ...p, household: { ...p.household, netAssets: p.household.netAssets + cash - input.cash, ...(p.household.lowerIncome === undefined ? {} : { lowerIncome: p.household.lowerIncome * growth }) } };
     yield { m, x: { ...input, policyLoan, price, cash, annualIncome: incomeAt(y), incomeBefore: past[0], incomeBefore2: past[1] }, growth };
-    cash = cash + (cash - idle) * mr + plan.monthlySaving * growth;
+    own = own + Math.max(0, own - idle) * mr + plan.monthlySaving * growth;
   }
 }
 

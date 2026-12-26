@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/kept';
 import {
   LEASE_RULES,
+  DEAL_RULES,
   isVilla,
   checkPolicyLoans,
   POLICY_PRODUCTS,
@@ -372,7 +373,7 @@ export function SalePanel({ sale, result, rules: now, onChange }: { sale: SaleSt
           {result.gain <= 0
             ? '양도차익이 없어 양도세가 없어요.'
             : result.exempt
-            ? `1세대 1주택 비과세예요. 양도가액 ${won(cg.exemptPriceLimit)} 이하라 양도세가 없어요.`
+            ? `1세대 1주택 비과세예요. 양도가액 ${won(cg.exemptPriceLimit)} 이하라 양도세가 없어요. 새 집을 먼저 사면 일시적 2주택 기한(두 집 모두 규제지역이면 ${DEAL_RULES.tempTwoHomes.bothAdjustedYears}년, 아니면 ${DEAL_RULES.tempTwoHomes.years}년) 안에 팔아야 해요.`
             : result.exemptFailReason
               ? `${result.exemptFailReason}. 양도세 ${won(result.totalTax)}을 내요.`
               : result.totalTax > 0

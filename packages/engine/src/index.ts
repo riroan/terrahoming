@@ -1,5 +1,5 @@
 export * from './types';
-export { RULE_SETS, getRuleSet, getRuleSetById, LOCAL_DEFERRAL_END_ID } from './rules';
+export { RULE_SETS, getRuleSet, getRuleSetById, rulesByMonth, LOCAL_DEFERRAL_END_ID } from './rules';
 export { regionTerm, isVilla,
   annualPayment,
   principalFromAnnual,
@@ -38,7 +38,7 @@ export { DEAL_RULES } from './rules/deal';
 export { COST_RULES, type FeeTier } from './rules/costs';
 export { purchaseSchedule, DEFAULT_SCHEDULE, type ScheduleOptions, type ScheduleStep, type PurchaseSchedule } from './schedule';
 export { amortize, type RepaymentMethod, type Amortization, type AmortizationYear } from './amortization';
-export { savingsPlan, policySavings, requiredMonthlySaving, waitAndBuy, type WaitPoint, type SavingsPlanInput, type SavingsPlan, type SavingsPoint } from './savings';
+export { savingsPlan, policySavings, requiredMonthlySaving, waitAndBuy, oldHomeNet, type OldHome, type WaitPoint, type SavingsPlanInput, type SavingsPlan, type SavingsPoint } from './savings';
 export { TAX_2026, TAX_2027_PROVISIONAL, TAX_2028_PROVISIONAL, TAX_2029_PROVISIONAL, taxRulesOn, holdingRulesOn, type TaxRules, type Bracket } from './rules/tax';
 export { POLICY_DTI_PCT, POLICY_PRODUCTS, POLICY_VERIFY, type PolicyProduct } from './rules/policy';
 export { checkPolicyLoans, householdOf, maxPolicyPrices, policyIncomeCap, policyPlan, type HouseholdInput, type PolicyCheck, type PolicyPlan } from './policy';

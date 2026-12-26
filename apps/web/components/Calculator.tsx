@@ -15,6 +15,10 @@ import {
   formatManwon as won,
   GYEONGGI_OTHER,
   getRuleSetById,
+  rulesByMonth,
+  annualPayment,
+  MARKET_MORTGAGE_RATE,
+  type OldHome,
   LOCAL_DEFERRAL_END_ID,
   RULE_SETS,
   getRuleSet,
@@ -204,6 +208,8 @@ const GROUPS: Array<[Group, string, Tab[]]> = [
 const MIN_REALISTIC_PRICE = 5_000;
 /** 집값(역산 결과)에 기대는 도구 */
 const PRICE_TABS: Tab[] = ['levers', 'policy', 'offers', 'funding', 'repay', 'schedule', 'tenant', 'fundplan', 'holding', 'budget', 'names', 'rent', 'invest', 'savings'];
+/** 링크에 같이 담는 도구 값: 지금 집 vs 새 집의 기간과 지금 대출 */
+const SHARED_TOOLS = ['moveup.years', 'moveup.extra', 'moveup.rate', 'moveup.term'] as const;
 const SALE_TIMINGS: SaleTimingValue[] = ['sellFirst', 'sold', 'buyFirst'];
 const groupOf = (t: Tab): Group => GROUPS.find(([, , ts]) => ts.includes(t))![0];
 const REGION_NAME = { regulated: '규제지역', metro: '수도권 비규제', local: '지방' } as const;
@@ -213,7 +219,7 @@ export const BLANK_KEY = 'homeready.blank.v1';
 const SCENARIO_KEY = 'homeready.scenarios.v1';
 
 /** blank: 비워 둔 필수 칸 (받는 사람에게 예시값이 넣은 값처럼 보이지 않게) */
-function encodeState(s: State & { blank?: string[]; presaleTerms?: PresaleTerms; dates?: SharedDates | null; saleTiming?: SaleTimingValue }): string {
+function encodeState(s: State & { blank?: string[]; presaleTerms?: PresaleTerms; dates?: SharedDates | null; saleTiming?: SaleTimingValue; tools?: Record<string, unknown> }): string {
   const json = JSON.stringify(s);
   return btoa(String.fromCharCode(...new TextEncoder().encode(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -411,7 +417,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     }
     let nextBlank: Partial<Record<ReqField, true>> = {};
     if (hash && saved) {
-      const { blank: sent, presaleTerms: sentTerms, dates: sentDates, saleTiming: sentTiming, ...rest } = saved as Partial<State> & { blank?: unknown; presaleTerms?: unknown; dates?: unknown; saleTiming?: unknown };
+      const { blank: sent, presaleTerms: sentTerms, dates: sentDates, saleTiming: sentTiming, tools: sentTools, ...rest } = saved as Partial<State> & { tools?: unknown; blank?: unknown; presaleTerms?: unknown; dates?: unknown; saleTiming?: unknown };
       saved = rest;
       nextBlank = blankOf(sent);
       // 내 조건이 있으면 되돌릴 수 있게 하고, 주소에서 링크 값을 지워 새로고침해도 링크 값으로 돌아가지 않게 한다
@@ -427,7 +433,11 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
       const d = sentDates ? sharedDates(sentDates) : null;
       const timing = SALE_TIMINGS.find((k) => k === sentTiming);
       const oldTiming = peekKept('schedule.saleTiming') as string | undefined;
-      const backs = [t && putPresaleTerms(t, merge(saved).input.region), d && putSharedDates(d), timing && (putKept('schedule.saleTiming', timing), () => putKept('schedule.saleTiming', oldTiming))];
+      const tools = sentTools && typeof sentTools === 'object' ? SHARED_TOOLS.map((k) => [k, (sentTools as Record<string, unknown>)[k]] as const).filter((x): x is readonly [(typeof SHARED_TOOLS)[number], number] => typeof x[1] === 'number' && x[1] >= 0 && x[1] <= 10_000) : [];
+      const oldTools = tools.map(([k]) => [k, peekKept(k) as number | undefined] as const);
+      const backs = [t && putPresaleTerms(t, merge(saved).input.region), d && putSharedDates(d), timing && (putKept('schedule.saleTiming', timing), () => putKept('schedule.saleTiming', oldTiming)), tools.length > 0 && (tools.forEach(([k, v]) => putKept(k, v)), () => oldTools.forEach(([k, v]) => putKept(k, v)))];
+      // 저장한 조건이 없던 사람도 날짜가 바뀌었으면 되돌릴 수 있게
+      if (!own && d) setToast('공유받은 조건과 날짜를 불러왔어요.', DEFAULT_STATE, undefined, savedBlank);
       undoTerms.current = () => backs.forEach((f) => f && f());
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
@@ -705,6 +715,14 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   // 갈아타기면 기존 집을 팔고 남는 돈을 보유 현금에 더해 계산한다
   const leaseDeposit = Math.max(0, state.leaseDeposit ?? 0);
   const parentsCash = parentsTotal(state.parents);
+  // 지금 대출의 금리·남은 기간은 '지금 집 vs 새 집'과 같은 값
+  const [oldRate] = useKept('moveup.rate', MARKET_MORTGAGE_RATE.pct);
+  const [oldTerm] = useKept('moveup.term', 20);
+  /** 아직 안 판 기존 집: 기다리는 사이 집값을 따라 오르고 대출은 준다 */
+  const oldHome = useMemo<OldHome | undefined>(
+    () => (saleCash > 0 && saleTiming !== 'sold' ? { sale: sale.missing?.length ? { ...sale, acquisitionCost: sale.salePrice } : sale, gainUnknown: Boolean(sale.missing?.length), ratePct: oldRate, termYears: oldTerm, tax: saleRules } : undefined),
+    [saleCash, saleTiming, sale, oldRate, oldTerm, saleRules],
+  );
   const bankInput = useMemo<PurchaseInput>(() => (saleCash + saleShort + leaseDeposit + parentsCash > 0 ? { ...rawInput, cash: rawInput.cash + saleCash - saleShort + leaseDeposit + parentsCash } : rawInput), [rawInput, saleCash, saleShort, leaseDeposit, parentsCash]);
   const presaleDaysNow = dealDates ? presaleDays(dealDates.presaleContract, dealDates.moveIn) : presaleDays('', '');
   // 정책대출을 골랐으면 그 대출의 금리와 가구 조건으로, 아니면 은행 주담대로 계산한다
@@ -758,8 +776,8 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const bankResult = useMemo(() => (policy ? calcPurchase(bankEffective, rules) : result), [policy, bankEffective, rules, result]);
   const maxPrice = useMemo(() => {
     // 실거래가·임장 노트는 기존 집(중개보수 있음)을 보므로 분양 여부는 뺀다
-    if (mode === 'reverse' && !input.presale && !isVilla(input)) return result.price;
-    const { price: _ignored, presale: _presale, villa: _villa, smallHome: _small, ...rest } = input;
+    if (mode === 'reverse' && !input.presale) return result.price;
+    const { price: _ignored, presale: _presale, ...rest } = input;
     return maxAffordablePrice(rest, rules).price;
   }, [input, mode, rules, result.price]);
   // 시세 지도가 같은 조건(보증금·판 돈을 더한 현금, 고른 규칙)으로 계산하게 저장한다. 필수 칸이 비었거나 첫 방문 그대로면 지운다
@@ -790,16 +808,18 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     // 매수 절차 탭은 계약일을 따로 저장하니 탭을 옮길 때도 다시 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, needsPermit(input)]);
-  const leaseLateOn = useMemo(() => {
-    // 분양은 입주가 몇 년 뒤라 그때 전월세 만기는 다시 정해진다
-    if (input.presale || !dealDates?.leaseEnd || !/^\d{4}-\d{2}-\d{2}$/.test(dealDates.leaseEnd)) return null;
+  /** 지금 넣은 날짜로 사는 전월세 보증금이 잔금일보다 늦으면 받는 날 */
+  const leaseRefundLate = useMemo(() => {
+    if (!dealDates?.leaseEnd || !/^\d{4}-\d{2}-\d{2}$/.test(dealDates.leaseEnd)) return null;
     const d = new Date();
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const b = addDealDays(dealDates.contract, dealDates.balanceDays);
     const balance = `${b.getFullYear()}-${String(b.getMonth() + 1).padStart(2, '0')}-${String(b.getDate()).padStart(2, '0')}`;
     const t = leaseTiming(dealDates.leaseEnd, balance, today);
     return (t.balanceMinusRefund ?? 0) < 0 ? t.refundOn : null;
-  }, [dealDates, input.presale]);
+  }, [dealDates]);
+  // 분양은 입주가 몇 년 뒤라 그때 전월세 만기는 다시 정해진다
+  const leaseLateOn = input.presale ? null : leaseRefundLate;
   /** 현금에 들어 있지만 잔금일에는 없는 돈: 만기가 늦은 보증금, 먼저 사고 나중에 팔 때 판 돈 */
   const lateCash = (leaseLateOn ? leaseDeposit : 0) + (saleTiming === 'buyFirst' ? saleCash : 0);
   /** 총액으로는 되지만 잔금일에는 모자란다 */
@@ -831,12 +851,12 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   const saveHint = useMemo(() => {
     // 분양은 5년이 아니라 입주까지 모아야 한다: '분양 대금 나눠 내기'와 날짜별 일정이 따로 말한다
     if (mode !== 'forward' || effectiveInput.presale || (ready.stage !== 2 && ready.stage !== 3) || !(effectiveInput.price > 0)) return null;
-    const monthly = requiredMonthlySaving(effectiveInput, { ...SAVINGS_ASSUME, idleCash: leaseDeposit }, 60, rules);
+    const monthly = requiredMonthlySaving(effectiveInput, { ...SAVINGS_ASSUME, idleCash: leaseDeposit, oldHome, rulesAt: rulesByMonth(rules) }, 60, rules);
     const mi = effectiveInput.annualIncome / 12;
     const pct = mi > 0 ? Math.round((monthly / mi) * 100) : null;
     // 월급의 열 배를 넘는 비율은 알려 줘도 쓸 데가 없다
     return { years: 5, monthly, pctOfIncome: pct !== null && pct < 1_000 ? pct : null };
-  }, [mode, ready.stage, effectiveInput, leaseDeposit, rules]);
+  }, [mode, ready.stage, effectiveInput, leaseDeposit, rules, oldHome]);
   const extraCount = [input.creditBalance > 0, input.otherAnnualDebt > 0, input.lender !== 'bank', (input.maxMonthlyPayment ?? 0) > 0, (input.movingCost ?? 0) > 0, Boolean(input.interior), (input.incomeBefore ?? 0) > 0].filter(Boolean).length;
   // 1년 새 소득이 크게 오른 사람: 몇 년 평균으로 심사하는지 (2년 전 소득은 3년 평균일 때만 묻는다)
   const averaged = dsrIncome(input, { incomeAveraging: INCOME_AVERAGING });
@@ -1000,10 +1020,20 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
     notes.push(
       result.cashGap >= 0
         ? lateCash > 0 && result.cashGap - lateCash < result.monthlyPayment * 6
-          ? { tone: 'bad', text: `잔금일에는 ${won(result.cashGap - lateCash)}만 남아요. ${lateNames} ${won(lateCash)}은 그 뒤에 들어오니 그때까지 쓸 비상금을 따로 두세요.`, go: ['schedule', '돈 내는 일정'] }
+          ? { tone: 'bad', text: `잔금일에는 ${won(result.cashGap - lateCash)}원만 남아요. ${lateNames} ${won(lateCash)}은 그 뒤에 들어오니 그때까지 쓸 비상금을 따로 두세요.`, go: ['schedule', '돈 내는 일정'] }
           : { tone: 'ok', text: `현금으로 살 수 있어요. 잔금 후 ${won(result.cashGap)}이 남아요. 월 상환액 6개월치(${won(result.monthlyPayment * 6)}) 이상은 비상금으로 남겨 두세요.` }
         : { tone: 'bad', text: lateCash > 0 ? `${lateNames}이 다 들어와도 현금이 ${won(-result.cashGap)} 부족해요.` : `현금이 ${won(-result.cashGap)} 부족해요.`, go: input.presale ? ['schedule', '입주까지 매달 모을 돈 보기'] : ['savings', '언제 살 수 있는지 보기'] },
     );
+  // 현금이 넉넉히 남으면 한도만큼 다 빌리지 않아도 된다 (비상금 6개월치는 남긴다)
+  if (mode === 'forward' && !input.presale && !((input.maxMonthlyPayment ?? 0) > 0) && result.loan > 0) {
+    const less = Math.floor((result.cashGap - lateCash - result.monthlyPayment * 6) / 100) * 100;
+    const enough = Math.max(0, result.loan - less);
+    if (less >= 3_000 && less >= result.loan * 0.2) {
+      const pay = Math.ceil(annualPayment(enough, input.ratePct, result.termYears) / 12);
+      const saved = (annualPayment(result.loan, input.ratePct, result.termYears) - annualPayment(enough, input.ratePct, result.termYears)) / 12;
+      notes.push({ tone: 'tip', text: enough > 0 ? `한도까지 빌리지 않아도 돼요. 대출을 ${won(enough)}으로 줄이면 월 상환이 ${won(Math.round(saved))} 줄고 비상금 6개월치도 남아요.` : '대출 없이도 살 수 있어요. 비상금 6개월치도 남아요.', ...(enough > 0 ? { run: [() => set('maxMonthlyPayment', pay), '이만큼만 빌리기'] as [() => void, string] } : {}) });
+    }
+  }
   if (mode === 'reverse') {
     // 현금이 남는데도 더 비싼 집이 안 되는 까닭 (15억 같은 총액 한도 구간)
     const w = priceWall(input, result.price, rules);
@@ -1031,7 +1061,12 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
   if ((pol ? !pol.product.moveInMonths : input.owner === 'noHome') && input.region !== 'local' && result.loan > 0) notes.push({ tone: 'ok', text: '수도권·규제지역은 주담대를 받고 6개월 안에 전입해야 해요.' });
   if (input.owner === 'oneHomeDispose' && sale.loanBalance > 0 && saleTiming !== 'sold') {
     // 다른 빚을 넣어 두었어도 먼저 산다고 골랐으면 늘 알린다 (빠뜨리면 한도가 1억 가까이 부풀 수 있다)
-    if (saleTiming === 'buyFirst') notes.push({ tone: 'bad', text: `먼저 사면 기존 집 대출(${won(sale.loanBalance)})의 원리금도 ${pol ? 'DTI' : 'DSR'}에 들어가요. '기타 대출 연 원리금'에 더했는지 확인하세요.` });
+    const oldYearly = Math.round(annualPayment(sale.loanBalance, oldRate, oldTerm));
+    if (saleTiming === 'buyFirst') {
+      const basis = `연 ${won(oldYearly)}쯤, 금리 ${oldRate}%·남은 ${oldTerm}년으로 어림`;
+      if (input.otherAnnualDebt < oldYearly * 0.8) notes.push({ tone: 'bad', text: `먼저 사면 기존 집 대출(${won(sale.loanBalance)})의 원리금(${basis})도 ${pol ? 'DTI' : 'DSR'}에 들어가요. '기타 대출 연 원리금'에 더하면 한도가 줄어요.`, run: [() => set('otherAnnualDebt', input.otherAnnualDebt + oldYearly), '더하기'] });
+      else notes.push({ tone: 'ok', text: `먼저 사면 기존 집 대출(${won(sale.loanBalance)})의 원리금(${basis})도 ${pol ? 'DTI' : 'DSR'}에 들어가요. '기타 대출 연 원리금'에 든 것으로 봤어요.` });
+    }
     else if (input.otherAnnualDebt === 0) notes.push({ tone: 'bad', text: `기존 집 대출(${won(sale.loanBalance)})을 새 대출 전에 갚지 않으면 그 원리금도 ${pol ? 'DTI' : 'DSR'}에 들어가요. 먼저 산다면 '기타 대출 연 원리금'에 넣어 보세요.` });
     else notes.push({ tone: 'ok', text: `기존 집 대출(${won(sale.loanBalance)})은 새 대출을 받기 전에 갚는다고 봤어요. 남아 있으면 그 원리금도 ${pol ? 'DTI' : 'DSR'}에 들어가요.` });
   }
@@ -1078,7 +1113,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
       ? `${place}에서 현금 ${won(input.cash)}·연소득 ${won(input.annualIncome)}이면 최대 ${won(result.price)}짜리 집까지 (${pol ? pol.product.name : '대출'} ${won(result.loan)}, 월 상환 ${won(result.monthlyPayment)}). 내 집 준비 계산 결과예요.`
       : `${place} ${won(input.price)}짜리 집: ${pol ? pol.product.name : '대출'} ${won(result.loan)}, 필요한 현금 ${won(result.cashNeeded)}, 월 상환 ${won(result.monthlyPayment)}, 현금 ${lateRefund ? `잔금일에 ${won(shortAtClosing)} 모자람` : result.cashGap >= 0 ? `여유 ${won(result.cashGap)}${lateCash > 0 ? ` (잔금일에는 ${won(result.cashGap - lateCash)})` : ''}` : `부족 ${won(shortAtClosing)}`}. 내 집 준비 계산 결과예요.`;
   const share = async () => {
-    const url = `${window.location.origin}${window.location.pathname}#s=${encodeState({ ...state, ...(Object.keys(blank).length ? { blank: Object.keys(blank) } : {}), ...(effectiveInput.presale ? { presaleTerms: effectiveInput.presaleTerms } : {}), ...(switching ? { saleTiming } : {}), dates: sharedDates() })}`;
+    const url = `${window.location.origin}${window.location.pathname}#s=${encodeState({ ...state, ...(Object.keys(blank).length ? { blank: Object.keys(blank) } : {}), ...(effectiveInput.presale ? { presaleTerms: effectiveInput.presaleTerms } : {}), ...(switching ? { saleTiming, tools: Object.fromEntries(SHARED_TOOLS.map((k) => [k, peekKept(k)])) } : {}), dates: sharedDates() })}`;
     // 휴대폰(앱으로 설치한 경우 포함)에서는 공유 시트로 바로 보낸다
     if (typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches) {
       try {
@@ -1861,7 +1896,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
         extraNote={saleCash + leaseDeposit + parentsCash > 0 ? `보유 현금에 ${[parentsCash > 0 && `부모님 지원 ${won(parentsCash)}`, leaseDeposit > 0 && `돌려받을 보증금 ${won(leaseDeposit)}`, saleCash > 0 && `기존 집 판 돈 ${won(saleCash)}`].filter(Boolean).join(', ')}을 더한 금액이에요.` : undefined}
       />
 
-      {!cashTooLow && <ReadinessStrip r={ready} saveHint={saveHint} policyRelevant={policyAny && !policy} maxPrice={mode === 'reverse' && result.price > 0 ? result.price : undefined} onForward={() => { setState((s) => ({ ...s, mode: 'forward' })); setTimeout(() => { const el = document.getElementById('price'); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }, 0); }} onGo={(t) => { setTab(t); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />}
+      {!cashTooLow && <ReadinessStrip r={ready} late={lateCash > 0} saveHint={saveHint} policyRelevant={policyAny && !policy} maxPrice={mode === 'reverse' && result.price > 0 ? result.price : undefined} onForward={() => { setState((s) => ({ ...s, mode: 'forward' })); setTimeout(() => { const el = document.getElementById('price'); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }, 0); }} onGo={(t) => { setTab(t); toolsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />}
       </>
       )}
       </>
@@ -1993,7 +2028,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           {activeTab === 'savings' && (
             <>
               {/* 진행 기록의 필요 현금은 위 저축 목표와 같은 집값 기준 ('얼마짜리까지 되나'의 최대 매매가는 늘 지금 현금에 맞는 값이라 견줄 게 없다) */}
-              <SavingsPanel key={mode} input={effectiveInput} rules={rules} household={input.presale || policy ? undefined : policyInput} dualIncome={state.household.dualIncome} lowerIncome={state.household.lowerIncome} lateCash={lateCash} idleCash={leaseDeposit} moveInMonths={input.presale ? Math.round(presaleDaysNow / 30.44) : undefined} onSchedule={() => setTab('schedule')} reverse={mode === 'reverse'}>
+              <SavingsPanel key={mode} input={effectiveInput} rules={rules} household={input.presale || policy ? undefined : policyInput} dualIncome={state.household.dualIncome} lowerIncome={state.household.lowerIncome} lateCash={lateCash} idleCash={leaseDeposit} oldHome={oldHome} soldLater={saleTiming === 'buyFirst' ? saleCash : 0} moveInMonths={input.presale ? Math.round(presaleDaysNow / 30.44) : undefined} onSchedule={() => setTab('schedule')} reverse={mode === 'reverse'}>
                 {(needed, stage) => <ProgressLog cash={input.cash} needed={needed} stage={stage} />}
               </SavingsPanel>
             </>
@@ -2001,7 +2036,7 @@ export default function Calculator({ view = 'calc' }: { view?: 'calc' | 'decide'
           {activeTab === 'compare' && <RegionComparePanel input={input} rules={rules} />}
           {activeTab === 'compare' && (
             <ComparePanel
-              leaseLate={Boolean(leaseLateOn)}
+              leaseLate={Boolean(leaseRefundLate)}
               buyFirst={saleTiming === 'buyFirst'}
               rules={current}
               scenarios={scenarios}

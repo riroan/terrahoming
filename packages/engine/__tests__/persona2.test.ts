@@ -1,5 +1,5 @@
 import {
-  acquisitionTax, checkPolicyLoans, getRuleSetById, LOCAL_DEFERRAL_END_ID, maxPolicyPrices, maxPresalePrice, policyPlan, rentVsBuy, withBankLoan, affordableByRegion, calcPurchase, getRuleSet, grossFromNet, householdTakeHome, maxAffordablePrice, presaleSchedule, readiness, regionTerm, savingsPlan, waitAndBuy, type PresaleTerms,
+  acquisitionTax, capitalGainsOnSale, oldHomeNet, priceCliffs, checkPolicyLoans, getRuleSetById, LOCAL_DEFERRAL_END_ID, maxPolicyPrices, maxPresalePrice, policyPlan, rentVsBuy, withBankLoan, affordableByRegion, calcPurchase, getRuleSet, grossFromNet, householdTakeHome, maxAffordablePrice, presaleSchedule, readiness, regionTerm, savingsPlan, waitAndBuy, type PresaleTerms,
   type PurchaseInput,
 } from '../src';
 import { PAYROLL_2026 } from '../src/rules/payroll';
@@ -168,4 +168,35 @@ test('기다리는 사이 지방 유예가 끝나면 그 규칙으로 본다', (
   expect(w[0]!.price).toBe(same[0]!.price);
   expect(w[1]!.price).toBeLessThan(same[1]!.price);
   expect(w[1]!.price).toBe(waitAndBuy(rest, plan, [2], later)[0]!.price);
+});
+
+describe('아직 안 판 기존 집', () => {
+  const sale = { salePrice: 85_000, acquisitionCost: 42_600, holdYears: 11, resideYears: 11, adjustedAtPurchase: false, loanBalance: 11_000 };
+  const home = { sale, ratePct: 3.9, termYears: 17 };
+  const x: PurchaseInput = { ...base, owner: 'oneHomeDispose', price: 130_000, cash: 18_000 + capitalGainsOnSale(sale).netProceeds, annualIncome: 11_000 };
+  test('지금 값은 매도 계산과 같고, 집값을 따라 오르며 대출은 준다', () => {
+    expect(oldHomeNet(home, 5, 0)).toBeCloseTo(capitalGainsOnSale(sale).netProceeds, 6);
+    // 5년 뒤: 10억 8,484만에 팔고 남은 대출 8,520만쯤
+    const y5 = oldHomeNet(home, 5, 60);
+    expect(y5).toBeGreaterThan(99_000);
+    expect(y5).toBeLessThan(100_000);
+    expect(oldHomeNet({ ...home, gainUnknown: true }, 5, 17 * 12)).toBeGreaterThan(180_000);
+  });
+  test('집값만 오르고 저축이 없어도 판 돈이 같이 오른다', () => {
+    const plan = { monthlySaving: 0, annualReturnPct: 0, priceGrowthPct: 5, incomeGrowthPct: 0 };
+    const { price: _p, ...rest } = x;
+    const without = waitAndBuy(rest, plan, [0, 5], rules);
+    const w = waitAndBuy(rest, { ...plan, oldHome: home }, [0, 5], rules);
+    expect(w[0]!.price).toBe(without[0]!.price);
+    expect(w[1]!.cash - without[1]!.cash).toBeCloseTo(oldHomeNet(home, 5, 60) - oldHomeNet(home, 5, 0), 4);
+    expect(w[1]!.price).toBeGreaterThan(without[1]!.price);
+  });
+});
+
+test('값을 낮출 때 부대비용은 경계 차이가 아니라 모두 준 만큼', () => {
+  const x: PurchaseInput = { ...base, owner: 'oneHomeDispose', price: 130_000, cash: 90_000, annualIncome: 11_000 };
+  for (const c of priceCliffs(x, rules)) {
+    expect(c.costSaved).toBeCloseTo(calcPurchase(x, rules).costs.total - calcPurchase({ ...x, price: c.price }, rules).costs.total, 6);
+    expect(c.costSaved).toBeGreaterThanOrEqual(c.costJump);
+  }
 });

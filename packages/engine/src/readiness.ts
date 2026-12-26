@@ -85,7 +85,7 @@ export function readiness(input: PurchaseInput, r: PurchaseResult, opts: Readine
       id: 'cash',
       label: '잔금까지 현금 충분',
       ok: gap >= 0,
-      detail: gap >= 0 ? '계약금·잔금·세금을 모두 낼 수 있어요.' : onlyLate ? `${formatManwon(late)}원이 잔금일 뒤에 들어와 그날 ${formatManwon(Math.round(-gap))}원이 모자라요.` : `${formatManwon(-r.cashGap)}원이 모자라요.`,
+      detail: gap >= 0 ? '계약금·잔금·세금을 모두 낼 수 있어요.' : onlyLate ? `${formatManwon(late)}원이 잔금일 뒤에 들어와 그날 ${formatManwon(Math.round(-gap))}원이 모자라요.` : late > 0 ? `잔금일에는 ${formatManwon(Math.round(-gap))}원, 늦게 들어올 돈까지 더해도 ${formatManwon(Math.round(-r.cashGap))}원이 모자라요.` : `${formatManwon(-r.cashGap)}원이 모자라요.`,
     },
     {
       id: 'buffer',
